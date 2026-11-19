@@ -5,22 +5,23 @@
 #include <QFile>
 #include <QTest>
 
+#include <array>
 #include <gtest/gtest.h>
 
 TEST(DemoStartup, ThemeArgumentsSupportBothFormsAndNormalizeValues) {
   QByteArray executable{"demo"};
   QByteArray themeOption{"--theme"};
   QByteArray themeValue{" HoloNight-Light "};
-  char* longArguments[] = {executable.data(), themeOption.data(), themeValue.data()};
+  std::array longArguments = {executable.data(), themeOption.data(), themeValue.data()};
   EXPECT_EQ(Demo::findThemeArgument(longArguments), QStringLiteral("holonight-light"));
   themeOption = "-t";
-  char* shortArguments[] = {executable.data(), themeOption.data(), themeValue.data()};
+  std::array shortArguments = {executable.data(), themeOption.data(), themeValue.data()};
   EXPECT_EQ(Demo::findThemeArgument(shortArguments), QStringLiteral("holonight-light"));
   QByteArray equalsOption{"--theme=holonight-dark"};
-  char* equalsArguments[] = {executable.data(), equalsOption.data()};
+  std::array equalsArguments = {executable.data(), equalsOption.data()};
   EXPECT_EQ(Demo::findThemeArgument(equalsArguments), QStringLiteral("holonight-dark"));
   QByteArray invalid{"--theme=unknown-theme"};
-  char* invalidArguments[] = {executable.data(), invalid.data()};
+  std::array invalidArguments = {executable.data(), invalid.data()};
   EXPECT_TRUE(Demo::findThemeArgument(invalidArguments).isEmpty());
 }
 
@@ -53,10 +54,11 @@ TEST(DemoStartup, DetachedChildReceivesThemeAndOwnsAppearanceConfiguration) {
   const bool wasSet = qEnvironmentVariableIsSet("HOLONIGHT_APPEARANCE_FILE");
   qputenv("HOLONIGHT_APPEARANCE_FILE", "/tmp/parent-owned-appearance.toml");
   const QString error = Demo::launchWidgets(directory.path(), QStringLiteral("holonight-light"));
-  if (wasSet)
+  if (wasSet) {
     qputenv("HOLONIGHT_APPEARANCE_FILE", previous);
-  else
+  } else {
     qunsetenv("HOLONIGHT_APPEARANCE_FILE");
+  }
   ASSERT_TRUE(error.isEmpty()) << error.toStdString();
   QFile result{executable.fileName() + QStringLiteral(".output")};
   ASSERT_TRUE(QTest::qWaitFor([&] { return result.exists() && result.size() > 0; }, 2000));

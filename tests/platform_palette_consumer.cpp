@@ -15,6 +15,8 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <algorithm>
+#include <array>
 #include <memory>
 #include <span>
 
@@ -113,13 +115,15 @@ int main(int argc, char** argv) {
   auto iconMatches = [&] {
     const auto expected = QGuiApplication::palette().color(QPalette::Highlight);
     const auto accent = QGuiApplication::palette().color(QPalette::Accent);
-    for (const auto& icon : {retained, QIcon::fromTheme("folder")}) {
+    const std::array icons{retained, QIcon::fromTheme("folder")};
+    return std::ranges::all_of(icons, [&expected, &accent](const QIcon& icon) {
       const auto image = icon.pixmap(32).toImage();
-      if (image.pixelColor(8, 16) != expected || image.pixelColor(24, 16) != accent) return false;
-    }
-    return true;
+      return image.pixelColor(8, 16) == expected && image.pixelColor(24, 16) == accent;
+    });
   };
-  if (!iconMatches()) return 15;
+  if (!iconMatches()) {
+    return 15;
+  }
   QQmlEngine engine;
   QQmlComponent component(&engine);
   component.setData(mode == "quick"
@@ -195,7 +199,9 @@ int main(int argc, char** argv) {
       return 6;
     }
     QTest::qWait(200);
-    if (!iconMatches() || QPixmapCache::find("holonight-stale-icon-probe", &sentinel)) return 16;
+    if (!iconMatches() || QPixmapCache::find("holonight-stale-icon-probe", &sentinel)) {
+      return 16;
+    }
     if (events.changes <= before ||
         schemes.count() - scheme_signals != (selection.first == "holonight-mocha" ? 0 : 1) ||
         object->property(mode == "quick" ? "observed" : "window").value<QColor>() !=

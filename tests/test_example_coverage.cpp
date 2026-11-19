@@ -15,8 +15,12 @@
 namespace {
 QList<QQuickItem*> namedItems(QQuickItem* root, const QString& name) {
   QList<QQuickItem*> result;
-  if (root->objectName() == name) result << root;
-  for (auto* child : root->childItems()) result.append(namedItems(child, name));
+  if (root->objectName() == name) {
+    result << root;
+  }
+  for (auto* child : root->childItems()) {
+    result.append(namedItems(child, name));
+  }
   return result;
 }
 class ExampleCoverage : public ::testing::Test {
@@ -30,24 +34,58 @@ class ExampleCoverage : public ::testing::Test {
       return {};
     }
     auto result = std::unique_ptr<QObject>(component.create());
-    if (!result) ADD_FAILURE() << component.errorString().toStdString();
+    if (!result) {
+      ADD_FAILURE() << component.errorString().toStdString();
+    }
     QCoreApplication::processEvents();
     return result;
   }
 };
+
+void saveGalleryScreenshots(QObject* gallery, QQuickWindow* window, const QString& artifactDir) {
+  QDir().mkpath(artifactDir);
+  window->resize(1000, 760);
+  for (int page = 0; page < 6; ++page) {
+    gallery->setProperty("currentPageIndex", page);
+    QTest::qWait(50);
+    const QStringList pages = {
+        "SurfacesPage", "TypographyPage", "InputsPage", "ButtonsPage", "DelegatesPage", "SettingsPage",
+    };
+    auto* scroll = gallery->findChild<QObject*>(pages.at(page));
+    ASSERT_NE(scroll, nullptr);
+    auto* flickable = scroll->property("contentItem").value<QObject*>();
+    ASSERT_NE(flickable, nullptr);
+    const auto height = flickable->property("height").toDouble();
+    const auto contentHeight = flickable->property("contentHeight").toDouble();
+    ASSERT_GT(height, 0);
+    for (int section = 0; (static_cast<double>(section) * height * 0.8) < contentHeight; ++section) {
+      const double row = static_cast<double>(section) * height * 0.8;
+      flickable->setProperty("contentY", std::min(row, std::max(0.0, contentHeight - height)));
+      QTest::qWait(50);
+      EXPECT_TRUE(window->grabWindow().save(artifactDir + QString("/gallery-%1-%2.png").arg(page).arg(section)));
+      if (row + height >= contentHeight) {
+        break;
+      }
+    }
+  }
+}
 
 TEST_F(ExampleCoverage, GalleryHeadingsCoverPublicInventory) {
   auto gallery = load("/examples/controls-gallery/Main.qml");
   ASSERT_NE(gallery, nullptr);
   QStringList headings;
   for (auto* item : gallery->findChildren<QObject*>()) {
-    if (item->property("rawText").isValid()) headings << item->property("rawText").toString();
+    if (item->property("rawText").isValid()) {
+      headings << item->property("rawText").toString();
+    }
   }
   QStringList types = QStringLiteral(HOLONIGHT_COMPOSITE_TYPES).split(',');
   types << "HnLabel" << "HnIcon" << "HnButtonSurface";
   for (const auto& type : types) {
     bool found = false;
-    for (const auto& text : headings) found |= text.split(" / ").contains(type);
+    for (const auto& text : headings) {
+      found |= text.split(" / ").contains(type);
+    }
     EXPECT_TRUE(found) << type.toStdString();
   }
 }
@@ -107,7 +145,9 @@ TEST_F(ExampleCoverage, GalleryInteractionsAndTypographyBounds) {
     const auto images = icon->findChildren<QObject*>();
     bool ready = false;
     for (auto* image : images) {
-      if (image->property("status").isValid()) ready |= image->property("status").toInt() == 1;
+      if (image->property("status").isValid()) {
+        ready |= image->property("status").toInt() == 1;
+      }
     }
     EXPECT_TRUE(ready);
   }
@@ -166,27 +206,7 @@ TEST_F(ExampleCoverage, GalleryInteractionsAndTypographyBounds) {
   }
   const auto artifactDir = qEnvironmentVariable("HOLONIGHT_EXAMPLE_SCREENSHOTS");
   if (!artifactDir.isEmpty()) {
-    QDir().mkpath(artifactDir);
-    window->resize(1000, 760);
-    for (int page = 0; page < 6; ++page) {
-      gallery->setProperty("currentPageIndex", page);
-      QTest::qWait(50);
-      const QStringList pages = {"SurfacesPage", "TypographyPage", "InputsPage",
-                                 "ButtonsPage",  "DelegatesPage",  "SettingsPage"};
-      auto* scroll = gallery->findChild<QObject*>(pages.at(page));
-      ASSERT_NE(scroll, nullptr);
-      auto* flickable = scroll->property("contentItem").value<QObject*>();
-      ASSERT_NE(flickable, nullptr);
-      const auto height = flickable->property("height").toDouble();
-      const auto contentHeight = flickable->property("contentHeight").toDouble();
-      int section = 0;
-      for (double y = 0; y < contentHeight; y += height * 0.8) {
-        flickable->setProperty("contentY", std::min(y, std::max(0.0, contentHeight - height)));
-        QTest::qWait(50);
-        EXPECT_TRUE(window->grabWindow().save(artifactDir + QString("/gallery-%1-%2.png").arg(page).arg(section++)));
-        if (y + height >= contentHeight) break;
-      }
-    }
+    saveGalleryScreenshots(gallery.get(), window, artifactDir);
   }
 }
 

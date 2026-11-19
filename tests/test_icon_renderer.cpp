@@ -443,8 +443,9 @@ TEST(HnIconEngine, AllRolesAcrossPaletteStateSizeAndDpr) {
     ~Restore() { QGuiApplication::setPalette(palette); }
   } restore{saved};
   QTemporaryDir dir;
-  const QStringList roles{"Text",         "Highlight", "PositiveText", "NeutralText",
-                          "NegativeText", "Accent",    "Background",   "HighlightedText"};
+  const QStringList roles{
+      "Text", "Highlight", "PositiveText", "NeutralText", "NegativeText", "Accent", "Background", "HighlightedText",
+  };
   QByteArray svg = "<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 10'><style id='current-color-scheme'>";
   for (const auto& role : roles) {
     svg += ".ColorScheme-" + role.toUtf8() + "{color:#123456}";
@@ -468,14 +469,16 @@ TEST(HnIconEngine, AllRolesAcrossPaletteStateSizeAndDpr) {
     palette.setColor(QPalette::Active, QPalette::Accent, QColor("#12bb77"));
     palette.setColor(QPalette::Active, QPalette::Highlight, QColor("#2255bb"));
     QGuiApplication::setPalette(palette);
-    const Holonight::IconSemanticColors base{.text = palette.color(QPalette::Active, QPalette::Text),
-                                             .highlight = palette.color(QPalette::Active, QPalette::Highlight),
-                                             .positive = statuses.success,
-                                             .neutral = statuses.warning,
-                                             .negative = statuses.error,
-                                             .accent = palette.color(QPalette::Active, QPalette::Accent),
-                                             .background = tokens.background,
-                                             .highlightedText = tokens.onPrimary};
+    const Holonight::IconSemanticColors base{
+        .text = palette.color(QPalette::Active, QPalette::Text),
+        .highlight = palette.color(QPalette::Active, QPalette::Highlight),
+        .positive = statuses.success,
+        .neutral = statuses.warning,
+        .negative = statuses.error,
+        .accent = palette.color(QPalette::Active, QPalette::Accent),
+        .background = tokens.background,
+        .highlightedText = tokens.onPrimary,
+    };
     auto disabled = base;
     disabled.text = tokens.textDisabled;
     disabled.highlight = palette.color(QPalette::Disabled, QPalette::Highlight);
@@ -492,8 +495,10 @@ TEST(HnIconEngine, AllRolesAcrossPaletteStateSizeAndDpr) {
         state = Holonight::IconState::Disabled;
       }
       const auto colors = Holonight::resolveIconColors(base, disabled, state);
-      const std::array expected{colors.text,     colors.highlight, colors.positive,   colors.neutral,
-                                colors.negative, colors.accent,    colors.background, colors.highlightedText};
+      const std::array expected{
+          colors.text,     colors.highlight, colors.positive,   colors.neutral,
+          colors.negative, colors.accent,    colors.background, colors.highlightedText,
+      };
       for (int extent : {24, 32}) {
         for (int dpr : {1, 2}) {
           SCOPED_TRACE(
@@ -506,8 +511,9 @@ TEST(HnIconEngine, AllRolesAcrossPaletteStateSizeAndDpr) {
                       QColor::fromRgba(expected.at(i).rgba()));
           }
           QUrlQuery query;
-          const QStringList keys{"color",    "highlight", "positive",   "neutral",
-                                 "negative", "accent",    "background", "highlightedText"};
+          const QStringList keys{
+              "color", "highlight", "positive", "neutral", "negative", "accent", "background", "highlightedText",
+          };
           for (int i = 0; i < 8; ++i) {
             query.addQueryItem(keys[i], expected.at(i).name(QColor::HexArgb));
           }

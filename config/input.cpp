@@ -15,9 +15,13 @@ InputPreferences::InputPreferences(QString path, QObject* parent) : QObject(pare
 }
 void InputPreferences::setDiagnostics(const std::vector<HoloNight::Config::Diagnostic>& diagnostics) {
   QStringList messages;
-  for (const auto& diagnostic : diagnostics) messages << QString::fromStdString(diagnostic.message);
+  for (const auto& diagnostic : diagnostics) {
+    messages << QString::fromStdString(diagnostic.message);
+  }
   const auto text = messages.join(QLatin1Char('\n'));
-  if (diagnostics_ == text) return;
+  if (diagnostics_ == text) {
+    return;
+  }
   diagnostics_ = text;
   emit diagnosticsChanged();
 }
@@ -30,7 +34,9 @@ bool InputPreferences::reload() {
   }
   const auto decoded = HoloNight::Config::decodeInputDocument(*document.value);
   setDiagnostics(decoded.diagnostics);
-  if (!decoded) return false;
+  if (!decoded) {
+    return false;
+  }
   if (profile_ != *decoded.value) {
     profile_ = *decoded.value;
     emit profileChanged();

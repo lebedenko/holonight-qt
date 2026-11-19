@@ -543,7 +543,9 @@ TEST_F(DrawPrimitiveTest, CheckboxCornerCoverage) {
       QStyleOptionButton opt;
       opt.rect = QRect{4, 4, 16, 16};
       opt.state = state | QStyle::State_Active;
-      if (enabled) opt.state |= QStyle::State_Enabled;
+      if (enabled) {
+        opt.state |= QStyle::State_Enabled;
+      }
       opt.palette = style_.standardPalette();
       for (const bool standalone : {true, false}) {
         QImage image{32, 32, QImage::Format_ARGB32_Premultiplied};
@@ -565,36 +567,45 @@ TEST_F(DrawPrimitiveTest, CheckboxCornerCoverage) {
   }
 }
 
+void expectCheckboxPaths(HoloniightStyle& style, int side, QStyle::State state, QPalette::ColorGroup group) {
+  QStyleOptionButton opt;
+  opt.rect = QRect{4, 4, side, side};
+  opt.state = state;
+  if (group != QPalette::Disabled) {
+    opt.state |= QStyle::State_Enabled;
+  }
+  if (group == QPalette::Active) {
+    opt.state |= QStyle::State_Active;
+  }
+  opt.palette.setColor(group, QPalette::Base, QColor{20, 30, 40});
+  opt.palette.setColor(group, QPalette::Mid, QColor{60, 70, 80});
+  opt.palette.setColor(group, QPalette::Highlight, QColor{100, 110, 120});
+  opt.palette.setColor(group, QPalette::HighlightedText, QColor{230, 240, 250});
+  QImage reference;
+  for (const auto primitive : {QStyle::PE_IndicatorCheckBox, QStyle::PE_IndicatorItemViewItemCheck}) {
+    QImage image{side + 8, side + 8, QImage::Format_ARGB32_Premultiplied};
+    image.fill(Qt::transparent);
+    QPainter painter{&image};
+    style.drawPrimitive(primitive, &opt, &painter);
+    painter.end();
+    EXPECT_EQ(image.pixelColor(4 + (side / 2), 4 + (side / 4)),
+              opt.palette.color(group, state == QStyle::State_Off ? QPalette::Base : QPalette::Highlight));
+    if (state == QStyle::State_NoChange) {
+      EXPECT_EQ(image.pixelColor(opt.rect.center()), opt.palette.color(group, QPalette::HighlightedText));
+    }
+    if (reference.isNull()) {
+      reference = image;
+    } else {
+      EXPECT_EQ(image, reference);
+    }
+  }
+}
+
 TEST_F(DrawPrimitiveTest, CheckboxPathsShareStatesPaletteAndScaledGeometry) {
   for (const int side : {16, 24, 32}) {
     for (const auto state : {QStyle::State_Off, QStyle::State_On, QStyle::State_NoChange}) {
       for (const auto group : {QPalette::Active, QPalette::Inactive, QPalette::Disabled}) {
-        QStyleOptionButton opt;
-        opt.rect = QRect{4, 4, side, side};
-        opt.state = state;
-        if (group != QPalette::Disabled) opt.state |= QStyle::State_Enabled;
-        if (group == QPalette::Active) opt.state |= QStyle::State_Active;
-        opt.palette.setColor(group, QPalette::Base, QColor{20, 30, 40});
-        opt.palette.setColor(group, QPalette::Mid, QColor{60, 70, 80});
-        opt.palette.setColor(group, QPalette::Highlight, QColor{100, 110, 120});
-        opt.palette.setColor(group, QPalette::HighlightedText, QColor{230, 240, 250});
-        QImage reference;
-        for (const auto primitive : {QStyle::PE_IndicatorCheckBox, QStyle::PE_IndicatorItemViewItemCheck}) {
-          QImage image{side + 8, side + 8, QImage::Format_ARGB32_Premultiplied};
-          image.fill(Qt::transparent);
-          QPainter painter{&image};
-          style_.drawPrimitive(primitive, &opt, &painter);
-          painter.end();
-          EXPECT_EQ(image.pixelColor(4 + side / 2, 4 + side / 4),
-                    opt.palette.color(group, state == QStyle::State_Off ? QPalette::Base : QPalette::Highlight));
-          if (state == QStyle::State_NoChange) {
-            EXPECT_EQ(image.pixelColor(opt.rect.center()), opt.palette.color(group, QPalette::HighlightedText));
-          }
-          if (reference.isNull())
-            reference = image;
-          else
-            EXPECT_EQ(image, reference);
-        }
+        expectCheckboxPaths(style_, side, state, group);
       }
     }
   }
@@ -634,7 +645,7 @@ TEST_F(DrawPrimitiveTest, CheckableGroupBoxPreservesPaletteWithoutWidget) {
   style_.drawComplexControl(QStyle::CC_GroupBox, &opt, &painter);
   painter.end();
   const QRect indicator = style_.subControlRect(QStyle::CC_GroupBox, &opt, QStyle::SC_GroupBoxCheckBox);
-  EXPECT_EQ(image.pixelColor(indicator.left() + indicator.width() / 2, indicator.top() + 3), QColor(210, 20, 60));
+  EXPECT_EQ(image.pixelColor(indicator.left() + (indicator.width() / 2), indicator.top() + 3), QColor(210, 20, 60));
 }
 
 TEST_F(DrawPrimitiveTest, ItemViewCheckboxReservesSpaceForIconAndTextInBothDirections) {
@@ -700,14 +711,73 @@ TEST_F(DrawPrimitiveTest, KeyboardFocusFollowsCheckboxIndicator) {
   EXPECT_EQ(image.pixelColor(100, indicator.top() - 2).alpha(), 0);
 }
 
+void expectSelectionState(HoloniightStyle& style, const Holonight::ColorTokens& tok, QStyle::StateFlag extra,
+                          bool enabled) {
+  QStyleOptionViewItem opt;
+  opt.rect = QRect(0, 0, 160, 48);
+  opt.state = QStyle::State_Selected | QStyle::State_Active | extra;
+  if (enabled) {
+    opt.state |= QStyle::State_Enabled;
+  }
+  opt.palette = style.standardPalette();
+  opt.features = QStyleOptionViewItem::HasDisplay;
+  opt.text = "Downloads";
+  QPixmap tab(20, 20);
+  tab.fill(Qt::transparent);
+  {
+    QPainter painter(&tab);
+    painter.fillRect(QRect(2, 2, 10, 5), tok.primary);
+    painter.fillRect(QRect(2, 7, 16, 11), tok.primary.darker(150));
+  }
+  opt.icon = QIcon(tab);
+  opt.icon.addPixmap(tab, QIcon::Disabled);
+  opt.features |= QStyleOptionViewItem::HasDecoration;
+  opt.decorationSize = tab.size();
+  QImage primitive(opt.rect.size(), QImage::Format_ARGB32_Premultiplied);
+  primitive.fill(tok.surface);
+  QImage delegate = primitive;
+  QImage expected = primitive;
+  {
+    QPainter painter(&expected);
+    painter.fillRect(expected.rect(),
+                     extra == QStyle::State_MouseOver ? tok.surfaceSelectedHover : tok.surfaceSelected);
+  }
+  {
+    QPainter painter(&primitive);
+    style.drawPrimitive(QStyle::PE_PanelItemViewRow, &opt, &painter);
+    style.drawPrimitive(QStyle::PE_PanelItemViewItem, &opt, &painter);
+  }
+  {
+    QPainter painter(&delegate);
+    style.drawPrimitive(QStyle::PE_PanelItemViewRow, &opt, &painter);
+    style.drawControl(QStyle::CE_ItemViewItem, &opt, &painter);
+  }
+  const auto icon_rect = style.subElementRect(QStyle::SE_ItemViewItemDecoration, &opt);
+  EXPECT_EQ(delegate.pixelColor(icon_rect.topLeft() + QPoint(5, 4)), tok.primary);
+  EXPECT_EQ(primitive.pixelColor(140, 24), expected.pixelColor(140, 24));
+  EXPECT_EQ(delegate.pixelColor(140, 24), expected.pixelColor(140, 24));
+  EXPECT_EQ(primitive.pixelColor(80, 1), extra == QStyle::State_HasFocus ? tok.borderFocus : tok.selectionIndicator);
+  const QColor foreground = enabled ? tok.textPrimary : tok.textDisabled;
+  bool found = false;
+  for (int row = 4; row < 44; ++row) {
+    for (int column = 4; column < 100; ++column) {
+      found |= delegate.pixelColor(column, row) == foreground;
+    }
+  }
+  EXPECT_TRUE(found);
+  // An opaque accent tab must remain distinguishable from its selection.
+  EXPECT_NE(expected.pixelColor(140, 24), tok.primary);
+}
+
 TEST(DrawSelection, SubtleSelectionIsPaintedOnceAndKeepsLabelsReadable) {
   const auto previous = qgetenv("HOLONIGHT_APPEARANCE_FILE");
   const bool had_path = qEnvironmentVariableIsSet("HOLONIGHT_APPEARANCE_FILE");
   const auto restore = qScopeGuard([&] {
-    if (had_path)
+    if (had_path) {
       qputenv("HOLONIGHT_APPEARANCE_FILE", previous);
-    else
+    } else {
       qunsetenv("HOLONIGHT_APPEARANCE_FILE");
+    }
   });
   QTemporaryDir directory;
   const auto path = directory.filePath("appearance.toml");
@@ -724,59 +794,9 @@ TEST(DrawSelection, SubtleSelectionIsPaintedOnceAndKeepsLabelsReadable) {
     appearance.theme_scheme = scheme;
     appearance.accent = "blue";
     const auto tok = Holonight::ThemeResolver::resolve(appearance);
-    const QColor background = tok.surface;
     for (const auto extra : {QStyle::State_None, QStyle::State_MouseOver, QStyle::State_HasFocus}) {
       for (const bool enabled : {false, true}) {
-        QStyleOptionViewItem opt;
-        opt.rect = QRect(0, 0, 160, 48);
-        opt.state = QStyle::State_Selected | QStyle::State_Active | extra;
-        if (enabled) opt.state |= QStyle::State_Enabled;
-        opt.palette = style.standardPalette();
-        opt.features = QStyleOptionViewItem::HasDisplay;
-        opt.text = "Downloads";
-        QPixmap tab(20, 20);
-        tab.fill(Qt::transparent);
-        {
-          QPainter painter(&tab);
-          painter.fillRect(QRect(2, 2, 10, 5), tok.primary);
-          painter.fillRect(QRect(2, 7, 16, 11), tok.primary.darker(150));
-        }
-        opt.icon = QIcon(tab);
-        opt.icon.addPixmap(tab, QIcon::Disabled);
-        opt.features |= QStyleOptionViewItem::HasDecoration;
-        opt.decorationSize = tab.size();
-        QImage primitive(opt.rect.size(), QImage::Format_ARGB32_Premultiplied);
-        primitive.fill(background);
-        QImage delegate = primitive;
-        QImage expected = primitive;
-        {
-          QPainter painter(&expected);
-          painter.fillRect(expected.rect(),
-                           extra == QStyle::State_MouseOver ? tok.surfaceSelectedHover : tok.surfaceSelected);
-        }
-        {
-          QPainter painter(&primitive);
-          style.drawPrimitive(QStyle::PE_PanelItemViewRow, &opt, &painter);
-          style.drawPrimitive(QStyle::PE_PanelItemViewItem, &opt, &painter);
-        }
-        {
-          QPainter painter(&delegate);
-          style.drawPrimitive(QStyle::PE_PanelItemViewRow, &opt, &painter);
-          style.drawControl(QStyle::CE_ItemViewItem, &opt, &painter);
-        }
-        const auto icon_rect = style.subElementRect(QStyle::SE_ItemViewItemDecoration, &opt);
-        EXPECT_EQ(delegate.pixelColor(icon_rect.topLeft() + QPoint(5, 4)), tok.primary);
-        EXPECT_EQ(primitive.pixelColor(140, 24), expected.pixelColor(140, 24));
-        EXPECT_EQ(delegate.pixelColor(140, 24), expected.pixelColor(140, 24));
-        EXPECT_EQ(primitive.pixelColor(80, 1),
-                  extra == QStyle::State_HasFocus ? tok.borderFocus : tok.selectionIndicator);
-        const QColor foreground = enabled ? tok.textPrimary : tok.textDisabled;
-        bool found = false;
-        for (int y = 4; y < 44; ++y)
-          for (int x = 4; x < 100; ++x) found |= delegate.pixelColor(x, y) == foreground;
-        EXPECT_TRUE(found);
-        // An opaque accent tab must remain distinguishable from its selection.
-        EXPECT_NE(expected.pixelColor(140, 24), tok.primary);
+        expectSelectionState(style, tok, extra, enabled);
       }
     }
   }

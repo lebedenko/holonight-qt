@@ -80,10 +80,12 @@ int main(int argc, char** argv) {
       libraries.append(path);
     }
   }
-  const QJsonObject report{{"imports", QJsonArray::fromStringList(engine.importPathList())},
-                           {"errors", component.errorString()},
-                           {"origins", origins},
-                           {"libraries", libraries}};
+  const QJsonObject report{
+      {"imports", QJsonArray::fromStringList(engine.importPathList())},
+      {"errors", component.errorString()},
+      {"origins", origins},
+      {"libraries", libraries},
+  };
   puts(QJsonDocument(report).toJson(QJsonDocument::Compact).constData());
   return root ? 0 : 1;
 }

@@ -140,8 +140,10 @@ TEST(SemanticAppearance, ResolutionIsDeterministic) {
 }
 
 TEST(SemanticAppearance, ResolvesEveryBuiltInSchemeAndAccent) {
-  const std::array accents{QStringLiteral("default"), QStringLiteral("cyan"), QStringLiteral("blue"),
-                           QStringLiteral("violet"), QStringLiteral("yellow")};
+  const std::array accents{
+      QStringLiteral("default"), QStringLiteral("cyan"),   QStringLiteral("blue"),
+      QStringLiteral("violet"),  QStringLiteral("yellow"),
+  };
   for (const Holonight::ThemeVariantCatalogEntry& variant : Holonight::themeVariants()) {
     for (const QString& accent : accents) {
       Holonight::ResolvedAppearance input = resolvedDefaults();

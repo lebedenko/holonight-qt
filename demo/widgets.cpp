@@ -61,9 +61,13 @@ void addInput(QTabWidget* tabs) {
   for (const bool enabled : {true, false}) {
     auto* row = new QHBoxLayout;
     for (const auto state : {Qt::Unchecked, Qt::Checked, Qt::PartiallyChecked}) {
-      auto* check = new QCheckBox(state == Qt::Unchecked ? QStringLiteral("Unchecked")
-                                  : state == Qt::Checked ? QStringLiteral("Checked")
-                                                         : QStringLiteral("Partial"));
+      QString stateText = QStringLiteral("Partial");
+      if (state == Qt::Unchecked) {
+        stateText = QStringLiteral("Unchecked");
+      } else if (state == Qt::Checked) {
+        stateText = QStringLiteral("Checked");
+      }
+      auto* check = new QCheckBox(stateText);
       check->setTristate(true);
       check->setCheckState(state);
       check->setEnabled(enabled);
@@ -109,9 +113,12 @@ void addText(QTabWidget* tabs) {
   disabledLabel->setEnabled(false);
   layout->addWidget(disabledLabel);
   for (int i = 0; i < 3; ++i) {
-    auto* edit = new QLineEdit(i == 0   ? QStringLiteral("Editable text")
-                               : i == 1 ? QStringLiteral("Read-only text")
-                                        : QStringLiteral("Disabled text"));
+    const QStringList labels{
+        QStringLiteral("Editable text"),
+        QStringLiteral("Read-only text"),
+        QStringLiteral("Disabled text"),
+    };
+    auto* edit = new QLineEdit(labels[i]);
     edit->setReadOnly(i == 1);
     edit->setEnabled(i != 2);
     layout->addWidget(edit);
@@ -152,7 +159,9 @@ void addNavigation(QTabWidget* tabs) {
   for (int row = 0; row < table->rowCount(); ++row) {
     for (int column = 0; column < table->columnCount(); ++column) {
       auto* item = new QTableWidgetItem(QStringLiteral("Cell %1, %2").arg(row + 1).arg(column + 1));
-      if (column == 0) item->setCheckState(static_cast<Qt::CheckState>(row % 3));
+      if (column == 0) {
+        item->setCheckState(static_cast<Qt::CheckState>(row % 3));
+      }
       table->setItem(row, column, item);
     }
   }
@@ -165,10 +174,11 @@ void addFeedback(QTabWidget* tabs, QMainWindow* window) {
   auto* layout = addPage(tabs, QStringLiteral("Feedback"));
   for (int i = 0; i < 3; ++i) {
     auto* progress = new QProgressBar;
-    if (i == 1)
+    if (i == 1) {
       progress->setRange(0, 0);
-    else
+    } else {
       progress->setValue(i == 0 ? 65 : 40);
+    }
     progress->setEnabled(i != 2);
     layout->addWidget(progress);
   }
@@ -213,10 +223,16 @@ int main(int argc, char* argv[]) {
   Demo::addPluginPaths();
   QTemporaryDir themeConfigDir;
   const QString theme = Demo::findThemeArgument({argv, static_cast<std::size_t>(argc)});
-  if (!theme.isEmpty() && !Demo::writeAppearance(themeConfigDir, theme)) return 1;
-  if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORMTHEME")) qputenv("QT_QPA_PLATFORMTHEME", "holonight");
+  if (!theme.isEmpty() && !Demo::writeAppearance(themeConfigDir, theme)) {
+    return 1;
+  }
+  if (!qEnvironmentVariableIsSet("QT_QPA_PLATFORMTHEME")) {
+    qputenv("QT_QPA_PLATFORMTHEME", "holonight");
+  }
   QApplication app(argc, argv);
-  if (!Demo::parseArguments(app)) return 1;
+  if (!Demo::parseArguments(app)) {
+    return 1;
+  }
 
   QMainWindow window;
   window.setWindowTitle(QStringLiteral("HoloNight — Qt Widgets"));
@@ -243,7 +259,7 @@ int main(int argc, char* argv[]) {
   auto* toolbar = window.addToolBar(QStringLiteral("Demo actions"));
   toolbar->addAction(message);
   toolbar->addAction(dock->toggleViewAction());
-  auto* styleLabel = new QLabel(QStringLiteral("Active Widgets style: %1").arg(app.style()->objectName()));
+  auto* styleLabel = new QLabel(QStringLiteral("Active Widgets style: %1").arg(QApplication::style()->objectName()));
   window.statusBar()->addPermanentWidget(styleLabel);
   window.statusBar()->showMessage(QStringLiteral("Ready"));
   qInfo().noquote() << styleLabel->text();

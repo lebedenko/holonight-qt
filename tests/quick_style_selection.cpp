@@ -82,10 +82,12 @@ C.ApplicationWindow {
   }
   const auto mappings = maps.readAll();
   const bool fusion = mode == "Fusion" || mode == "Haruna";
-  for (const auto& module :
-       {QByteArray("/Holonight/libholonight_qml.so"), QByteArray("/Holonight/Core/libholonight_core_qml.so"),
-        QByteArray("/Holonight/Controls/libholonight_controls_qml.so"),
-        QByteArray("/Holonight/impl/libholonight_impl_qml.so")}) {
+  for (const auto& module : {
+           QByteArray("/Holonight/libholonight_qml.so"),
+           QByteArray("/Holonight/Core/libholonight_core_qml.so"),
+           QByteArray("/Holonight/Controls/libholonight_controls_qml.so"),
+           QByteArray("/Holonight/impl/libholonight_impl_qml.so"),
+       }) {
     if (fusion && module == "/Holonight/libholonight_qml.so") {
       if (mappings.contains(module)) {
         return 8;
@@ -110,8 +112,17 @@ C.ApplicationWindow {
     qCritical() << "Wrong type origin" << object << expected;
     return false;
   };
-  for (const QString type : {"ApplicationWindow", "Label", "ToolButton", "ToolBar", "ToolSeparator", "MenuSeparator",
-                             "Popup", "MenuBar", "MenuBarItem"}) {
+  for (const QString type : {
+           "ApplicationWindow",
+           "Label",
+           "ToolButton",
+           "ToolBar",
+           "ToolSeparator",
+           "MenuSeparator",
+           "Popup",
+           "MenuBar",
+           "MenuBarItem",
+       }) {
     auto* object = type == "ApplicationWindow" ? window.get() : window->findChild<QObject*>(type);
     if (!checkOrigin(object, stylePath + type + ".qml")) {
       return 9;

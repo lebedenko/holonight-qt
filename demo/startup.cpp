@@ -110,9 +110,13 @@ QString launchWidgets(const QString& directory, const QString& theme) {
   process.setArguments(widgetsArguments(theme));
   auto environment = QProcessEnvironment::systemEnvironment();
   // The child creates and owns its own temporary appearance configuration.
-  if (!theme.isEmpty()) environment.remove(QStringLiteral("HOLONIGHT_APPEARANCE_FILE"));
+  if (!theme.isEmpty()) {
+    environment.remove(QStringLiteral("HOLONIGHT_APPEARANCE_FILE"));
+  }
   process.setProcessEnvironment(environment);
-  if (process.startDetached()) return {};
+  if (process.startDetached()) {
+    return {};
+  }
   return QStringLiteral("Could not open Qt Widgets demo: %1 (%2)").arg(process.program(), process.errorString());
 }
 }  // namespace Demo

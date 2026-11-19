@@ -13,8 +13,8 @@ class InputPreferences : public QObject {
  public:
   explicit InputPreferences(QObject* parent = nullptr);
   explicit InputPreferences(QString path, QObject* parent = nullptr);
-  bool vimNavigation() const { return profile_ == HoloNight::Config::InputProfile::VimNavigation; }
-  QString diagnostics() const { return diagnostics_; }
+  [[nodiscard]] bool vimNavigation() const { return profile_ == HoloNight::Config::InputProfile::VimNavigation; }
+  [[nodiscard]] QString diagnostics() const { return diagnostics_; }
   bool reload();
  signals:
   void profileChanged();

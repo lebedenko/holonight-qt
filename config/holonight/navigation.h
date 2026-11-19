@@ -8,6 +8,8 @@
 
 #include <functional>
 namespace Holonight {
+// Keep the published enum representation stable for installed consumers.
+// NOLINTNEXTLINE(performance-enum-size)
 enum class NavigationCommand {
   None,
   Pending,
@@ -28,12 +30,12 @@ enum class NavigationCommand {
   PanelLeft,
   PanelDown,
   PanelUp,
-  PanelRight
+  PanelRight,
 };
 struct NavigationIntent {
   NavigationCommand command = NavigationCommand::None;
   int count = 1;
-  bool consumed() const { return command != NavigationCommand::None; }
+  [[nodiscard]] bool consumed() const { return command != NavigationCommand::None; }
 };
 // One interpreter per focus scope. Key names preserve case and encode modifiers;
 // the Qt event adapter below prevents modified printable keys leaking into motions.
@@ -56,14 +58,17 @@ class NavigationInterpreter {
 struct NavigationAdapter {
   int count = 0;
   int columns = 1;
-  qreal viewportHeight = 1;
+  // Published aggregate member spelling is part of the installed C++ API.
+  qreal viewportHeight = 1;  // NOLINT(readability-identifier-naming)
   std::function<QRectF(int)> rect;
 };
 int navigationTarget(int current, NavigationIntent intent, const NavigationAdapter& adapter);
 class NavigationCursor {
  public:
-  int index() const { return index_; }
-  QByteArray identity() const { return index_ >= 0 && index_ < ids_.size() ? ids_[index_] : QByteArray{}; }
+  [[nodiscard]] int index() const { return index_; }
+  [[nodiscard]] QByteArray identity() const {
+    return index_ >= 0 && index_ < ids_.size() ? ids_[index_] : QByteArray{};
+  }
   void reconcile(QVector<QByteArray> ids);
   void setIndex(qint64 index);
   void clear() { index_ = -1; }

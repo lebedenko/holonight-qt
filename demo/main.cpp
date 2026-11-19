@@ -12,11 +12,15 @@ int main(int argc, char* argv[]) {
   QTemporaryDir themeConfigDir;
   const QString theme = Demo::findThemeArgument({argv, static_cast<std::size_t>(argc)});
   Demo::addPluginPaths();
-  if (!theme.isEmpty() && !Demo::writeAppearance(themeConfigDir, theme)) return 1;
+  if (!theme.isEmpty() && !Demo::writeAppearance(themeConfigDir, theme)) {
+    return 1;
+  }
 
   QGuiApplication app(argc, argv);
 
-  if (!Demo::parseArguments(app)) return 1;
+  if (!Demo::parseArguments(app)) {
+    return 1;
+  }
 
   QQmlApplicationEngine engine;
   const QString executableDir = QCoreApplication::applicationDirPath();

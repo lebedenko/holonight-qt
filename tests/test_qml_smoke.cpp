@@ -1050,7 +1050,9 @@ TEST_F(QmlSmoke, CheckBoxKeyboardFocusFollowsIndicatorRadius) {
   EXPECT_DOUBLE_EQ(indicator->property("radius").toDouble(), 3.0);
   QQuickItem* ring = nullptr;
   for (auto* child : indicator->childItems()) {
-    if (child->width() == indicator->width() + 4) ring = child;
+    if (child->width() == indicator->width() + 4) {
+      ring = child;
+    }
   }
   ASSERT_NE(ring, nullptr);
   EXPECT_DOUBLE_EQ(ring->property("radius").toDouble(), 5.0);
@@ -1656,10 +1658,24 @@ TEST_F(QmlSmoke, Switch_KnobRemainsVisibleAcrossThemesAndHoverStates) {
   const QString path = dir.filePath(QStringLiteral("appearance.toml"));
   qputenv("HOLONIGHT_APPEARANCE_FILE", path.toLocal8Bit());
 
-  for (const auto* scheme :
-       {"holonight-dark", "holonight-light", "holonight-mocha", "holonight-latte", "holonight-storm", "holonight-day",
-        "holonight-ember", "holonight-sol", "holonight-cyber-d", "holonight-cyber-l", "holonight-dracula",
-        "holonight-alucard", "holonight-frost", "holonight-snow", "holonight-canopy", "holonight-glade"}) {
+  for (const auto* scheme : {
+           "holonight-dark",
+           "holonight-light",
+           "holonight-mocha",
+           "holonight-latte",
+           "holonight-storm",
+           "holonight-day",
+           "holonight-ember",
+           "holonight-sol",
+           "holonight-cyber-d",
+           "holonight-cyber-l",
+           "holonight-dracula",
+           "holonight-alucard",
+           "holonight-frost",
+           "holonight-snow",
+           "holonight-canopy",
+           "holonight-glade",
+       }) {
     SCOPED_TRACE(scheme);
     writeAppearance(path, scheme);
     QQmlEngine engine;
@@ -3520,7 +3536,7 @@ TEST_F(QmlSmoke, Controls_SettingsRowStackedControlsShareResponsiveGeometry) {
   ASSERT_NE(normal_control, nullptr);
   ASSERT_NE(inline_control, nullptr);
 
-  const auto verify_stacked_geometry = [&]() {
+  const auto verify_stacked_geometry = [&] {
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     EXPECT_NEAR(compact_control->mapToScene(QPointF{}).x(), compact->mapToScene(QPointF{}).x(), 0.01);
     EXPECT_NEAR(normal_control->mapToScene(QPointF{}).x(), normal->mapToScene(QPointF{}).x(), 0.01);
@@ -4191,7 +4207,7 @@ TEST_F(QmlSmoke, Controls_ChoiceCardPressedRenderingDoesNotDependOnAncestorColor
 
   const Holonight::ColorTokens tok = canonicalDefaultTokens();
   const QColor expected = tok.surfaceElevated;
-  const auto sample_center = [window]() {
+  const auto sample_center = [window] {
     window->requestUpdate();
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
     return window->grabWindow().pixelColor(60, 60);
@@ -4705,8 +4721,11 @@ TEST_F(QmlSmoke, HnSeparator_CompleteRectangleAlignmentAndInvalidGeometry) {
       for (qreal origin : {-12.501, -12.5, -12.499, -0.5, 0.0, 0.499, 0.5, 0.501, 12.5}) {
         for (int stroke : {1, 2, 3}) {
           for (bool vertical : {false, true}) {
-            for (auto align : {SeparatorCrossAlignment::Leading, SeparatorCrossAlignment::Center,
-                               SeparatorCrossAlignment::Trailing}) {
+            for (auto align : {
+                     SeparatorCrossAlignment::Leading,
+                     SeparatorCrossAlignment::Center,
+                     SeparatorCrossAlignment::Trailing,
+                 }) {
               SCOPED_TRACE(::testing::Message()
                            << "dpr=" << dpr << " scale=" << scale << " origin=" << origin << " stroke=" << stroke
                            << " vertical=" << vertical << " align=" << static_cast<int>(align));
@@ -5652,7 +5671,9 @@ TEST_F(QmlSmoke, Controls_BreadcrumbProgressivelyRestoresAncestors) {
       QCoreApplication::processEvents();
       const int hidden = menu->property("count").toInt();
       EXPECT_LE(hidden, previousHidden);
-      if (hidden > 0 && hidden < 4) sawPartial = true;
+      if (hidden > 0 && hidden < 4) {
+        sawPartial = true;
+      }
       EXPECT_EQ(bar->property("collapsed").toBool(), hidden > 0);
       if (hidden != previousHidden && hidden > 0) {
         for (int index = 0; index < hidden; ++index) {
@@ -5734,9 +5755,13 @@ TEST_F(QmlSmoke, Controls_BreadcrumbNaturalLayoutAndEditing) {
   window->show();
   QTest::qWait(50);
   const auto findItem = [](auto&& self, QQuickItem* item, const QString& name) -> QQuickItem* {
-    if (item->objectName() == name) return item;
+    if (item->objectName() == name) {
+      return item;
+    }
     for (auto* child : item->childItems()) {
-      if (auto* found = self(self, child, name)) return found;
+      if (auto* found = self(self, child, name)) {
+        return found;
+      }
     }
     return nullptr;
   };

@@ -28,6 +28,18 @@ QColor logicalPixel(const QImage& image, const QQuickWindow* window, int pixel_x
   return image.pixelColor(qRound(pixel_x * window->devicePixelRatio()), qRound(pixel_y * window->devicePixelRatio()));
 }
 
+bool selectionBlockMatches(const QImage& rendered, const QQuickWindow* window, const QPoint& point,
+                           const QColor& color) {
+  for (int row = -1; row <= 1; ++row) {
+    for (int column = -1; column <= 1; ++column) {
+      if (logicalPixel(rendered, window, point.x() + column, point.y() + row) != color) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 class QuickPalette : public testing::Test {
  protected:
   // GTest-derived tests intentionally share protected fixture state.
@@ -108,8 +120,11 @@ TEST_F(QuickPalette, FallbackPickerFooterUsesAppearanceAndPreservesLightOverride
     EXPECT_EQ(footer->property("color").value<QColor>(), tokens.surfaceRaised);
     auto* palette = implementation->property("palette").value<QObject*>();
     ASSERT_TRUE(palette);
-    for (const auto scheme : {Holonight::ThemeSchemeKind::HoloNightDark, Holonight::ThemeSchemeKind::HoloNightLight,
-                              Holonight::ThemeSchemeKind::HoloNightDark}) {
+    for (const auto scheme : {
+             Holonight::ThemeSchemeKind::HoloNightDark,
+             Holonight::ThemeSchemeKind::HoloNightLight,
+             Holonight::ThemeSchemeKind::HoloNightDark,
+         }) {
       const auto transition = Holonight::tokensForScheme(scheme);
       QGuiApplication::setPalette(Holonight::buildPalette(transition));
       QCoreApplication::processEvents();
@@ -246,6 +261,55 @@ Holonight::ColorTokens appearanceTokens() {
   return Holonight::ThemeResolver::resolve(*Holonight::resolveAppearance(loaded.value->appearance).value);
 }
 
+void expectSelectionPalette(QObject* control, const char* type, bool in_window, const Holonight::ColorTokens& tokens) {
+  QObject* editor = control;
+  if (!editor->property("selectionColor").isValid()) {
+    editor = nullptr;
+    for (auto* child : control->findChildren<QObject*>()) {
+      if (child->property("selectionColor").isValid()) {
+        editor = child;
+        break;
+      }
+    }
+  }
+  ASSERT_TRUE(editor);
+  auto expectPair = [&](const QColor& background, const QColor& foreground) {
+    EXPECT_EQ(editor->property("selectionColor").value<QColor>(), background);
+    EXPECT_EQ(editor->property("selectedTextColor").value<QColor>(), foreground);
+  };
+  for (const bool read_only : {false, true}) {
+    if (control->property("editable").isValid()) {
+      ASSERT_TRUE(control->setProperty("editable", !read_only));
+    } else {
+      ASSERT_TRUE(control->setProperty("readOnly", read_only));
+    }
+    expectPair(tokens.primary, tokens.onPrimary);
+  }
+  // SpinBox owns its editor's colors; its public palette is on the control.
+  auto* palette_owner = QByteArray(type) == "C.SpinBox" ? control : editor;
+  auto* palette = palette_owner->property("palette").value<QObject*>();
+  ASSERT_TRUE(palette);
+  for (const auto* group : {"active", "inactive"}) {
+    auto* group_palette = palette->property(group).value<QObject*>();
+    ASSERT_TRUE(group_palette);
+    ASSERT_TRUE(
+        group_palette->setProperty("highlight", QColor(group == QByteArray("active") ? "#60112233" : "#90445566")));
+    ASSERT_TRUE(group_palette->setProperty("highlightedText", QColor("#c0eeddcc")));
+  }
+  expectPair(QColor(in_window ? "#90445566" : "#60112233"), QColor("#c0eeddcc"));
+  for (const auto background : {QColor("#40556677"), QColor("#00556677")}) {
+    ASSERT_TRUE(palette->setProperty("highlight", background));
+    ASSERT_TRUE(palette->setProperty("highlightedText", QColor("#80776655")));
+    expectPair(background, QColor("#80776655"));
+  }
+  auto* disabled = palette->property("disabled").value<QObject*>();
+  ASSERT_TRUE(disabled);
+  ASSERT_TRUE(disabled->setProperty("highlight", QColor("#20556677")));
+  ASSERT_TRUE(disabled->setProperty("highlightedText", QColor("#40776655")));
+  ASSERT_TRUE(control->setProperty("enabled", false));
+  expectPair(QColor("#20556677"), QColor("#40776655"));
+}
+
 TEST_F(QuickPalette, TextSelectionUsesPrimaryPairAndPreservesPaletteOverrides) {
   const auto tokens = appearanceTokens();
   for (const auto* type : {"C.TextField", "C.TextArea", "C.SpinBox", "HnSearchField", "HnTextArea"}) {
@@ -258,52 +322,7 @@ TEST_F(QuickPalette, TextSelectionUsesPrimaryPairAndPreservesPaletteOverrides) {
       ASSERT_TRUE(object);
       auto* control = in_window ? object->findChild<QObject*>("control") : object.get();
       ASSERT_TRUE(control);
-      QObject* editor = control;
-      if (!editor->property("selectionColor").isValid()) {
-        editor = nullptr;
-        for (auto* child : control->findChildren<QObject*>()) {
-          if (child->property("selectionColor").isValid()) {
-            editor = child;
-            break;
-          }
-        }
-      }
-      ASSERT_TRUE(editor);
-      auto expectPair = [&](const QColor& background, const QColor& foreground) {
-        EXPECT_EQ(editor->property("selectionColor").value<QColor>(), background);
-        EXPECT_EQ(editor->property("selectedTextColor").value<QColor>(), foreground);
-      };
-      for (const bool read_only : {false, true}) {
-        if (control->property("editable").isValid()) {
-          ASSERT_TRUE(control->setProperty("editable", !read_only));
-        } else {
-          ASSERT_TRUE(control->setProperty("readOnly", read_only));
-        }
-        expectPair(tokens.primary, tokens.onPrimary);
-      }
-      // SpinBox owns its editor's colors; its public palette is on the control.
-      auto* palette_owner = QByteArray(type) == "C.SpinBox" ? control : editor;
-      auto* palette = palette_owner->property("palette").value<QObject*>();
-      ASSERT_TRUE(palette);
-      for (const auto* group : {"active", "inactive"}) {
-        auto* group_palette = palette->property(group).value<QObject*>();
-        ASSERT_TRUE(group_palette);
-        ASSERT_TRUE(
-            group_palette->setProperty("highlight", QColor(group == QByteArray("active") ? "#60112233" : "#90445566")));
-        ASSERT_TRUE(group_palette->setProperty("highlightedText", QColor("#c0eeddcc")));
-      }
-      expectPair(QColor(in_window ? "#90445566" : "#60112233"), QColor("#c0eeddcc"));
-      for (const auto background : {QColor("#40556677"), QColor("#00556677")}) {
-        ASSERT_TRUE(palette->setProperty("highlight", background));
-        ASSERT_TRUE(palette->setProperty("highlightedText", QColor("#80776655")));
-        expectPair(background, QColor("#80776655"));
-      }
-      auto* disabled = palette->property("disabled").value<QObject*>();
-      ASSERT_TRUE(disabled);
-      ASSERT_TRUE(disabled->setProperty("highlight", QColor("#20556677")));
-      ASSERT_TRUE(disabled->setProperty("highlightedText", QColor("#40776655")));
-      ASSERT_TRUE(control->setProperty("enabled", false));
-      expectPair(QColor("#20556677"), QColor("#40776655"));
+      ASSERT_NO_FATAL_FAILURE(expectSelectionPalette(control, type, in_window, tokens));
     }
   }
   auto combo = create("import Holonight.Controls; HnIconComboBox { editable: true }");
@@ -344,14 +363,7 @@ TEST_F(QuickPalette, OffscreenRenderingTextSelectionUsesOpaquePrimary) {
             if (rendered.isNull()) {
               return false;
             }
-            for (int y = -1; y <= 1; ++y) {
-              for (int x = -1; x <= 1; ++x) {
-                if (logicalPixel(rendered, window, point.x() + x, point.y() + y) != tokens.primary) {
-                  return false;
-                }
-              }
-            }
-            return true;
+            return selectionBlockMatches(rendered, window, point, tokens.primary);
           },
           2000));
     }
@@ -997,12 +1009,16 @@ TEST_F(QuickPalette, SharedWindowsRequestRgb8AndPreserveFormat) {
     requested.setSamples(4);
     QSurfaceFormat::setDefaultFormat(requested);
     const QQuickWindow baseline;
-    for (const auto& source : {QByteArray("import QtQuick; import Holonight.Controls; HnApplicationWindow {}"),
-                               QByteArray("import QtQuick; import QtQuick.Controls as C; C.ApplicationWindow {}")}) {
+    for (const auto& source : {
+             QByteArray("import QtQuick; import Holonight.Controls; HnApplicationWindow {}"),
+             QByteArray("import QtQuick; import QtQuick.Controls as C; C.ApplicationWindow {}"),
+         }) {
       auto object = create(source);
       auto* window = qobject_cast<QQuickWindow*>(object.get());
       EXPECT_NE(window, nullptr);
-      if (!window) continue;
+      if (window == nullptr) {
+        continue;
+      }
       auto expected = baseline.requestedFormat();
       expected.setRedBufferSize(qMax(bits, 8));
       expected.setGreenBufferSize(qMax(bits == 5 ? 6 : bits, 8));
@@ -1014,9 +1030,10 @@ TEST_F(QuickPalette, SharedWindowsRequestRgb8AndPreserveFormat) {
 }
 
 TEST_F(QuickPalette, SharedWindowsRenderExactCanvas) {
-  for (const auto& source :
-       {QByteArray("import QtQuick; import Holonight.Controls; HnApplicationWindow { width: 400; height: 240 }"),
-        QByteArray("import QtQuick; import QtQuick.Controls as C; C.ApplicationWindow { width: 400; height: 240 }")}) {
+  for (const auto& source : {
+           QByteArray("import QtQuick; import Holonight.Controls; HnApplicationWindow { width: 400; height: 240 }"),
+           QByteArray("import QtQuick; import QtQuick.Controls as C; C.ApplicationWindow { width: 400; height: 240 }"),
+       }) {
     auto object = create(source);
     auto* window = qobject_cast<QQuickWindow*>(object.get());
     ASSERT_NE(window, nullptr);

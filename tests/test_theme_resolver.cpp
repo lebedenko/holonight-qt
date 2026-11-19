@@ -254,24 +254,34 @@ TEST(ThemeCatalog, NordAndEverforestVariantsExposeCompleteMetadata) {
     QString kde_name;
     Holonight::ColorMode mode;
   };
-  const std::array<Expected, 4> expected{{
-      {.id = QStringLiteral("holonight-frost"),
-       .family = QStringLiteral("nord"),
-       .kde_name = QStringLiteral("HoloNight Frost"),
-       .mode = Holonight::ColorMode::Dark},
-      {.id = QStringLiteral("holonight-snow"),
-       .family = QStringLiteral("nord"),
-       .kde_name = QStringLiteral("HoloNight Snow"),
-       .mode = Holonight::ColorMode::Light},
-      {.id = QStringLiteral("holonight-canopy"),
-       .family = QStringLiteral("everforest"),
-       .kde_name = QStringLiteral("HoloNight Canopy"),
-       .mode = Holonight::ColorMode::Dark},
-      {.id = QStringLiteral("holonight-glade"),
-       .family = QStringLiteral("everforest"),
-       .kde_name = QStringLiteral("HoloNight Glade"),
-       .mode = Holonight::ColorMode::Light},
-  }};
+  const std::array<Expected, 4> expected{
+      {
+          {
+              .id = QStringLiteral("holonight-frost"),
+              .family = QStringLiteral("nord"),
+              .kde_name = QStringLiteral("HoloNight Frost"),
+              .mode = Holonight::ColorMode::Dark,
+          },
+          {
+              .id = QStringLiteral("holonight-snow"),
+              .family = QStringLiteral("nord"),
+              .kde_name = QStringLiteral("HoloNight Snow"),
+              .mode = Holonight::ColorMode::Light,
+          },
+          {
+              .id = QStringLiteral("holonight-canopy"),
+              .family = QStringLiteral("everforest"),
+              .kde_name = QStringLiteral("HoloNight Canopy"),
+              .mode = Holonight::ColorMode::Dark,
+          },
+          {
+              .id = QStringLiteral("holonight-glade"),
+              .family = QStringLiteral("everforest"),
+              .kde_name = QStringLiteral("HoloNight Glade"),
+              .mode = Holonight::ColorMode::Light,
+          },
+      },
+  };
   for (const Expected& item : expected) {
     const auto* variant =
         Holonight::themeVariantForSchemeId(QStringLiteral("  ") + item.id.toUpper() + QStringLiteral("  "));

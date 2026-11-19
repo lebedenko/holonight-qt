@@ -78,8 +78,9 @@ TEST(PlatformThemeIcons, LiveIconOnlyChangesRefreshHintsAndPreserveExplicitTheme
   QIcon::setThemeName("ExplicitApplicationTheme");
   HoloniightTheme theme;
   ASSERT_TRUE(write("HoloNight-Dark", "Papirus-Dark"));
-  for (int i = 0; i < 100 && theme.themeHint(QPlatformTheme::SystemIconThemeName).toString() != "HoloNight-Dark"; ++i)
+  for (int i = 0; i < 100 && theme.themeHint(QPlatformTheme::SystemIconThemeName).toString() != "HoloNight-Dark"; ++i) {
     QTest::qWait(20);
+  }
   EXPECT_EQ(theme.themeHint(QPlatformTheme::SystemIconThemeName).toString(), "HoloNight-Dark");
   EXPECT_EQ(theme.themeHint(QPlatformTheme::SystemIconFallbackThemeName).toString(), "Papirus-Dark");
   EXPECT_EQ(QIcon::fallbackThemeName(), "Papirus-Dark");

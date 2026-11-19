@@ -253,9 +253,11 @@ Window {
   ASSERT_TRUE(maps.open(QIODevice::ReadOnly));
   const auto mappings = maps.readAll();
   const auto importRoot = qEnvironmentVariable("UQC_IMPORT_PATH", QStringLiteral(HOLONIGHT_QML_IMPORT_PATH)).toUtf8();
-  for (const auto* const module :
-       {"/Holonight/Core/libholonight_core_qml.so", "/Holonight/Controls/libholonight_controls_qml.so",
-        "/Holonight/impl/libholonight_impl_qml.so"}) {
+  for (const auto* const module : {
+           "/Holonight/Core/libholonight_core_qml.so",
+           "/Holonight/Controls/libholonight_controls_qml.so",
+           "/Holonight/impl/libholonight_impl_qml.so",
+       }) {
     EXPECT_TRUE(mappings.contains(importRoot + module)) << module;
   }
 }
@@ -267,8 +269,10 @@ TEST_F(RuntimeComposites, EmptyIconRoleKeepsVariantListDelegatesTextOnly) {
   icon.write(R"(<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16"><rect width="16" height="16"/></svg>)");
   icon.close();
   const auto iconUrl = QUrl::fromLocalFile(icon.fileName());
-  const QVariantList rows{QVariantMap{{"label", "First"}, {"icon", iconUrl}},
-                          QVariantMap{{"label", "Last"}, {"icon", iconUrl}}};
+  const QVariantList rows{
+      QVariantMap{{"label", "First"}, {"icon", iconUrl}},
+      QVariantMap{{"label", "Last"}, {"icon", iconUrl}},
+  };
   engine.rootContext()->setContextProperty("variantRows", rows);
   QSignalSpy warnings(&engine, &QQmlEngine::warnings);
   auto root = create(R"(

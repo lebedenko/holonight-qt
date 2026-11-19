@@ -8,24 +8,26 @@
 #include <gtest/gtest.h>
 
 TEST(BrandForegroundTokens, EveryBuiltInSchemeMatchesDocumentedValue) {
-  const std::array<std::pair<Holonight::ThemeSchemeKind, QColor>, 16> expected{{
-      {Holonight::ThemeSchemeKind::HoloNightDark, QColor{QStringLiteral("#9A8CFF")}},
-      {Holonight::ThemeSchemeKind::HoloNightLight, QColor{QStringLiteral("#685BBD")}},
-      {Holonight::ThemeSchemeKind::HoloNightMocha, QColor{QStringLiteral("#CBA6F7")}},
-      {Holonight::ThemeSchemeKind::HoloNightLatte, QColor{QStringLiteral("#642AB0")}},
-      {Holonight::ThemeSchemeKind::HoloNightStorm, QColor{QStringLiteral("#BB9AF7")}},
-      {Holonight::ThemeSchemeKind::HoloNightDay, QColor{QStringLiteral("#7059BF")}},
-      {Holonight::ThemeSchemeKind::HoloNightEmber, QColor{QStringLiteral("#E1AEBC")}},
-      {Holonight::ThemeSchemeKind::HoloNightSol, QColor{QStringLiteral("#7F3865")}},
-      {Holonight::ThemeSchemeKind::HoloNightCyberD, QColor{QStringLiteral("#B26CFF")}},
-      {Holonight::ThemeSchemeKind::HoloNightCyberL, QColor{QStringLiteral("#893EDC")}},
-      {Holonight::ThemeSchemeKind::HoloNightDracula, QColor{QStringLiteral("#E2C2FF")}},
-      {Holonight::ThemeSchemeKind::HoloNightAlucard, QColor{QStringLiteral("#5137B3")}},
-      {Holonight::ThemeSchemeKind::HoloNightFrost, QColor{QStringLiteral("#D8DEE9")}},
-      {Holonight::ThemeSchemeKind::HoloNightSnow, QColor{QStringLiteral("#5B4675")}},
-      {Holonight::ThemeSchemeKind::HoloNightCanopy, QColor{QStringLiteral("#D3C6AA")}},
-      {Holonight::ThemeSchemeKind::HoloNightGlade, QColor{QStringLiteral("#35683A")}},
-  }};
+  const std::array<std::pair<Holonight::ThemeSchemeKind, QColor>, 16> expected{
+      {
+          {Holonight::ThemeSchemeKind::HoloNightDark, QColor{QStringLiteral("#9A8CFF")}},
+          {Holonight::ThemeSchemeKind::HoloNightLight, QColor{QStringLiteral("#685BBD")}},
+          {Holonight::ThemeSchemeKind::HoloNightMocha, QColor{QStringLiteral("#CBA6F7")}},
+          {Holonight::ThemeSchemeKind::HoloNightLatte, QColor{QStringLiteral("#642AB0")}},
+          {Holonight::ThemeSchemeKind::HoloNightStorm, QColor{QStringLiteral("#BB9AF7")}},
+          {Holonight::ThemeSchemeKind::HoloNightDay, QColor{QStringLiteral("#7059BF")}},
+          {Holonight::ThemeSchemeKind::HoloNightEmber, QColor{QStringLiteral("#E1AEBC")}},
+          {Holonight::ThemeSchemeKind::HoloNightSol, QColor{QStringLiteral("#7F3865")}},
+          {Holonight::ThemeSchemeKind::HoloNightCyberD, QColor{QStringLiteral("#B26CFF")}},
+          {Holonight::ThemeSchemeKind::HoloNightCyberL, QColor{QStringLiteral("#893EDC")}},
+          {Holonight::ThemeSchemeKind::HoloNightDracula, QColor{QStringLiteral("#E2C2FF")}},
+          {Holonight::ThemeSchemeKind::HoloNightAlucard, QColor{QStringLiteral("#5137B3")}},
+          {Holonight::ThemeSchemeKind::HoloNightFrost, QColor{QStringLiteral("#D8DEE9")}},
+          {Holonight::ThemeSchemeKind::HoloNightSnow, QColor{QStringLiteral("#5B4675")}},
+          {Holonight::ThemeSchemeKind::HoloNightCanopy, QColor{QStringLiteral("#D3C6AA")}},
+          {Holonight::ThemeSchemeKind::HoloNightGlade, QColor{QStringLiteral("#35683A")}},
+      },
+  };
 
   for (const auto& [scheme, color] : expected) {
     EXPECT_EQ(Holonight::tokensForScheme(scheme).brandForeground, color);

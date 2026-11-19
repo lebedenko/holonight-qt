@@ -150,7 +150,7 @@ bool usesItemSelection(const QWidget* widget) {
   if (qobject_cast<const QTextEdit*>(widget) != nullptr || qobject_cast<const QPlainTextEdit*>(widget) != nullptr) {
     return false;
   }
-  for (auto* current = widget; current != nullptr; current = current->parentWidget()) {
+  for (const auto* current = widget; current != nullptr; current = current->parentWidget()) {
     if (shouldSuppressScrollAreaFrame(current)) {
       return true;
     }
@@ -705,11 +705,14 @@ void HoloniightStyle::drawPushButtonBevelImpl(const QStyleOption* option, QPaint
 
 namespace {
 void paintCheckboxIndicator(const QStyleOption& option, QPainter* painter) {
-  const auto group = !(option.state & QStyle::State_Enabled) ? QPalette::Disabled
-                     : (option.state & QStyle::State_Active) ? QPalette::Active
-                                                             : QPalette::Inactive;
+  QPalette::ColorGroup group = QPalette::Inactive;
+  if (!option.state.testFlag(QStyle::State_Enabled)) {
+    group = QPalette::Disabled;
+  } else if (option.state.testFlag(QStyle::State_Active)) {
+    group = QPalette::Active;
+  }
   const auto& palette = option.palette;
-  const bool marked = option.state & (QStyle::State_On | QStyle::State_NoChange);
+  const bool marked = (option.state & (QStyle::State_On | QStyle::State_NoChange)) != 0U;
   const QRectF rect = QRectF(option.rect).adjusted(0.5, 0.5, -0.5, -0.5);
   const qreal scale = std::min(option.rect.width(), option.rect.height()) / 16.0;
   const qreal radius = kCheckboxRadius * scale;
@@ -721,11 +724,11 @@ void paintCheckboxIndicator(const QStyleOption& option, QPainter* painter) {
   if (marked) {
     painter->setPen(
         QPen{palette.color(group, QPalette::HighlightedText), 2.0 * scale, Qt::SolidLine, Qt::RoundCap, Qt::RoundJoin});
-    const auto point = [&](qreal x, qreal y) {
-      return QPointF{option.rect.left() + x * option.rect.width() / 16.0,
-                     option.rect.top() + y * option.rect.height() / 16.0};
+    const auto point = [&](qreal xCoordinate, qreal yCoordinate) {
+      return QPointF{option.rect.left() + (xCoordinate * option.rect.width() / 16.0),
+                     option.rect.top() + (yCoordinate * option.rect.height() / 16.0)};
     };
-    if (option.state & QStyle::State_NoChange) {
+    if (option.state.testFlag(QStyle::State_NoChange)) {
       painter->drawLine(point(4, 8), point(12, 8));
     } else {
       QPainterPath check;
@@ -736,7 +739,7 @@ void paintCheckboxIndicator(const QStyleOption& option, QPainter* painter) {
       painter->drawPath(check);
     }
   }
-  if ((option.state & QStyle::State_HasFocus) && (option.state & QStyle::State_KeyboardFocusChange)) {
+  if (option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange)) {
     painter->setPen(QPen{palette.color(group, QPalette::Highlight), 1.0});
     painter->setBrush(Qt::NoBrush);
     painter->drawRoundedRect(rect.adjusted(-2, -2, 2, 2), radius + 2, radius + 2);
@@ -747,7 +750,9 @@ void paintCheckboxIndicator(const QStyleOption& option, QPainter* painter) {
 
 void HoloniightStyle::drawCheckBoxImpl(const QStyleOption* option, QPainter* painter, const QWidget* widget) const {
   const auto* opt = qstyleoption_cast<const QStyleOptionButton*>(option);
-  if (opt == nullptr) return;
+  if (opt == nullptr) {
+    return;
+  }
   QStyleOption indicator = *option;
   indicator.rect = subElementRect(SE_CheckBoxIndicator, option, widget);
   paintCheckboxIndicator(indicator, painter);
@@ -1001,17 +1006,23 @@ void HoloniightStyle::drawItemViewItemImpl(const QStyleOption* option, QPainter*
   }
   drawPanelItemViewImpl(option, painter);
 
-  if (opt->features & QStyleOptionViewItem::HasCheckIndicator) {
-    QStyleOption check = *opt;
+  if (opt->features.testFlag(QStyleOptionViewItem::HasCheckIndicator)) {
+    // Copy only the common option fields used by the shared indicator painter.
+    QStyleOption check;
+    check.QStyleOption::operator=(*opt);
     check.rect = subElementRect(SE_ItemViewItemCheckIndicator, opt, widget);
     check.state &= ~(State_On | State_Off | State_NoChange | State_HasFocus);
-    check.state |= opt->checkState == Qt::Checked            ? State_On
-                   : opt->checkState == Qt::PartiallyChecked ? State_NoChange
-                                                             : State_Off;
+    if (opt->checkState == Qt::Checked) {
+      check.state |= State_On;
+    } else if (opt->checkState == Qt::PartiallyChecked) {
+      check.state |= State_NoChange;
+    } else {
+      check.state |= State_Off;
+    }
     paintCheckboxIndicator(check, painter);
   }
   const QRect textRect = subElementRect(SE_ItemViewItemText, opt, widget);
-  if (!opt->icon.isNull() && (opt->features & QStyleOptionViewItem::HasDecoration)) {
+  if (!opt->icon.isNull() && opt->features.testFlag(QStyleOptionViewItem::HasDecoration)) {
     const QRect iconRect = subElementRect(SE_ItemViewItemDecoration, opt, widget);
     opt->icon.paint(painter, iconRect, opt->decorationAlignment, enabled ? QIcon::Normal : QIcon::Disabled,
                     selected ? QIcon::On : QIcon::Off);

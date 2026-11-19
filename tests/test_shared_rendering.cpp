@@ -93,11 +93,11 @@ class SharedRendering : public testing::Test {
   }
   QQuickItem* item(const char* name) { return visualItem(window->contentItem(), name); }
   bool hasRenderedIcon(QQuickItem* parent) {
-    if (auto* image = qobject_cast<QQuickImage*>(parent)) {
-      if (image->isVisible() && image->status() == QQuickImage::Ready) {
-        return true;
-      }
+    if (auto* image = qobject_cast<QQuickImage*>(parent);
+        image != nullptr && (image->isVisible() && image->status() == QQuickImage::Ready)) {
+      return true;
     }
+
     return std::ranges::any_of(parent->childItems(), [this](QQuickItem* child) { return hasRenderedIcon(child); });
   }
   QColor backgroundPixel(QQuickItem* item) {
@@ -785,15 +785,15 @@ TEST_F(SharedRendering, KeyHintShowsHostSurfaceAndMatchingGlyphColor) {
     const QPointF origin = hint->mapToScene(QPointF());
     const QColor surface = rendered.pixelColor(qRound(2 * dpr), qRound((origin.y() + 12) * dpr));
     EXPECT_EQ(rendered.pixelColor(qRound((origin.x() + 12) * dpr), qRound((origin.y() + 12) * dpr)), surface);
-    const QColor foreground = hint->property("foregroundColor").value<QColor>();
+    const auto foreground = hint->property("foregroundColor").value<QColor>();
     // Inspect content away from the border: both the Return vector and Esc text must use the host accent.
     const QRect content(qRound((origin.x() + 100) * dpr), qRound((origin.y() + 8) * dpr), qRound(120 * dpr),
                         qRound(40 * dpr));
     const QImage glyphs = rendered.copy(content);
     int accent_pixels = 0;
-    for (int y = 0; y < glyphs.height(); ++y) {
-      for (int x = 0; x < glyphs.width(); ++x) {
-        accent_pixels += glyphs.pixelColor(x, y) == foreground ? 1 : 0;
+    for (int row = 0; row < glyphs.height(); ++row) {
+      for (int column = 0; column < glyphs.width(); ++column) {
+        accent_pixels += glyphs.pixelColor(column, row) == foreground ? 1 : 0;
       }
     }
     EXPECT_GT(accent_pixels, 0);
