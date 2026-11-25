@@ -31,6 +31,11 @@ install(FILES LICENSE THIRD_PARTY_NOTICES.md LICENSES/GPL-3.0-or-later.txt LICEN
 include(CMakePackageConfigHelpers)
 
 find_package(Qt6 6.11 REQUIRED COMPONENTS Core Gui Widgets Quick QuickControls2 QuickShapes Svg Qml)
+file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/holonight-qt.qt-build"
+  CONTENT "${Qt6_VERSION}\n$<TARGET_SONAME_FILE:Qt6::Core>\n")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/holonight-qt.qt-build"
+  DESTINATION "${CMAKE_INSTALL_DATADIR}/holonight/qt-build")
+
 find_package(Qt6 ${Qt6_VERSION} EXACT REQUIRED COMPONENTS GuiPrivate)
 find_package(HoloNightConfig CONFIG REQUIRED)
 
