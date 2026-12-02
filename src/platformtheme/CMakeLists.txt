@@ -14,6 +14,12 @@ target_sources(qholonight PRIVATE
     holonightthemeplugin.cpp
 )
 
+qt_add_resources(qholonight "platformtheme_pixmaps"
+    PREFIX "/holonight/platformtheme/pixmaps"
+    BASE "icons"
+    FILES icons/application-x-executable.svg
+)
+
 set_target_properties(qholonight PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib/qt6/plugins/platformthemes"
 )

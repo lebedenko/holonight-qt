@@ -28,9 +28,10 @@ T.ProgressBar {
     contentItem: Item {
         id: track
 
-        readonly property real nominalIndicatorWidth: width * 0.3
-        property real indicatorX: 0
-        property real indicatorWidth: 0
+        readonly property real segmentFraction: 0.3
+        property real leadingPosition: 0
+        readonly property real trailingEdge: Math.max(0, leadingPosition - segmentFraction) * width
+        readonly property real leadingEdge: Math.min(1, leadingPosition) * width
 
         implicitWidth: 200
         implicitHeight: root.barHeight
@@ -39,63 +40,42 @@ T.ProgressBar {
             id: indicator
 
             objectName: "hnProgressBarIndicator"
-            x: root.indeterminate ? track.indicatorX : 0
-            width: root.indeterminate ? track.indicatorWidth : track.width * root.visualPosition
+            x: root.indeterminate ? track.trailingEdge : 0
+            width: root.indeterminate ? track.leadingEdge - track.trailingEdge : track.width * root.visualPosition
             height: root.contentItem.height
             radius: height / 2
             color: root.controlColors.colors.primary
 
-            // Indeterminate animation
             SequentialAnimation {
-                running: root.indeterminate
+                objectName: "hnProgressBarIndeterminateAnimation"
+                running: root.indeterminate && root.visible
                 loops: Animation.Infinite
 
-                ParallelAnimation {
-                    NumberAnimation {
-                        target: track
-                        property: "indicatorX"
-                        from: 0
-                        to: 0
-                        duration: 250
-                    }
-                    NumberAnimation {
-                        objectName: "hnProgressBarIndeterminateEnter"
-                        target: track
-                        property: "indicatorWidth"
-                        from: 0
-                        to: track.nominalIndicatorWidth
-                        duration: 250
-                        easing.type: Easing.OutSine
-                    }
+                NumberAnimation {
+                    target: track
+                    property: "leadingPosition"
+                    from: 0
+                    to: track.segmentFraction
+                    duration: 250
+                    easing.type: Easing.OutSine
                 }
 
                 NumberAnimation {
-                    objectName: "hnProgressBarIndeterminateTravel"
                     target: track
-                    property: "indicatorX"
-                    from: 0
-                    to: track.width - track.nominalIndicatorWidth
+                    property: "leadingPosition"
+                    from: track.segmentFraction
+                    to: 1
                     duration: 700
                     easing.type: Easing.InOutSine
                 }
 
-                ParallelAnimation {
-                    NumberAnimation {
-                        target: track
-                        property: "indicatorX"
-                        from: track.width - track.nominalIndicatorWidth
-                        to: track.width
-                        duration: 250
-                    }
-                    NumberAnimation {
-                        objectName: "hnProgressBarIndeterminateExit"
-                        target: track
-                        property: "indicatorWidth"
-                        from: track.nominalIndicatorWidth
-                        to: 0
-                        duration: 250
-                        easing.type: Easing.InSine
-                    }
+                NumberAnimation {
+                    target: track
+                    property: "leadingPosition"
+                    from: 1
+                    to: 1 + track.segmentFraction
+                    duration: 250
+                    easing.type: Easing.InSine
                 }
             }
         }

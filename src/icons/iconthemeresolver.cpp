@@ -146,6 +146,22 @@ constexpr qsizetype kMaximumSvgBytes = 1024 * 1024;
   return {};
 }
 
+[[nodiscard]] QString resolveStandaloneIconPath(const QString& name) {
+  if (name.isEmpty()) {
+    return {};
+  }
+  const auto fallback_paths = QIcon::fallbackSearchPaths();
+  for (const auto& directory : fallback_paths) {
+    for (const auto& extension : {QStringLiteral(".png"), QStringLiteral(".xpm"), QStringLiteral(".svg")}) {
+      const QString path = directory + QLatin1Char('/') + name + extension;
+      if (QFileInfo{path}.isFile()) {
+        return path;
+      }
+    }
+  }
+  return {};
+}
+
 }  // namespace
 
 QString IconThemeResolver::resolveIconPath(const QString& source, QSize size, qreal scale) {
@@ -156,7 +172,8 @@ QString IconThemeResolver::resolveIconPath(const QString& source, QSize size, qr
   if (source.contains(QLatin1Char('/')) || source.contains(QLatin1Char(':'))) {
     return {};
   }
-  QString name = source.endsWith(QStringLiteral(".svg")) ? source.chopped(4) : source;
+  const QString exact_name = source.endsWith(QStringLiteral(".svg")) ? source.chopped(4) : source;
+  QString name = exact_name;
   const QStringList roots = iconSearchRoots();
   const QStringList themes = iconThemeNames();
   const int requested = (std::max)(size.width(), size.height());
@@ -177,7 +194,7 @@ QString IconThemeResolver::resolveIconPath(const QString& source, QSize size, qr
     }
     name.truncate(separator);
   }
-  return {};
+  return resolveStandaloneIconPath(exact_name);
 }
 
 QByteArray IconThemeResolver::readIconBytes(const QString& path) {

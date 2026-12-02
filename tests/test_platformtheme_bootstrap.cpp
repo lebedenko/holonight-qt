@@ -13,18 +13,13 @@
 #include <cstdio>
 #include <print>
 
-int main(int argc, char* argv[]) {
-  QGuiApplication application{argc, argv};
+namespace {
 
-  const QPalette palette = QGuiApplication::palette();
-  if (!palette.color(QPalette::Window).isValid() || QGuiApplication::font().family().isEmpty() ||
-      QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Unknown) {
-    return 1;
-  }
+QImage renderIcon(const QString& name) { return QIcon::fromTheme(name).pixmap(QSize{16, 16}).toImage(); }
 
-  QTemporaryDir fixture;
+int checkThemedIcons(const QTemporaryDir& fixture) {
   const QString primary = QIcon::themeName();
-  if (!fixture.isValid() || primary.isEmpty() || !QDir{fixture.path()}.mkpath(primary + QStringLiteral("/places/24")) ||
+  if (primary.isEmpty() || !QDir{fixture.path()}.mkpath(primary + QStringLiteral("/places/24")) ||
       !QDir{fixture.path()}.mkpath(QStringLiteral("hn-bootstrap-parent/16x16/places"))) {
     return 2;
   }
@@ -71,4 +66,90 @@ int main(int argc, char* argv[]) {
   }
 
   return 0;
+}
+
+int checkStandaloneIcons(const QTemporaryDir& fixture) {
+  const QString pixmaps = fixture.filePath(QStringLiteral("data/pixmaps"));
+  QImage standalone{16, 16, QImage::Format_RGB32};
+  standalone.fill(Qt::green);
+  if (!standalone.save(pixmaps + QStringLiteral("/hn-standalone-app.png"))) {
+    return 7;
+  }
+
+  const QString standalone_name = QStringLiteral("hn-standalone-app");
+  const QImage standalone_icon = renderIcon(standalone_name);
+  if (standalone_icon.isNull() || standalone_icon.pixelColor(8, 8) != QColor{Qt::green}) {
+    std::println(stderr, "Standalone PNG did not render from the XDG pixmaps directory");
+    return 8;
+  }
+
+  QIcon::setThemeSearchPaths({fixture.filePath(QStringLiteral("empty-themes"))});
+  const QString generic_name = QStringLiteral("application-x-executable");
+  const auto default_paths = QIcon::fallbackSearchPaths();
+  if (default_paths.isEmpty() || default_paths.first() != pixmaps ||
+      default_paths.count(QStringLiteral("/usr/share/pixmaps")) != 1 ||
+      default_paths.last() != QStringLiteral(":/holonight/platformtheme/pixmaps") ||
+      renderIcon(generic_name).isNull()) {
+    std::println(stderr, "Default pixmaps paths or bundled generic icon are missing");
+    return 9;
+  }
+
+  if (!standalone.save(pixmaps + QLatin1Char('/') + generic_name + QStringLiteral(".png"))) {
+    return 7;
+  }
+  const QImage installed_generic = renderIcon(generic_name);
+  if (installed_generic.isNull() || installed_generic.pixelColor(8, 8) != QColor{Qt::green}) {
+    std::println(stderr, "Installed generic icon did not take precedence over the bundled icon");
+    return 10;
+  }
+  const QString missing_name = QStringLiteral("hn-absent-app");
+  if (!QIcon::fromTheme(missing_name).isNull() ||
+      QIcon::fromTheme(missing_name, QIcon::fromTheme(generic_name)).pixmap(QSize{16, 16}).isNull()) {
+    std::println(stderr, "Missing icon lookup did not respect the caller's explicit fallback");
+    return 11;
+  }
+
+  const QString override_path = fixture.filePath(QStringLiteral("override-pixmaps"));
+  standalone.fill(Qt::blue);
+  if (!standalone.save(override_path + QStringLiteral("/hn-standalone-app.png"))) {
+    return 7;
+  }
+  QIcon::setFallbackSearchPaths({override_path});
+  const QImage overridden_icon = renderIcon(standalone_name);
+  if (overridden_icon.isNull() || overridden_icon.pixelColor(8, 8) != QColor{Qt::blue} ||
+      !QIcon::fromTheme(generic_name).isNull()) {
+    std::println(stderr, "Explicit paths did not replace the default standalone icon paths");
+    return 12;
+  }
+
+  return 0;
+}
+
+}  // namespace
+
+int main(int argc, char* argv[]) {
+  QTemporaryDir fixture;
+  if (!fixture.isValid() || !QDir{fixture.path()}.mkpath(QStringLiteral("data/pixmaps")) ||
+      !QDir{fixture.path()}.mkpath(QStringLiteral("empty-themes")) ||
+      !QDir{fixture.path()}.mkpath(QStringLiteral("override-pixmaps"))) {
+    return 2;
+  }
+  qputenv("XDG_DATA_HOME", QFile::encodeName(fixture.filePath(QStringLiteral("data"))));
+  qputenv("XDG_DATA_DIRS", QFile::encodeName(fixture.filePath(QStringLiteral("system-data"))));
+
+  QGuiApplication application{argc, argv};
+
+  const QPalette palette = QGuiApplication::palette();
+  if (!palette.color(QPalette::Window).isValid() || QGuiApplication::font().family().isEmpty() ||
+      QGuiApplication::styleHints()->colorScheme() == Qt::ColorScheme::Unknown) {
+    return 1;
+  }
+
+  QImage competing_icon{16, 16, QImage::Format_RGB32};
+  competing_icon.fill(Qt::green);
+  if (!competing_icon.save(fixture.filePath(QStringLiteral("data/pixmaps/folder.png")))) {
+    return 7;
+  }
+  const int theme_result = checkThemedIcons(fixture);
+  return theme_result != 0 ? theme_result : checkStandaloneIcons(fixture);
 }

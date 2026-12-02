@@ -89,6 +89,16 @@ QVariant HoloniightTheme::themeHint(ThemeHint hint) const {
       }();
       return kIconThemeSearchPaths;
     }
+    case IconFallbackSearchPaths: {
+      QStringList paths;
+      const auto data_dirs = QStandardPaths::standardLocations(QStandardPaths::GenericDataLocation);
+      for (const QString& dir : data_dirs) {
+        paths << dir + QStringLiteral("/pixmaps");
+      }
+      paths << QStringLiteral("/usr/share/pixmaps") << QStringLiteral(":/holonight/platformtheme/pixmaps");
+      paths.removeDuplicates();
+      return paths;
+    }
     default:
       return QPlatformTheme::themeHint(hint);
   }

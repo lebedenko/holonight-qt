@@ -1809,8 +1809,58 @@ TEST_F(QmlSmoke, ProgressBar_LoadsWithoutError) {
   checkComponent(engine_, R"(import Holonight; ProgressBar { value: 0.5 })");
 }
 
+TEST_F(QmlSmoke, ProgressBar_IndeterminateAnimationFollowsEffectiveVisibility) {
+  QQmlComponent comp{&engine_};
+  comp.setData(R"(
+    import QtQuick
+    import Holonight
+    Window {
+      visible: true
+      width: 240
+      height: 40
+      Item {
+        objectName: "container"
+        anchors.fill: parent
+        ProgressBar {
+          objectName: "progress"
+          indeterminate: true
+        }
+      }
+    }
+  )",
+               QUrl{});
+  ASSERT_EQ(comp.status(), QQmlComponent::Ready) << comp.errorString().toStdString();
+  std::unique_ptr<QObject> window{comp.create()};
+  ASSERT_NE(window, nullptr);
+  auto* container = window->findChild<QObject*>(QStringLiteral("container"));
+  ASSERT_NE(container, nullptr);
+  auto* progress = container->findChild<QObject*>(QStringLiteral("progress"));
+  ASSERT_NE(progress, nullptr);
+  auto* animation = progress->findChild<QObject*>(QStringLiteral("hnProgressBarIndeterminateAnimation"));
+  ASSERT_NE(animation, nullptr);
+  auto* indicator = progress->findChild<QObject*>(QStringLiteral("hnProgressBarIndicator"));
+  ASSERT_NE(indicator, nullptr);
+  const auto running = [&] { return animation->property("running").toBool(); };
+  const auto wait_for_motion = [&] {
+    const qreal initial_width = indicator->property("width").toReal();
+    return QTest::qWaitFor([&] { return running() && indicator->property("width").toReal() != initial_width; });
+  };
+
+  ASSERT_TRUE(wait_for_motion());
+  ASSERT_TRUE(progress->setProperty("visible", false));
+  EXPECT_FALSE(running());
+  ASSERT_TRUE(progress->setProperty("visible", true));
+  ASSERT_TRUE(wait_for_motion());
+  ASSERT_TRUE(container->setProperty("visible", false));
+  EXPECT_FALSE(running());
+  ASSERT_TRUE(container->setProperty("visible", true));
+  ASSERT_TRUE(wait_for_motion());
+  ASSERT_TRUE(progress->setProperty("indeterminate", false));
+  EXPECT_FALSE(running());
+}
+
 TEST_F(QmlSmoke, ProgressBar_IndeterminateIndicatorEntersTravelsAndExitsTrack) {
-  QQmlComponent comp = QQmlComponent{&engine_};
+  QQmlComponent comp{&engine_};
   comp.setData(R"(
     import Holonight
     ProgressBar {
@@ -1823,25 +1873,30 @@ TEST_F(QmlSmoke, ProgressBar_IndeterminateIndicatorEntersTravelsAndExitsTrack) {
   std::unique_ptr<QObject> progress{comp.create()};
   ASSERT_NE(progress, nullptr);
 
+  auto* track = progress->property("contentItem").value<QObject*>();
   auto* indicator = progress->findChild<QObject*>(QStringLiteral("hnProgressBarIndicator"));
-  auto* enter = progress->findChild<QObject*>(QStringLiteral("hnProgressBarIndeterminateEnter"));
-  auto* travel = progress->findChild<QObject*>(QStringLiteral("hnProgressBarIndeterminateTravel"));
-  auto* exit = progress->findChild<QObject*>(QStringLiteral("hnProgressBarIndeterminateExit"));
+  ASSERT_NE(track, nullptr);
   ASSERT_NE(indicator, nullptr);
-  ASSERT_NE(enter, nullptr);
-  ASSERT_NE(travel, nullptr);
-  ASSERT_NE(exit, nullptr);
 
-  const qreal track_width = progress->property("contentItem").value<QObject*>()->property("width").toReal();
-  const qreal nominal_indicator_width = track_width * 0.3;
+  const auto left = [&] { return indicator->property("x").toReal(); };
+  const auto width = [&] { return indicator->property("width").toReal(); };
+  const auto track_width = [&] { return track->property("width").toReal(); };
+  const auto right = [&] { return left() + width(); };
 
-  EXPECT_DOUBLE_EQ(enter->property("from").toReal(), 0.0);
-  EXPECT_DOUBLE_EQ(enter->property("to").toReal(), nominal_indicator_width);
-  EXPECT_DOUBLE_EQ(travel->property("from").toReal(), 0.0);
-  EXPECT_DOUBLE_EQ(travel->property("to").toReal(), track_width - nominal_indicator_width);
-  EXPECT_DOUBLE_EQ(exit->property("from").toReal(), nominal_indicator_width);
-  EXPECT_DOUBLE_EQ(exit->property("to").toReal(), 0.0);
-  EXPECT_GT(indicator->property("radius").toReal(), 0.0);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return left() == 0.0 && width() > 0.0 && width() < 0.3 * track_width(); }));
+  ASSERT_TRUE(QTest::qWaitFor([&] { return left() > 0.0 && right() < track_width() - 1.0; }));
+  EXPECT_NEAR(width(), 0.3 * track_width(), 0.001);
+
+  const qreal previous_track_width = track_width();
+  const qreal previous_x = left();
+  ASSERT_TRUE(progress->setProperty("width", 320));
+  ASSERT_GT(track_width(), previous_track_width);
+  EXPECT_NEAR(left(), previous_x * track_width() / previous_track_width, 0.001);
+  EXPECT_NEAR(width(), 0.3 * track_width(), 0.001);
+
+  ASSERT_TRUE(QTest::qWaitFor(
+      [&] { return left() > (0.7 * track_width()) + 1.0 && width() > 1.0 && width() < 0.3 * track_width(); }));
+  EXPECT_NEAR(right(), track_width(), 0.001);
 }
 
 TEST_F(QmlSmoke, TabBar_LoadsWithoutError) { checkComponent(engine_, R"(import Holonight; TabBar {})"); }

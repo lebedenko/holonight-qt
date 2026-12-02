@@ -198,6 +198,17 @@ before notifying Qt and clears process-local pixmaps on palette or icon-theme ch
 and unchanged appearances do not trigger HoloNight's pixmap invalidation. Explicit application icon-theme
 and palette overrides remain in control; applications can retain their own caches.
 
+Icon lookup searches the configured themes, then standalone PNG, XPM, and SVG files in XDG
+`pixmaps` directories and `/usr/share/pixmaps`. Applications can set their own search locations
+with `QIcon::setFallbackSearchPaths()`. HoloNight also bundles a generic window icon under
+`application-x-executable`. Applications can opt in to it when a named icon is missing:
+
+```cpp
+QIcon::fromTheme(appIconName, QIcon::fromTheme("application-x-executable"))
+```
+
+A missing name queried without an explicit fallback returns an empty icon.
+
 Widget item selections use the existing 14% accent surface (20% on hover), an accent outline and a focus
 outline for keyboard focus. Labels retain normal readable colors, including disabled labels. Item-view
 palettes also cover Dolphin's container, graphics view and graphics scene; editor and menu selections keep
