@@ -289,17 +289,32 @@ std::optional<AssetStamp> assetStamp(const QString& path) {
                     info.st_mtim.tv_nsec, info.st_ctim.tv_sec, info.st_ctim.tv_nsec};
 }
 
-[[nodiscard]] int directoryDistance(const QSettings& index, const QString& directory, int requested,
-                                    qreal requested_scale) {
+struct ThemeDirectory {
+  QString name;
+  qreal minimum;
+  qreal maximum;
+  int scale;
+
+  [[nodiscard]] std::pair<bool, qreal> rank(int requested, qreal requested_scale) const {
+    const bool exact = requested_scale == scale && requested >= minimum && requested <= maximum;
+    const qreal pixels = requested * requested_scale;
+    return {!exact, std::max({minimum * scale - pixels, pixels - maximum * scale, qreal{0}})};
+  }
+};
+
+struct ThemeMetadata {
+  QStringList names;
+  QList<ThemeDirectory> directories;
+  QStringList parents;
+};
+
+[[nodiscard]] ThemeDirectory parseDirectory(const QSettings& index, const QString& directory) {
   const QString group = directory.endsWith(QStringLiteral("/.")) ? directory.chopped(2) : directory;
   const int size = index.value(group + QStringLiteral("/Size"), 0).toInt();
-  if (size <= 0) {
-    return std::numeric_limits<int>::max();
-  }
-  const int scale = (std::max)(1, index.value(group + QStringLiteral("/Scale"), 1).toInt());
+  const int scale = std::max(1, index.value(group + QStringLiteral("/Scale"), 1).toInt());
   const QString type = index.value(group + QStringLiteral("/Type"), QStringLiteral("Threshold")).toString();
-  int minimum = size;
-  int maximum = size;
+  qreal minimum = size;
+  qreal maximum = size;
   if (type == QStringLiteral("Scalable")) {
     minimum = index.value(group + QStringLiteral("/MinSize"), size).toInt();
     maximum = index.value(group + QStringLiteral("/MaxSize"), size).toInt();
@@ -308,14 +323,39 @@ std::optional<AssetStamp> assetStamp(const QString& path) {
     minimum -= threshold;
     maximum += threshold;
   }
-  int distance = 0;
-  if (requested < minimum) {
-    distance = minimum - requested;
+  return {directory, minimum, maximum, scale};
+}
+
+[[nodiscard]] ThemeMetadata readTheme(const QString& theme, const QStringList& roots, SelectionCache& cache) {
+  for (const auto& root : roots) {
+    const QString theme_path = root + QLatin1Char('/') + theme;
+    cache.watch(theme_path);
+    const QString index_path = theme_path + QStringLiteral("/index.theme");
+    if (!QFileInfo::exists(index_path)) {
+      continue;
+    }
+    QSettings index(index_path, QSettings::IniFormat);
+    // Enumerate slash-delimited INI sections before accessing their nested keys.
+    index.allKeys();
+    index.beginGroup(QStringLiteral("Icon Theme"));
+    ThemeMetadata metadata;
+    metadata.names = index.value(QStringLiteral("Directories")).toStringList();
+    metadata.names.append(index.value(QStringLiteral("ScaledDirectories")).toStringList());
+    metadata.names.removeAll(QString{});
+    metadata.names.removeDuplicates();
+    metadata.parents = index.value(QStringLiteral("Inherits")).toStringList();
+    metadata.parents.removeAll(QString{});
+    metadata.parents.removeDuplicates();
+    index.endGroup();
+    for (const auto& directory : metadata.names) {
+      auto parsed = parseDirectory(index, directory);
+      if (parsed.maximum > 0 && parsed.minimum <= parsed.maximum) {
+        metadata.directories.append(std::move(parsed));
+      }
+    }
+    return metadata;
   }
-  if (requested > maximum) {
-    distance = requested - maximum;
-  }
-  return (distance * 1000) + qRound(qAbs(scale - requested_scale) * 100);
+  return {};
 }
 
 // Search every root of a theme before walking its inherited themes.
@@ -326,54 +366,44 @@ std::optional<AssetStamp> assetStamp(const QString& path) {
     return {};
   }
   visited.insert(theme);
-  struct Candidate {
-    QString path;
-    int distance = std::numeric_limits<int>::max();
-  } best;
-  QStringList parents;
+  const ThemeMetadata metadata = readTheme(theme, roots, cache);
+  QString best_path;
+  std::pair<bool, qreal> best_rank{true, std::numeric_limits<qreal>::infinity()};
   for (const auto& root : roots) {
+    if (metadata.directories.isEmpty()) {
+      break;
+    }
     const QString theme_path = root + QLatin1Char('/') + theme;
     cache.watch(theme_path);
-    if (!QFileInfo::exists(theme_path + QStringLiteral("/index.theme"))) {
-      continue;
-    }
-    QSettings index(theme_path + QStringLiteral("/index.theme"), QSettings::IniFormat);
-    // QSettings parses INI sections lazily. Icon directories contain slashes in their section names;
-    // enumerate them before looking up nested keys so those sections are available on first access.
-    index.allKeys();
-    index.beginGroup(QStringLiteral("Icon Theme"));
-    QStringList directories = index.value(QStringLiteral("Directories")).toStringList();
-    directories.append(index.value(QStringLiteral("ScaledDirectories")).toStringList());
-    parents.append(index.value(QStringLiteral("Inherits")).toStringList());
-    index.endGroup();
-    for (const auto& directory : directories) {
-      cache.watch(theme_path + QLatin1Char('/') + directory);
+    for (const auto& directory : metadata.directories) {
+      cache.watch(theme_path + QLatin1Char('/') + directory.name);
     }
     // GTK normalizes some dotted filenames when constructing its name table.
-    const auto* candidates = name.contains(QLatin1Char('.')) ? nullptr : cache.indexFor(theme_path, directories);
+    const auto* candidates = name.contains(QLatin1Char('.')) ? nullptr : cache.indexFor(theme_path, metadata.names);
     const auto matches = candidates != nullptr ? candidates->value(name) : QSet<QString>{};
-    for (const auto& directory : directories) {
-      if (candidates != nullptr && !matches.contains(QDir::cleanPath(directory))) {
+    for (const auto& directory : metadata.directories) {
+      if (candidates != nullptr && !matches.contains(QDir::cleanPath(directory.name))) {
         continue;
       }
-      const int distance = directoryDistance(index, directory, requested, scale);
-      if (distance > best.distance) {
+      const auto rank = directory.rank(requested, scale);
+      if (rank >= best_rank) {
         continue;
       }
       for (const auto& extension : {QStringLiteral(".svg"), QStringLiteral(".png"), QStringLiteral(".xpm")}) {
-        const QString path = theme_path + QLatin1Char('/') + directory + QLatin1Char('/') + name + extension;
-        if (QFileInfo{path}.isFile() && distance < best.distance) {
-          best = {.path = path, .distance = distance};
+        const QString path = theme_path + QLatin1Char('/') + directory.name + QLatin1Char('/') + name + extension;
+        if (QFileInfo{path}.isFile()) {
+          best_path = path;
+          best_rank = rank;
+          break;
         }
       }
     }
   }
-  if (!best.path.isEmpty()) {
+  if (!best_path.isEmpty()) {
     matched_theme = theme;
-    return best.path;
+    return best_path;
   }
-  parents.removeDuplicates();
-  for (const auto& parent : parents) {
+  for (const auto& parent : metadata.parents) {
     const QString path = resolvePathInTheme(name, parent, roots, requested, scale, visited, matched_theme, cache);
     if (!path.isEmpty()) {
       return path;

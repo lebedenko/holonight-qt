@@ -250,6 +250,63 @@ TEST(HnIconImageProvider, InheritedThemeAndSourceChangesInvalidateImages) {
   EXPECT_FALSE(provider.requestImage(providerId("uqc-missing", 24, Qt::white), nullptr, {}).isNull());
 }
 
+TEST(IconThemeResolver, SearchesIndexlessOverlayAndUsesOnlyFirstThemeMetadata) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  ASSERT_TRUE(QDir(dir.path()).mkpath("user/fixture/24"));
+  ASSERT_TRUE(QDir(dir.path()).mkpath("system/fixture/24"));
+  ASSERT_TRUE(QDir(dir.path()).mkpath("system/fixture/48"));
+  ASSERT_TRUE(QDir(dir.path()).mkpath("system/parent/24"));
+  const QString overlay = dir.filePath("user/fixture/24/app.png");
+  writeFile(overlay, "overlay");
+  writeFile(dir.filePath("system/fixture/24/app.svg"), kSemanticSvg);
+  writeFile(dir.filePath("system/fixture/48/app.svg"), kSemanticSvg);
+  writeFile(dir.filePath("system/parent/24/parent-only.svg"), kSemanticSvg);
+  writeFile(dir.filePath("system/parent/index.theme"),
+            "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+  writeFile(dir.filePath("system/fixture/index.theme"),
+            "[Icon Theme]\nDirectories=24,48\nInherits=parent\n[24]\nSize=24\nType=Fixed\n"
+            "[48]\nSize=48\nType=Fixed\n");
+  const Holonight::IconThemeContext context{{"fixture"}, {dir.filePath("user"), dir.filePath("system")}, {}};
+  const auto path = [&](const QString& name, qreal dpr) {
+    return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, dpr, context).path;
+  };
+  EXPECT_EQ(path("app", 1), overlay);
+  EXPECT_EQ(path("app", 2), dir.filePath("system/fixture/48/app.svg"));
+  EXPECT_EQ(path("parent-only", 1), dir.filePath("system/parent/24/parent-only.svg"));
+
+  writeFile(dir.filePath("user/fixture/index.theme"),
+            "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+  EXPECT_EQ(path("app", 2), overlay);
+  EXPECT_TRUE(path("parent-only", 1).isEmpty());
+}
+
+TEST(IconThemeResolver, RanksExactScaleThenPhysicalDistanceWithinCurrentTheme) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  for (const auto& subdir : {"fixture/24", "fixture/40", "fixture/48", "fixture/24@2", "parent/24@2"}) {
+    ASSERT_TRUE(QDir(dir.path()).mkpath(subdir));
+  }
+  writeFile(dir.filePath("fixture/index.theme"),
+            "[Icon Theme]\nDirectories=24,40,48\nScaledDirectories=24@2\nInherits=parent\n"
+            "[24]\nSize=24\nType=Fixed\n[40]\nSize=40\nType=Fixed\n[48]\nSize=48\nType=Fixed\n"
+            "[24@2]\nSize=24\nType=Fixed\nScale=2\n");
+  writeFile(dir.filePath("parent/index.theme"),
+            "[Icon Theme]\nScaledDirectories=24@2\n[24@2]\nSize=24\nType=Fixed\nScale=2\n");
+  for (const auto& file : {"fixture/24/app.png", "fixture/40/app.png", "fixture/48/app.png",
+                           "fixture/48/exact.png", "fixture/24@2/exact.png", "parent/24@2/app.png"}) {
+    writeFile(dir.filePath(file), "raster fixture");
+  }
+  const Holonight::IconThemeContext context{{"fixture"}, {dir.path()}, {}};
+  const auto path = [&](const QString& name, qreal dpr) {
+    return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, dpr, context).path;
+  };
+  EXPECT_EQ(path("app", 1), dir.filePath("fixture/24/app.png"));
+  EXPECT_EQ(path("app", 1.5), dir.filePath("fixture/40/app.png"));
+  EXPECT_EQ(path("app", 2), dir.filePath("fixture/48/app.png"));
+  EXPECT_EQ(path("exact", 2), dir.filePath("fixture/24@2/exact.png"));
+}
+
 TEST(IconThemeResolver, RecoversCachedMissAndReplacedArtworkWithInvalidOrStaleIndex) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
