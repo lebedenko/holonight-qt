@@ -11,6 +11,10 @@ set(HOLONIGHT_TEST_ENV
     "HOLONIGHT_APPEARANCE_FILE=/tmp/holonight-tests-missing-appearance.toml"
 )
 
+# Opt-in probe for scripts/measure-icon-lookups.py.
+add_executable(holonight_icon_lookup_probe EXCLUDE_FROM_ALL icon_lookup_probe.cpp)
+target_link_libraries(holonight_icon_lookup_probe PRIVATE holonight_icons)
+
 add_executable(holonight_tests
     main.cpp
     test_resolved_appearance.cpp

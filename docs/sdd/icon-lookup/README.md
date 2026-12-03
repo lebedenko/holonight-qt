@@ -27,9 +27,18 @@ image cache keys on the content revision and render inputs.
 
 The resolver reads fresh GTK v1 `icon-theme.cache` files as candidate directory indexes.
 It checks offsets and chain traversal and uses literal keys for dotted application IDs.
-For names ending in `.symbolic`, the resolver caches literal filename matches to account
-for GTK's name normalization. Missing, stale or malformed installed indexes fall back
-to a directory enumeration held in memory. Installed indexes are read-only inputs.
+When building a root index from a fresh GTK cache, the resolver also enumerates the
+declared directories for supported symlink filenames. GTK can omit dangling aliases.
+For names ending in `.symbolic`, the resolver caches literal filenames, including
+dangling aliases, to account for GTK's name normalization. Missing, stale or malformed
+installed indexes use a full directory enumeration. If enumeration fails, the lookup
+probes candidate filenames and bypasses the affected caches. Installed indexes are
+read-only inputs.
+
+When an unavailable alias could take priority over the selected icon or turn a miss
+into a hit, the selection watches the symlink chain and the existing ancestors of
+its missing target. The resolver checks availability again after registering the
+watches. Cyclic chains and failures to watch the chain bypass selection caching.
 [GTK icon cache documentation](https://docs.gtk.org/gtk4/gtk4-update-icon-cache.html)
 
 `HnIcon.asynchronous` and `HnIconButton.asynchronousIcon` opt into deferred Qt Quick loading.
@@ -38,3 +47,83 @@ replaces obsolete image requests when the source changes and discards them when 
 image is destroyed. The provider resolves, reads, hashes and renders deferred requests
 as `QImage` on Qt Quick's image loading thread. The platform icon engine still exposes
 synchronous `QIcon` methods.
+
+## Measuring cache reuse
+
+From the component checkout, build the opt-in probe and run the Python driver on
+Linux with `strace` installed and permission to trace child processes.
+
+```sh
+cmake --build build/dev --target holonight_icon_lookup_probe
+python3 scripts/measure-icon-lookups.py build/dev/tests/holonight_icon_lookup_probe
+```
+
+The probe is available in test builds. The driver runs outside CTest and makes a fresh
+temporary fixture and trace for each update size. It uses `HOLONIGHT_ICON_TRACE` to
+count selection hits and misses, and uses filesystem syscalls within the fixture
+to count completed directory scans (`getdents64` at end of directory), successful
+read-only metadata opens and reads returning artwork bytes. Timings are wall-clock
+measurements under `strace`. The driver checks the selection and filesystem counts.
+
+Each run warms 128 selections across four directories and one selection in an
+unrelated theme. It adds one or 32 icons to the main theme and replays the original
+128 requests before looking up the control, replaying again and resolving the new
+icons. New names, sizes and DPRs reuse theme metadata and filename indexes. Only
+the new name needs an artwork read. The first replay after either update rebuilds
+the main theme's index once and reselects all 128 icons from the cached artwork.
+The unrelated theme retains its selection.
+
+| Phase | Hits | Misses | Scans | Metadata opens | Artwork reads | 1 icon (ms) | 32 icons (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Cold | 0 | 1 | 4 | 1 | 1 | 4.378 | 2.493 |
+| New name | 0 | 1 | 0 | 0 | 1 | 0.387 | 0.158 |
+| New size | 0 | 1 | 0 | 0 | 0 | 0.111 | 0.140 |
+| New DPR | 0 | 1 | 0 | 0 | 0 | 0.108 | 0.046 |
+| Warm variants | 4 | 0 | 0 | 0 | 0 | 0.292 | 0.172 |
+| Prime 128 selections and control | 2 | 127 | 1 | 1 | 127 | 26.253 | 24.120 |
+| Warm | 128 | 0 | 0 | 0 | 0 | 5.230 | 6.779 |
+| First replay | 0 | 128 | 4 | 0 | 0 | 6.046 | 7.673 |
+| Unrelated control | 1 | 0 | 0 | 0 | 0 | 0.026 | 0.035 |
+| Second replay | 128 | 0 | 0 | 0 | 0 | 3.086 | 3.351 |
+| Look up newly added icons | 0 | 1 / 32 | 0 | 0 | 1 / 32 | 0.094 | 2.751 |
+
+### Comparing installed themes
+
+Pass `--baseline` and `--workload` to the driver to compare two probes against
+the same installed themes. The workload is a headerless TSV with icon name, square
+logical extent and DPR. The default themes are HoloNight, HoloNight-Dark and
+breeze-dark. Both probes use `/usr/share/icons`, `/usr/share/pixmaps` and the
+Papirus-Dark fallback theme. Each theme and binary starts in a fresh process.
+Review any differing paths printed with the corresponding theme and request.
+
+The following example builds both probes with the same options and Qt dependencies,
+substituting the baseline resolver source for the first binary.
+
+```sh
+mkdir -p build/icon-replay
+git show 8b48ab9:src/icons/iconthemeresolver.cpp > build/icon-replay/resolver-8b48ab9.cpp
+for variant in baseline updated; do
+    resolver=src/icons/iconthemeresolver.cpp
+    if [ "$variant" = baseline ]; then
+        resolver=build/icon-replay/resolver-8b48ab9.cpp
+    fi
+    c++ -std=c++23 -O2 -fPIC -Isrc/icons tests/icon_lookup_probe.cpp "$resolver" \
+        src/icons/iconlookuptrace.cpp $(pkg-config --cflags --libs Qt6Gui Qt6Core) \
+        -o "build/icon-replay/$variant"
+done
+python3 scripts/measure-icon-lookups.py build/icon-replay/updated \
+    --baseline build/icon-replay/baseline --workload path/to/broad-workload.tsv
+```
+
+The saved workload had 1,572 requests per theme and produced identical selected paths
+for all 4,716 requests. Both resolver versions recorded zero selection hits on this
+workload. The table shows scans within the search roots, including the extra cold
+scans from supplementing fresh GTK indexes. Metadata opens and artwork reads are the
+same for both versions. Timings are from a matched Debug build and include process
+startup and trace output.
+
+| Theme | Baseline scans | Updated scans | Metadata opens | Artwork reads | Baseline (ms) | Updated (ms) |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| HoloNight | 0 | 799 | 6 | 1,174 | 320.8 | 449.1 |
+| HoloNight-Dark | 0 | 881 | 8 | 1,174 | 358.6 | 421.1 |
+| breeze-dark | 0 | 813 | 6 | 1,193 | 380.7 | 465.5 |
