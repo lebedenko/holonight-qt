@@ -3,6 +3,8 @@ add_library(holonight_icons STATIC
     iconrenderer.h
     hniconengine.cpp
     hniconengine.h
+    iconlookuptrace.cpp
+    iconlookuptrace.h
     iconthemeresolver.cpp
     iconthemeresolver.h
     hniconimageprovider.cpp
@@ -33,4 +35,4 @@ target_link_libraries(holonight_icons PUBLIC
 )
 
 install(TARGETS holonight_icons EXPORT HolonightQtTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
-install(FILES hniconengine.h DESTINATION include/holonight/icons)
+install(FILES hniconengine.h iconlookuptrace.h DESTINATION include/holonight/icons)

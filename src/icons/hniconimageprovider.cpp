@@ -6,7 +6,7 @@
 #include "iconrenderer.h"
 #include "iconthemeresolver.h"
 
-#include <QCryptographicHash>
+#include <QFileInfo>
 #include <QMutexLocker>
 #include <QPainter>
 #include <QSvgRenderer>
@@ -94,8 +94,6 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
       .highlightedText = queryColor(query, QStringLiteral("highlightedText"), {}),
   };
 
-  // Resolve before cache lookup: the same name may now select another theme or
-  // changed file. Cache rendered pixels by content, never stale source names.
   qreal dpr = query.queryItemValue(QStringLiteral("dpr")).toDouble();
   if (!qIsFinite(dpr) || dpr < 1 || dpr > 8) {
     dpr = 1;
@@ -104,16 +102,33 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
   const QSize asset_size = query.hasQueryItem(QStringLiteral("dpr")) && extent > 0 && extent <= kMaximumIconExtent
                                ? QSize{extent, extent}
                                : logical_size;
-  const QString path = IconThemeResolver::resolveIconPath(source, asset_size, dpr);
-  const QByteArray source_bytes = IconThemeResolver::readIconBytes(path);
-  if (source_bytes.isEmpty()) {
+  auto resolve = [&] {
+    if (query.hasQueryItem(QStringLiteral("deferred"))) {
+      const auto paths = [&](const QString& key) {
+        auto roots = query.allQueryItemValues(key, QUrl::FullyEncoded);
+        for (auto& root : roots) {
+          root = QUrl::fromPercentEncoding(root.toLatin1());
+        }
+        return roots;
+      };
+      const IconThemeContext context{query.allQueryItemValues(QStringLiteral("theme")), paths(QStringLiteral("root")),
+                                     paths(QStringLiteral("fallbackRoot"))};
+      return IconThemeResolver::resolveAsset(source, asset_size, dpr, context);
+    }
+    // Legacy URLs allow the Image caller to override the requested logical size.
+    if (query.hasQueryItem(QStringLiteral("resolvedAsset")) && asset_size == QSize{extent, extent}) {
+      return IconThemeResolver::assetAt(QUrl::fromPercentEncoding(
+          query.queryItemValue(QStringLiteral("resolvedAsset"), QUrl::FullyEncoded).toLatin1()));
+    }
+    return IconThemeResolver::resolveAsset(source, asset_size, dpr);
+  };
+  const auto asset = resolve();
+  if (asset.bytes.isEmpty()) {
     if (size != nullptr) {
       *size = {};
     }
     return {};
   }
-  const auto source_hash =
-      QString::fromLatin1(QCryptographicHash::hash(source_bytes, QCryptographicHash::Sha256).toHex());
   const bool semantic = query.queryItemValue(QStringLiteral("semantic")) != QStringLiteral("0");
   const bool symbolic = source.endsWith(QStringLiteral("-symbolic")) ||
                         (semantic && (source.contains(QLatin1Char('/')) || source.contains(QLatin1Char(':'))));
@@ -124,7 +139,8 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
       colors.accent.name(QColor::HexArgb) + QLatin1Char('|') + colors.background.name(QColor::HexArgb) +
       QLatin1Char('|') + colors.highlightedText.name(QColor::HexArgb) + QLatin1Char('|') +
       query.queryItemValue(QStringLiteral("state")) + QLatin1Char('|') + QString::number(dpr) + QLatin1Char('|') +
-      source_hash + QLatin1Char('|') + QString::number(logical_size.width()) + QLatin1Char('x') +
+      QFileInfo(asset.path).suffix().toLower() + QLatin1Char('|') + QString::fromLatin1(asset.revision) +
+      QLatin1Char('|') + QString::number(logical_size.width()) + QLatin1Char('x') +
       QString::number(logical_size.height()) + QLatin1Char('|') + colors.text.name(QColor::HexArgb) + QLatin1Char('|') +
       colors.highlight.name(QColor::HexArgb) + QLatin1Char('|') + colors.positive.name(QColor::HexArgb) +
       QLatin1Char('|') + colors.neutral.name(QColor::HexArgb) + QLatin1Char('|') +
@@ -136,7 +152,7 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
     return cached;
   }
 
-  const QImage image = renderImage(path, source_bytes, logical_size, colors, semantic, symbolic);
+  const QImage image = renderImage(asset.path, asset.bytes, logical_size, colors, semantic, symbolic);
   if (size != nullptr) {
     *size = image.size();
   }

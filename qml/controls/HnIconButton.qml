@@ -10,6 +10,7 @@ T.AbstractButton {
     id: root
 
     property int sizeRole: HnControlSize.Normal
+    property bool asynchronousIcon: false
     property int iconRendering: HnIcon.Semantic
     property int iconState: root.enabled ? (root.down ? HnIcon.Active : HnIcon.Normal) : HnIcon.Disabled
     readonly property int resolvedSizeRole: HnMetrics.normalizedSizeRole(root.sizeRole)
@@ -22,6 +23,7 @@ T.AbstractButton {
     contentItem: Item {
         HnIcon {
             id: buttonIcon
+            asynchronous: root.asynchronousIcon
             paletteContext: root.palette
             objectName: "hnIconButtonIcon"
             anchors.centerIn: parent

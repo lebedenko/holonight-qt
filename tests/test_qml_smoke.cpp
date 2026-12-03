@@ -5550,6 +5550,55 @@ Type=Fixed
   EXPECT_EQ(revision(url), hash(standard));
 }
 
+TEST_F(QmlSmoke, DeferredIconUsesCurrentRequestAfterVisibilityAndPaletteChanges) {
+  QTemporaryDir directory;
+  ASSERT_TRUE(directory.isValid());
+  const auto path = directory.filePath(QStringLiteral("example icon.svg"));
+  QFile file{path};
+  ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+  ASSERT_GT(file.write(R"(<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24">
+    <rect width="24" height="24" fill="#123456"/>
+  </svg>)"),
+            0);
+  file.close();
+  QQmlComponent component{&engine_};
+  component.setData(R"(
+    import QtQuick
+    import Holonight.Core
+    HnIcon {
+      asynchronous: true
+      size: 24
+    })",
+                    QUrl{});
+  ASSERT_EQ(component.status(), QQmlComponent::Ready) << component.errorString().toStdString();
+  const std::unique_ptr<QObject> icon{component.create()};
+  ASSERT_TRUE(icon);
+  auto* item = qobject_cast<QQuickItem*>(icon.get());
+  ASSERT_NE(item, nullptr);
+  QQuickWindow window;
+  item->setParentItem(window.contentItem());
+  window.show();
+  auto* image = icon->findChild<QObject*>(QStringLiteral("hnDeferredIconImage"));
+  ASSERT_NE(image, nullptr);
+
+  ASSERT_TRUE(icon->setProperty("source", QUrl::fromLocalFile(path)));
+  const QUrlQuery query{image->property("source").toUrl()};
+  EXPECT_TRUE(query.hasQueryItem(QStringLiteral("deferred")));
+  EXPECT_FALSE(query.hasQueryItem(QStringLiteral("sourceRevision")));
+
+  ASSERT_TRUE(icon->setProperty("visible", false));
+  EXPECT_TRUE(image->property("source").toUrl().isEmpty());
+  ASSERT_TRUE(icon->setProperty("normalColor", QColor{Qt::red}));
+  ASSERT_TRUE(icon->setProperty("visible", true));
+  EXPECT_TRUE(QTest::qWaitFor([&] {
+    return QUrlQuery{image->property("source").toUrl()}.queryItemValue(QStringLiteral("color")) ==
+           QStringLiteral("#ffff0000");
+  }));
+  EXPECT_TRUE(waitForPropertyInt(image, "status", 1));
+  EXPECT_EQ(icon->property("implicitWidth").toInt(), 24);
+  EXPECT_EQ(icon->property("implicitHeight").toInt(), 24);
+}
+
 TEST_F(QmlSmoke, Controls_KeyHintLowercasesOnlyLettersWhenOptedIn) {
   QQmlComponent comp{&engine_};
   comp.setData(R"(

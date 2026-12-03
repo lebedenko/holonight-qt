@@ -7,10 +7,12 @@
 #include "iconrenderer.h"
 #include "iconthemeresolver.h"
 
-#include <QCryptographicHash>
+#include <QCoreApplication>
 #include <QDebug>
+#include <QEvent>
 #include <QIcon>
 #include <QQmlEngine>
+#include <QTimer>
 #include <QUrlQuery>
 
 #include <algorithm>
@@ -30,7 +32,24 @@ constexpr int kMaximumIconExtent = 1024;
 
 }  // namespace
 
-HnIconProvider::HnIconProvider(QObject* parent) : QObject{parent} {}
+HnIconProvider::HnIconProvider(QObject* parent) : QObject{parent} {
+  if (auto* app = QCoreApplication::instance()) {
+    app->installEventFilter(this);
+  }
+}
+
+bool HnIconProvider::eventFilter(QObject* watched, QEvent* event) {
+  if (event->type() == QEvent::ThemeChange && !theme_change_pending_) {
+    theme_change_pending_ = true;
+    // Let the platform theme finish handling the event before reading QIcon.
+    QTimer::singleShot(0, this, [this] {
+      theme_change_pending_ = false;
+      ++theme_revision_;
+      Q_EMIT themeRevisionChanged();
+    });
+  }
+  return QObject::eventFilter(watched, event);
+}
 
 void HnIconProvider::ensureProviderRegistered() {
   QQmlEngine* engine = qmlEngine(this);
@@ -50,27 +69,39 @@ QString HnIconProvider::sourceUrl(const QUrl& source, int size, const QColor& co
 
 QString HnIconProvider::buildSourceUrl(const QUrl& source, int size, qreal dpr, const QColor& color,
                                        const QColor& highlight, const QColor& positive, const QColor& neutral,
-                                       const QColor& negative, int palette_revision, bool semantic) {
+                                       const QColor& negative, int palette_revision, bool semantic, bool asynchronous) {
   const QString source_string = source.toString();
   if (source_string.isEmpty() || source_string.startsWith(QStringLiteral("image://"))) {
     return {};
   }
 
   ensureProviderRegistered();
-  const QString path = Holonight::IconThemeResolver::resolveIconPath(source_string, QSize{size, size}, dpr);
-  if (qEnvironmentVariableIsSet("HOLONIGHT_RENDER_DIAGNOSTICS")) {
-    qInfo() << "HN_ICON" << source_string << "theme" << QIcon::themeName() << "fallback" << QIcon::fallbackThemeName()
-            << "paths" << QIcon::themeSearchPaths() << "qtFound" << QIcon::hasThemeIcon(source_string) << "providerPath"
-            << path;
-  }
-
+  const int extent = std::clamp(size, 1, kMaximumIconExtent);
   QUrlQuery query;
-  query.addQueryItem(QStringLiteral("sourceRevision"),
-                     QString::fromLatin1(QCryptographicHash::hash(Holonight::IconThemeResolver::readIconBytes(path),
-                                                                  QCryptographicHash::Sha256)
-                                             .toHex()));
+  if (asynchronous) {
+    const auto context = Holonight::IconThemeResolver::themeContext();
+    query.addQueryItem(QStringLiteral("deferred"), QString::number(themeRevision()));
+    for (const auto& theme : context.themes) {
+      query.addQueryItem(QStringLiteral("theme"), theme);
+    }
+    for (const auto& root : context.roots) {
+      query.addQueryItem(QStringLiteral("root"), QString::fromLatin1(QUrl::toPercentEncoding(root)));
+    }
+    for (const auto& root : context.fallback_paths) {
+      query.addQueryItem(QStringLiteral("fallbackRoot"), QString::fromLatin1(QUrl::toPercentEncoding(root)));
+    }
+  } else {
+    const auto asset = Holonight::IconThemeResolver::resolveAsset(source_string, QSize{extent, extent}, dpr);
+    if (qEnvironmentVariableIsSet("HOLONIGHT_RENDER_DIAGNOSTICS")) {
+      qInfo() << "HN_ICON" << source_string << "theme" << QIcon::themeName() << "fallback" << QIcon::fallbackThemeName()
+              << "paths" << QIcon::themeSearchPaths() << "qtFound" << QIcon::hasThemeIcon(source_string)
+              << "providerPath" << asset.path;
+    }
+    query.addQueryItem(QStringLiteral("sourceRevision"), QString::fromLatin1(asset.revision));
+    query.addQueryItem(QStringLiteral("resolvedAsset"), QString::fromLatin1(QUrl::toPercentEncoding(asset.path)));
+  }
   query.addQueryItem(QStringLiteral("semantic"), semantic ? QStringLiteral("1") : QStringLiteral("0"));
-  query.addQueryItem(QStringLiteral("size"), QString::number(std::clamp(size, 1, kMaximumIconExtent)));
+  query.addQueryItem(QStringLiteral("size"), QString::number(extent));
   query.addQueryItem(QStringLiteral("color"), colorString(color));
   query.addQueryItem(QStringLiteral("highlight"), colorString(highlight));
   query.addQueryItem(QStringLiteral("positive"), colorString(positive));
@@ -118,7 +149,8 @@ QString HnIconProvider::sourceUrlWithOptions(const QUrl& source, int size, const
   }
   const QString url = buildSourceUrl(
       source, size, dpr, resolved.text, resolved.highlight, resolved.positive, resolved.neutral, resolved.negative,
-      options.value(QStringLiteral("revision"), 0).toInt(), options.value(QStringLiteral("semantic"), true).toBool());
+      options.value(QStringLiteral("revision"), 0).toInt(), options.value(QStringLiteral("semantic"), true).toBool(),
+      options.value(QStringLiteral("asynchronous"), false).toBool());
   if (url.isEmpty()) {
     return url;
   }

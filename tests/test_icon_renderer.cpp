@@ -9,11 +9,14 @@
 #include "iconthemeresolver.h"
 #include "themeresolver.h"
 
+#include <QDateTime>
 #include <QDir>
 #include <QFile>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QPalette>
+#include <QSaveFile>
+#include <QScopeGuard>
 #include <QTemporaryDir>
 #include <QUrl>
 #include <QUrlQuery>
@@ -245,6 +248,50 @@ TEST(HnIconImageProvider, InheritedThemeAndSourceChangesInvalidateImages) {
   EXPECT_TRUE(provider.requestImage(providerId("uqc-missing", 24, Qt::white), nullptr, {}).isNull());
   writeFile(dir.filePath("other/16x16/actions/uqc-missing.svg"), QByteArray{kSemanticSvg});
   EXPECT_FALSE(provider.requestImage(providerId("uqc-missing", 24, Qt::white), nullptr, {}).isNull());
+}
+
+TEST(IconThemeResolver, RecoversCachedMissAndReplacedArtworkWithInvalidOrStaleIndex) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto old_paths = QIcon::themeSearchPaths();
+  const auto old_theme = QIcon::themeName();
+  const auto restore = qScopeGuard([&] {
+    QIcon::setThemeSearchPaths(old_paths);
+    QIcon::setThemeName(old_theme);
+  });
+  QIcon::setThemeSearchPaths({dir.path()});
+  QIcon::setThemeName(QStringLiteral("fixture"));
+  ASSERT_TRUE(QDir(dir.path()).mkpath(QStringLiteral("fixture/24x24")));
+  writeFile(dir.filePath(QStringLiteral("fixture/index.theme")),
+            "[Icon Theme]\nName=Fixture\nDirectories=24x24\n[24x24]\nSize=24\nType=Fixed\n");
+  const auto cache_path = dir.filePath(QStringLiteral("fixture/icon-theme.cache"));
+  writeFile(cache_path, QByteArray::fromHex("00010000ffffffff0000000c00000000"));
+
+  Holonight::HnIconImageProvider provider;
+  const auto request = providerId(QStringLiteral("fixture-new-symbolic"), 24, Qt::red);
+  EXPECT_TRUE(provider.requestImage(request, nullptr, {}).isNull());
+  EXPECT_TRUE(provider.requestImage(request, nullptr, {}).isNull());
+
+  QFile cache{cache_path};
+  ASSERT_TRUE(cache.open(QIODevice::ReadWrite));
+  // A structurally valid empty GTK cache, left behind by an older installation.
+  ASSERT_EQ(cache.write(QByteArray::fromHex("000100000000000c0000001400000001ffffffff00000000")), 24);
+  ASSERT_TRUE(cache.flush());
+  ASSERT_TRUE(cache.setFileTime(QDateTime::fromSecsSinceEpoch(1), QFileDevice::FileModificationTime));
+  cache.close();
+  const auto path = dir.filePath(QStringLiteral("fixture/24x24/fixture-new-symbolic.svg"));
+  writeFile(path, kSemanticSvg);
+  const auto first = provider.requestImage(request, nullptr, {});
+  ASSERT_FALSE(first.isNull());
+
+  QSaveFile replacement{path};
+  ASSERT_TRUE(replacement.open(QIODevice::WriteOnly));
+  const QByteArray bytes{kHardcodedMonochromeSvg};
+  ASSERT_EQ(replacement.write(bytes), bytes.size());
+  ASSERT_TRUE(replacement.commit());
+  const auto updated = provider.requestImage(request, nullptr, {});
+  ASSERT_FALSE(updated.isNull());
+  EXPECT_NE(first, updated);
 }
 
 TEST(HnIconImageProvider, SeparatesSymbolicMaskFromOrdinaryArtworkWithIdenticalBytes) {

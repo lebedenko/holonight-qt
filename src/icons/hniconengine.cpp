@@ -82,16 +82,18 @@ QPixmap HnIconEngine::scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::S
   if (pixels.width() > 4096 || pixels.height() > 4096) {
     return {};
   }
-  const QString path = IconThemeResolver::resolveIconPath(name_, size, scale);
-  if (path.isEmpty()) {
+  const auto asset = IconThemeResolver::resolveAsset(name_, size, scale);
+  if (asset.path.isEmpty()) {
     return {};
   }
   QImage image;
-  if (path.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)) {
-    const QByteArray bytes = IconThemeResolver::readIconBytes(path);
-    image = IconRenderer::renderSvg(bytes, pixels, colorsForMode(mode), name_.endsWith(QStringLiteral("-symbolic")));
+  if (asset.path.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)) {
+    image =
+        IconRenderer::renderSvg(asset.bytes, pixels, colorsForMode(mode), name_.endsWith(QStringLiteral("-symbolic")));
   } else {
-    image = QImage{path}.scaled(pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    // Keep large raster icons usable when their bytes exceed the cache's read limit.
+    const QImage decoded = asset.bytes.isEmpty() ? QImage{asset.path} : QImage::fromData(asset.bytes);
+    image = decoded.scaled(pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
     if (!image.isNull() && name_.endsWith(QStringLiteral("-symbolic"))) {
       QPainter painter{&image};
       painter.setCompositionMode(QPainter::CompositionMode_SourceIn);

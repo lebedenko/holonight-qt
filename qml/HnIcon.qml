@@ -22,6 +22,7 @@ Item {
     property string name: ""
     property url source: ""
 
+    property bool asynchronous: false
     property int size: 24
     property int iconState: HnIcon.Normal
     property int rendering: HnIcon.Semantic
@@ -72,7 +73,7 @@ Item {
     }
 
     readonly property url _renderSource: {
-        if (root._invalidInput)
+        if (root._invalidInput || (root.asynchronous && !root.visible))
             return ""
         const input = root.name.length > 0 ? root.name : root.source
         if (String(input).length === 0)
@@ -92,7 +93,10 @@ Item {
             disabledPositive: root.disabledPositiveColor, disabledNeutral: root.disabledNeutralColor,
             disabledNegative: root.disabledNegativeColor,
             state: root.iconState, revision: HoloniightPalette.revision,
-            dpr: root.Screen.devicePixelRatio,
+            asynchronous: root.asynchronous,
+            themeRevision: root.asynchronous ? HnIconProvider.themeRevision : 0,
+            dpr: root.asynchronous && root.Window.window
+                ? root.Window.window.devicePixelRatio : root.Screen.devicePixelRatio,
             semantic: root.rendering === HnIcon.Semantic
         })
     }
@@ -104,8 +108,13 @@ Item {
 
     Image {
         id: iconImage
+        objectName: root.asynchronous ? "hnDeferredIconImage" : ""
 
         anchors.fill: parent
+        asynchronous: root.asynchronous
+        // The provider owns its content-revision cache. A deferred URL carries
+        // request inputs and may resolve to new artwork when used again.
+        cache: !root.asynchronous
         source: root._renderSource
         sourceSize.width: root.size
         sourceSize.height: root.size
