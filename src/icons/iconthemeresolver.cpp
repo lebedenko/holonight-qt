@@ -20,6 +20,8 @@
 
 #include <algorithm>
 #include <cerrno>
+#include <dirent.h>
+#include <filesystem>
 #include <limits>
 #include <memory>
 #include <mutex>
@@ -170,19 +172,48 @@ std::optional<IconDirectories> readInstalledIndex(const QString& path, const QSt
   return result;
 }
 
-IconDirectories scanIndex(const QString& path, const QStringList& directories) {
-  IconDirectories result;
+bool scanIndex(const QString& path, const QStringList& directories, bool symlinks_only, IconDirectories& result) {
+  const auto close_directory = [](DIR* entries) { closedir(entries); };
   for (const auto& directory : directories) {
-    const QDir icon_directory{path + QLatin1Char('/') + directory};
-    const QStringList files = icon_directory.entryList(QDir::Files | QDir::Hidden | QDir::System, QDir::NoSort);
-    for (const auto& file : files) {
-      if (file.endsWith(QStringLiteral(".svg")) || file.endsWith(QStringLiteral(".png")) ||
-          file.endsWith(QStringLiteral(".xpm"))) {
-        result[file.chopped(4)].insert(QDir::cleanPath(directory));
+    const QByteArray full_path = QFile::encodeName(path + QLatin1Char('/') + directory);
+    const std::unique_ptr<DIR, decltype(close_directory)> entries{opendir(full_path.constData()), close_directory};
+    if (!entries) {
+      if (errno == ENOENT || errno == ENOTDIR) {
+        continue;
       }
+      return false;
+    }
+    const QString key = QDir::cleanPath(directory);
+    for (;;) {
+      errno = 0;
+      const auto* entry = readdir(entries.get());
+      if (entry == nullptr) {
+        if (errno != 0) {
+          return false;
+        }
+        break;
+      }
+      if (entry->d_type == DT_DIR || (symlinks_only && entry->d_type != DT_LNK && entry->d_type != DT_UNKNOWN)) {
+        continue;
+      }
+      const QString file = QFile::decodeName(entry->d_name);
+      if (!file.endsWith(QStringLiteral(".svg")) && !file.endsWith(QStringLiteral(".png")) &&
+          !file.endsWith(QStringLiteral(".xpm"))) {
+        continue;
+      }
+      if (symlinks_only && entry->d_type == DT_UNKNOWN) {
+        struct stat info{};
+        if (lstat((full_path + '/' + entry->d_name).constData(), &info) != 0) {
+          return false;
+        }
+        if (!S_ISLNK(info.st_mode)) {
+          continue;
+        }
+      }
+      result[file.chopped(4)].insert(key);
     }
   }
-  return result;
+  return true;
 }
 
 struct ThemeDirectory {
@@ -207,16 +238,6 @@ struct ThemeMetadata {
 const QStringList& themedExtensions() {
   static const QStringList extensions{QStringLiteral(".svg"), QStringLiteral(".png"), QStringLiteral(".xpm")};
   return extensions;
-}
-
-QString findArtwork(const QString& directory, const QString& name, const QStringList& extensions) {
-  for (const auto& extension : extensions) {
-    const QString path = directory + QLatin1Char('/') + name + extension;
-    if (QFileInfo{path}.isFile()) {
-      return path;
-    }
-  }
-  return {};
 }
 
 struct LookupDependencies {
@@ -389,7 +410,14 @@ class SelectionCache {
       if (directory_present) {
         auto installed = readInstalledIndex(path, metadata.names);
         entry->installed = installed.has_value();
-        entry->names = installed ? std::move(*installed) : scanIndex(path, metadata.names);
+        if (installed) {
+          entry->names = std::move(*installed);
+        }
+        if (!scanIndex(path, metadata.names, entry->installed, entry->names)) {
+          entry->dependencies->valid = false;
+          consulted.append(entry->dependencies);
+          return nullptr;
+        }
       }
       index = entry.get();
       indexes_.insert(key, entry.release());
@@ -406,7 +434,11 @@ class SelectionCache {
     }
     auto literal = std::make_unique<QSet<QString>>();
     for (const auto& directory : metadata.names) {
-      if (!findArtwork(path + QLatin1Char('/') + directory, name, themedExtensions()).isEmpty()) {
+      const QString base = path + QLatin1Char('/') + directory + QLatin1Char('/') + name;
+      if (std::ranges::any_of(themedExtensions(), [&](const auto& extension) {
+            const QFileInfo file{base + extension};
+            return file.isFile() || file.isSymLink();
+          })) {
         literal->insert(QDir::cleanPath(directory));
       }
     }
@@ -415,11 +447,89 @@ class SelectionCache {
     return result;
   }
 
+  QString findArtwork(const QString& directory, const QString& name, const QStringList& extensions,
+                      Dependencies& consulted) {
+    for (const auto& extension : extensions) {
+      const QString path = directory + QLatin1Char('/') + name + extension;
+      const QFileInfo file{path};
+      if (file.isFile()) {
+        return path;
+      }
+      if (file.isSymLink()) {
+        auto dependency = track();
+        int links_left = 40;  // Linux caps pathname resolution at 40 symlink traversals.
+        watchAlias(QFile::encodeName(path).constData(), *dependency, links_left);
+        consulted.append(std::move(dependency));
+        // The target may have appeared while the watches were being registered.
+        if (QFileInfo{path}.isFile()) {
+          return path;
+        }
+      }
+    }
+    return {};
+  }
+
   QCache<QStringList, CachedSelection> paths{2048};
   QCache<QStringList, CachedTheme> themes{16};
   std::mutex mutex;
 
  private:
+  // Walk one component at a time to retain dependencies on intermediate links and
+  // stop at the first missing component. Its parent is already watched.
+  std::filesystem::path watchAlias(std::filesystem::path path, LookupDependencies& dependency, int& links_left) {
+    namespace fs = std::filesystem;
+    if (!dependency.valid) {
+      return {};
+    }
+    if (path.is_relative()) {
+      path = fs::path(QFile::encodeName(QDir::currentPath()).constData()) / path;
+    }
+    auto resolved = path.root_path();
+    for (const auto& component : path.relative_path()) {
+      if (component.empty() || component == ".") {
+        continue;
+      }
+      if (component == "..") {
+        resolved = resolved.parent_path();
+        continue;
+      }
+      const QString parent = QFile::decodeName(resolved.c_str());
+      if (watchDirectory(parent, dependency).isEmpty()) {
+        dependency.valid = false;
+        return {};
+      }
+      const auto candidate = resolved / component;
+      dependency.paths.insert(QFile::decodeName(candidate.c_str()));
+      std::error_code error;
+      const auto status = fs::symlink_status(candidate, error);
+      if (status.type() == fs::file_type::not_found) {
+        return {};
+      }
+      if (error) {
+        dependency.valid = false;
+        return {};
+      }
+      if (fs::is_symlink(status)) {
+        if (links_left-- == 0) {
+          dependency.valid = false;
+          return {};
+        }
+        const auto target = fs::read_symlink(candidate, error);
+        if (error) {
+          dependency.valid = false;
+          return {};
+        }
+        resolved = watchAlias(resolved / target, dependency, links_left);
+        if (resolved.empty()) {
+          return {};
+        }
+      } else {
+        resolved = candidate;
+      }
+    }
+    return resolved;
+  }
+
   void pruneWatches() {
     QSet<int> used;
     std::erase_if(dependencies_, [&](const auto& weak) {
@@ -635,7 +745,8 @@ std::optional<AssetStamp> assetStamp(const QString& path) {
       if (rank >= best_rank) {
         continue;
       }
-      const QString path = findArtwork(theme_path + QLatin1Char('/') + directory.name, name, themedExtensions());
+      const QString path =
+          cache.findArtwork(theme_path + QLatin1Char('/') + directory.name, name, themedExtensions(), consulted);
       if (!path.isEmpty()) {
         best_path = path;
         best_rank = rank;
@@ -666,7 +777,7 @@ std::optional<AssetStamp> assetStamp(const QString& path) {
   const QStringList extensions{QStringLiteral(".png"), QStringLiteral(".xpm"), QStringLiteral(".svg")};
   for (const auto& directory : directories) {
     cache.watchListing(directory, *dependency);
-    const QString path = findArtwork(directory, name, extensions);
+    const QString path = cache.findArtwork(directory, name, extensions, consulted);
     if (!path.isEmpty()) {
       return path;
     }

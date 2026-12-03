@@ -23,6 +23,7 @@
 
 #include <array>
 #include <gtest/gtest.h>
+#include <unistd.h>
 
 namespace {
 
@@ -432,6 +433,102 @@ TEST(IconThemeResolver, RecoversCachedMissAndReplacedArtworkWithInvalidOrStaleIn
   const auto updated = provider.requestImage(request, nullptr, {});
   ASSERT_FALSE(updated.isNull());
   EXPECT_NE(first, updated);
+}
+
+TEST(IconThemeResolver, ExternalTargetsSupersedeCachedInheritedHitsAndMisses) {
+  for (const bool installed : {false, true}) {
+    SCOPED_TRACE(installed);
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    for (const auto* subdir : {"icons/child/24", "icons/parent/24", "external"}) {
+      ASSERT_TRUE(QDir(dir.path()).mkpath(subdir));
+    }
+    writeFile(dir.filePath("icons/child/index.theme"),
+              "[Icon Theme]\nInherits=parent\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+    writeFile(dir.filePath("icons/parent/index.theme"), "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+
+    const QString inherited = dir.filePath("icons/parent/24/inherited.svg");
+    writeFile(inherited, kSemanticSvg);
+    const QString target = dir.filePath("external/new/target.svg");
+    const QString link = dir.filePath("external/hop.svg");
+    ASSERT_TRUE(QFile::link(target, link));
+    const QString override_icon = dir.filePath("icons/child/24/inherited.svg");
+    const QString missing = dir.filePath("icons/child/24/missing.svg");
+    const QString symbolic = dir.filePath("icons/child/24/literal.symbolic.svg");
+    for (const auto& alias : {override_icon, missing, symbolic}) {
+      ASSERT_TRUE(QFile::link(link, alias));
+    }
+    if (installed) {
+      // A fresh, valid GTK v1 index with an empty name table omits every dangling alias.
+      const QString path = dir.filePath("icons/child/icon-theme.cache");
+      writeFile(path, QByteArray::fromHex("000100000000000c0000001400000001ffffffff00000000"));
+      QFile cache{path};
+      ASSERT_TRUE(cache.open(QIODevice::ReadOnly));
+      ASSERT_TRUE(cache.setFileTime(QDateTime::currentDateTime().addDays(1), QFileDevice::FileModificationTime));
+    }
+    const Holonight::IconThemeContext context{{"child"}, {dir.filePath("icons")}, {}};
+    const auto verify = [&](bool available) {
+      for (int repeat = 0; repeat < 2; ++repeat) {
+        EXPECT_EQ(Holonight::IconThemeResolver::resolveAsset("inherited", QSize{24, 24}, 1.5, context).path,
+                  available ? override_icon : inherited);
+        EXPECT_EQ(Holonight::IconThemeResolver::resolveAsset("missing", QSize{24, 24}, 1.5, context).path,
+                  available ? missing : QString{});
+        EXPECT_EQ(Holonight::IconThemeResolver::resolveAsset("literal.symbolic", QSize{24, 24}, 1.5, context).path,
+                  available ? symbolic : QString{});
+      }
+    };
+
+    verify(false);
+    ASSERT_TRUE(QDir(dir.path()).mkpath("external/new"));
+    verify(false);
+    writeFile(target, kSemanticSvg);
+    verify(true);
+    ASSERT_TRUE(QFile::remove(target));
+    verify(false);
+    writeFile(target, kSemanticSvg);
+    verify(true);
+  }
+}
+
+TEST(IconThemeResolver, StandaloneRelativeAliasCanSupersedeLowerPriorityExtension) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  ASSERT_TRUE(QDir(dir.path()).mkpath("standalone"));
+  const QString alias = dir.filePath("standalone/relative.png");
+  ASSERT_EQ(symlink("../target.png", QFile::encodeName(alias).constData()), 0);
+  const QString fallback = dir.filePath("standalone/relative.svg");
+  writeFile(fallback, kSemanticSvg);
+  const Holonight::IconThemeContext context{{}, {}, {dir.filePath("standalone")}};
+  const auto lookup = [&] {
+    return Holonight::IconThemeResolver::resolveAsset("relative", QSize{24, 24}, 2, context).path;
+  };
+  EXPECT_EQ(lookup(), fallback);
+  EXPECT_EQ(lookup(), fallback);
+  writeFile(dir.filePath("target.png"), "raster fixture");
+  EXPECT_EQ(lookup(), alias);
+  ASSERT_TRUE(QFile::remove(dir.filePath("target.png")));
+  EXPECT_EQ(lookup(), fallback);
+}
+
+TEST(IconThemeResolver, CyclicAliasFallsBackAndRecoversWhenChainIsRepaired) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  ASSERT_TRUE(QDir(dir.path()).mkpath("standalone"));
+  const QString alias = dir.filePath("standalone/cycle.png");
+  const QString hop = dir.filePath("hop.png");
+  const QString fallback = dir.filePath("standalone/cycle.svg");
+  ASSERT_TRUE(QFile::link(hop, alias));
+  ASSERT_TRUE(QFile::link(alias, hop));
+  writeFile(fallback, kSemanticSvg);
+  const Holonight::IconThemeContext context{{}, {}, {dir.filePath("standalone")}};
+  const auto lookup = [&] {
+    return Holonight::IconThemeResolver::resolveAsset("cycle", QSize{24, 24}, 1, context).path;
+  };
+  EXPECT_EQ(lookup(), fallback);
+  EXPECT_EQ(lookup(), fallback);
+  ASSERT_TRUE(QFile::remove(hop));
+  writeFile(hop, "raster fixture");
+  EXPECT_EQ(lookup(), alias);
 }
 
 TEST(HnIconImageProvider, SeparatesSymbolicMaskFromOrdinaryArtworkWithIdenticalBytes) {
