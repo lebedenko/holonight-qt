@@ -45,23 +45,28 @@ void HnIconProvider::ensureProviderRegistered() {
 QString HnIconProvider::sourceUrl(const QUrl& source, int size, const QColor& color, const QColor& highlight,
                                   const QColor& positive, const QColor& neutral, const QColor& negative,
                                   int palette_revision, bool semantic) {
+  return buildSourceUrl(source, size, 1.0, color, highlight, positive, neutral, negative, palette_revision, semantic);
+}
+
+QString HnIconProvider::buildSourceUrl(const QUrl& source, int size, qreal dpr, const QColor& color,
+                                       const QColor& highlight, const QColor& positive, const QColor& neutral,
+                                       const QColor& negative, int palette_revision, bool semantic) {
   const QString source_string = source.toString();
   if (source_string.isEmpty() || source_string.startsWith(QStringLiteral("image://"))) {
     return {};
   }
 
   ensureProviderRegistered();
+  const QString path = Holonight::IconThemeResolver::resolveIconPath(source_string, QSize{size, size}, dpr);
   if (qEnvironmentVariableIsSet("HOLONIGHT_RENDER_DIAGNOSTICS")) {
     qInfo() << "HN_ICON" << source_string << "theme" << QIcon::themeName() << "fallback" << QIcon::fallbackThemeName()
             << "paths" << QIcon::themeSearchPaths() << "qtFound" << QIcon::hasThemeIcon(source_string) << "providerPath"
-            << Holonight::IconThemeResolver::resolveIconPath(source_string, QSize{size, size});
+            << path;
   }
 
   QUrlQuery query;
   query.addQueryItem(QStringLiteral("sourceRevision"),
-                     QString::fromLatin1(QCryptographicHash::hash(Holonight::IconThemeResolver::readIconBytes(
-                                                                      Holonight::IconThemeResolver::resolveIconPath(
-                                                                          source_string, QSize{size, size})),
+                     QString::fromLatin1(QCryptographicHash::hash(Holonight::IconThemeResolver::readIconBytes(path),
                                                                   QCryptographicHash::Sha256)
                                              .toHex()));
   query.addQueryItem(QStringLiteral("semantic"), semantic ? QStringLiteral("1") : QStringLiteral("0"));
@@ -107,9 +112,13 @@ QString HnIconProvider::sourceUrlWithOptions(const QUrl& source, int size, const
       disabledColor("disabledNegative", Holonight::blendIconColor(base.negative, disabled.background, 0.5));
   const int state = options.value(QStringLiteral("state"), 0).toInt();
   const auto resolved = Holonight::resolveIconColors(base, disabled, static_cast<Holonight::IconState>(state));
-  QString url = sourceUrl(source, size, resolved.text, resolved.highlight, resolved.positive, resolved.neutral,
-                          resolved.negative, options.value(QStringLiteral("revision"), 0).toInt(),
-                          options.value(QStringLiteral("semantic"), true).toBool());
+  qreal dpr = options.value(QStringLiteral("dpr"), 1.0).toDouble();
+  if (!qIsFinite(dpr) || dpr < 1 || dpr > 8) {
+    dpr = 1;
+  }
+  const QString url = buildSourceUrl(
+      source, size, dpr, resolved.text, resolved.highlight, resolved.positive, resolved.neutral, resolved.negative,
+      options.value(QStringLiteral("revision"), 0).toInt(), options.value(QStringLiteral("semantic"), true).toBool());
   if (url.isEmpty()) {
     return url;
   }
@@ -124,18 +133,8 @@ QString HnIconProvider::sourceUrlWithOptions(const QUrl& source, int size, const
       query.addQueryItem(entry.first, colorString(entry.second));
     }
   }
-  qreal dpr = options.value(QStringLiteral("dpr"), 1.0).toDouble();
-  if (!qIsFinite(dpr) || dpr < 1 || dpr > 8) {
-    dpr = 1;
-  }
   query.addQueryItem(QStringLiteral("state"), QString::number(state));
   query.addQueryItem(QStringLiteral("dpr"), QString::number(dpr));
-  const auto path = Holonight::IconThemeResolver::resolveIconPath(source.toString(), QSize{size, size}, dpr);
-  query.removeAllQueryItems(QStringLiteral("sourceRevision"));
-  query.addQueryItem(QStringLiteral("sourceRevision"),
-                     QString::fromLatin1(QCryptographicHash::hash(Holonight::IconThemeResolver::readIconBytes(path),
-                                                                  QCryptographicHash::Sha256)
-                                             .toHex()));
   parsed.setQuery(query);
   return parsed.toString(QUrl::FullyEncoded);
 }

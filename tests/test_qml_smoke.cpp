@@ -9,8 +9,11 @@
 #include <QByteArray>
 #include <QColor>
 #include <QCoreApplication>
+#include <QCryptographicHash>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFile>
+#include <QIcon>
 #include <QImage>
 #include <QMetaObject>
 #include <QQmlComponent>
@@ -18,6 +21,7 @@
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QSignalSpy>
 #include <QString>
 #include <QTemporaryDir>
@@ -5478,6 +5482,72 @@ TEST_F(QmlSmoke, IconProviderOptionsKeepLegacyApiAndResolveSelectionOnce) {
   EXPECT_EQ(selected.queryItemValue("background"), "#ff0000ff");
   EXPECT_EQ(QColor(selected.queryItemValue("accent")).alpha(), 128);
   EXPECT_NE(object->property("selected"), object->property("normal"));
+}
+
+TEST_F(QmlSmoke, IconProviderRevisionTracksArtworkAtRequestedScale) {
+  const QTemporaryDir directory;
+  ASSERT_TRUE(directory.isValid());
+  const QDir theme{directory.filePath("revision-test")};
+  ASSERT_TRUE(theme.mkpath("24x24"));
+  ASSERT_TRUE(theme.mkpath("24x24@2"));
+  const auto write = [&](const QString& name, const QByteArray& bytes) {
+    QFile file{theme.filePath(name)};
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    ASSERT_EQ(file.write(bytes), bytes.size());
+  };
+  write("index.theme", R"([Icon Theme]
+Name=Revision Test
+Directories=24x24,24x24@2
+
+[24x24]
+Size=24
+Type=Fixed
+
+[24x24@2]
+Size=24
+Scale=2
+Type=Fixed
+)");
+  const QByteArray standard = R"(<svg xmlns="http://www.w3.org/2000/svg"/>)";
+  const QByteArray high_dpi = R"(<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"/>)";
+  write("24x24/revision-test-icon.svg", standard);
+  write("24x24@2/revision-test-icon.svg", high_dpi);
+
+  const auto old_name = QIcon::themeName();
+  const auto old_paths = QIcon::themeSearchPaths();
+  const auto restore_theme = qScopeGuard([&] {
+    QIcon::setThemeName(old_name);
+    QIcon::setThemeSearchPaths(old_paths);
+  });
+  QIcon::setThemeName("revision-test");
+  QIcon::setThemeSearchPaths({directory.path()});
+
+  QQmlComponent component{&engine_};
+  component.setData(R"(
+    import QtQuick
+    import Holonight.Core
+    Item {
+      property string legacy: HnIconProvider.sourceUrl("revision-test-icon", 24, "white", "white", "white", "white", "white")
+      function scaledUrl(): string {
+        return HnIconProvider.sourceUrlWithOptions("revision-test-icon", 24, { color: "white", dpr: 2 })
+      }
+    })",
+                    QUrl{});
+  ASSERT_EQ(component.status(), QQmlComponent::Ready) << component.errorString().toStdString();
+  const std::unique_ptr<QObject> object{component.create()};
+  ASSERT_TRUE(object);
+  const auto hash = [](const QByteArray& bytes) {
+    return QString::fromLatin1(QCryptographicHash::hash(bytes, QCryptographicHash::Sha256).toHex());
+  };
+  const auto revision = [](const QString& url) { return QUrlQuery{QUrl{url}}.queryItemValue("sourceRevision"); };
+  EXPECT_EQ(revision(object->property("legacy").toString()), hash(standard));
+  QString url;
+  ASSERT_TRUE(QMetaObject::invokeMethod(object.get(), "scaledUrl", qReturnArg(url)));
+  EXPECT_EQ(revision(url), hash(high_dpi));
+
+  write("24x24@2/revision-test-icon.svg", standard);
+  ASSERT_TRUE(QMetaObject::invokeMethod(object.get(), "scaledUrl", qReturnArg(url)));
+  EXPECT_EQ(revision(url), hash(standard));
 }
 
 TEST_F(QmlSmoke, Controls_KeyHintLowercasesOnlyLettersWhenOptedIn) {

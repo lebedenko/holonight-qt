@@ -26,5 +26,8 @@ class HnIconProvider : public QObject {
   Q_INVOKABLE QString sourceUrlWithOptions(const QUrl& source, int size, const QVariantMap& options);
 
  private:
+  QString buildSourceUrl(const QUrl& source, int size, qreal dpr, const QColor& color, const QColor& highlight,
+                         const QColor& positive, const QColor& neutral, const QColor& negative, int palette_revision,
+                         bool semantic);
   void ensureProviderRegistered();
 };
