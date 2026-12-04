@@ -263,8 +263,7 @@ TEST(IconThemeResolver, SearchesIndexlessOverlayAndUsesOnlyFirstThemeMetadata) {
   writeFile(dir.filePath("system/fixture/24/app.svg"), kSemanticSvg);
   writeFile(dir.filePath("system/fixture/48/app.svg"), kSemanticSvg);
   writeFile(dir.filePath("system/parent/24/parent-only.svg"), kSemanticSvg);
-  writeFile(dir.filePath("system/parent/index.theme"),
-            "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+  writeFile(dir.filePath("system/parent/index.theme"), "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
   writeFile(dir.filePath("system/fixture/index.theme"),
             "[Icon Theme]\nDirectories=24,48\nInherits=parent\n[24]\nSize=24\nType=Fixed\n"
             "[48]\nSize=48\nType=Fixed\n");
@@ -276,8 +275,7 @@ TEST(IconThemeResolver, SearchesIndexlessOverlayAndUsesOnlyFirstThemeMetadata) {
   EXPECT_EQ(path("app", 2), dir.filePath("system/fixture/48/app.svg"));
   EXPECT_EQ(path("parent-only", 1), dir.filePath("system/parent/24/parent-only.svg"));
 
-  writeFile(dir.filePath("user/fixture/index.theme"),
-            "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+  writeFile(dir.filePath("user/fixture/index.theme"), "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
   EXPECT_EQ(path("app", 2), overlay);
   EXPECT_TRUE(path("parent-only", 1).isEmpty());
 }
@@ -294,8 +292,8 @@ TEST(IconThemeResolver, RanksExactScaleThenPhysicalDistanceWithinCurrentTheme) {
             "[24@2]\nSize=24\nType=Fixed\nScale=2\n");
   writeFile(dir.filePath("parent/index.theme"),
             "[Icon Theme]\nScaledDirectories=24@2\n[24@2]\nSize=24\nType=Fixed\nScale=2\n");
-  for (const auto& file : {"fixture/24/app.png", "fixture/40/app.png", "fixture/48/app.png",
-                           "fixture/48/exact.png", "fixture/24@2/exact.png", "parent/24@2/app.png"}) {
+  for (const auto& file : {"fixture/24/app.png", "fixture/40/app.png", "fixture/48/app.png", "fixture/48/exact.png",
+                           "fixture/24@2/exact.png", "parent/24@2/app.png"}) {
     writeFile(dir.filePath(file), "raster fixture");
   }
   const Holonight::IconThemeContext context{{"fixture"}, {dir.path()}, {}};
@@ -323,8 +321,9 @@ TEST(IconThemeResolver, ResolvesLiteralDottedNamesWithEveryInstalledIndexState) 
   // A GTK v1 name table with one directory and a single bucket. The .symbolic
   // variant shares the base name instead of getting a literal filename key.
   const QByteArray installed = QByteArray::fromHex(
-      "000100000000000c00000014000000010000001c0000000100000034"
-      "ffffffff0000003700000028000000010000000c00000000323400") + QByteArray("org.example.App\0", 16);
+                                   "000100000000000c00000014000000010000001c0000000100000034"
+                                   "ffffffff0000003700000028000000010000000c00000000323400") +
+                               QByteArray("org.example.App\0", 16);
   const Holonight::IconThemeContext context{{"fixture"}, {dir.path()}, {}};
   const auto verify = [&] {
     const auto lookup = [&](const QString& name, QSize size) {
@@ -710,8 +709,7 @@ TEST(HnIconEngine, SelectsSizeModeAndPaletteFromInheritedTheme) {
   const QImage scaled = regular.scaledPixmap(QSize{24, 24}, QIcon::Normal, QIcon::Off, 1.5).toImage();
   EXPECT_EQ(scaled.size(), QSize(36, 36));
   EXPECT_EQ(scaled.pixelColor(18, 18), Qt::blue);
-  EXPECT_EQ(regular.scaledPixmap(QSize{24, 24}, QIcon::Normal, QIcon::Off, 2.0).toImage().pixelColor(24, 24),
-            Qt::blue);
+  EXPECT_EQ(regular.scaledPixmap(QSize{24, 24}, QIcon::Normal, QIcon::Off, 2.0).toImage().pixelColor(24, 24), Qt::blue);
   palette.setColor(QPalette::Active, QPalette::Text, QColor{QStringLiteral("#00ffff")});
   QGuiApplication::setPalette(palette);
   EXPECT_EQ(symbolic.pixmap(QSize{16, 16}, QIcon::Normal, QIcon::Off).toImage().pixelColor(8, 8), Qt::cyan);
