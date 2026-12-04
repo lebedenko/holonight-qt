@@ -3,6 +3,7 @@
 
 #include "iconthemeresolver.h"
 
+#include "gtkiconcache.h"
 #include "iconlookuptrace.h"
 
 #include <QCache>
@@ -16,13 +17,11 @@
 #include <QSet>
 #include <QSettings>
 #include <QUrl>
-#include <QtEndian>
 
 #include <algorithm>
 #include <cerrno>
 #include <dirent.h>
 #include <filesystem>
-#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -84,8 +83,6 @@ constexpr qsizetype kMaximumSvgBytes = 1024 * 1024;
 
 [[nodiscard]] QStringList iconSearchRoots() { return QIcon::themeSearchPaths(); }
 
-using IconDirectories = QHash<QString, QSet<QString>>;
-
 std::optional<std::pair<time_t, long>> modificationTime(const QString& path) {
   struct stat info{};
   if (stat(QFile::encodeName(path).constData(), &info) != 0) {
@@ -94,82 +91,22 @@ std::optional<std::pair<time_t, long>> modificationTime(const QString& path) {
   return std::pair{info.st_mtim.tv_sec, info.st_mtim.tv_nsec};
 }
 
-// GTK's version 1 cache stores big-endian offsets to a hash table of names
-// and to a directory table. Only the name and directory records affect selection.
-std::optional<IconDirectories> readInstalledIndex(const QString& path, const QStringList& directories) {
+std::shared_ptr<const IconDirectories> readInstalledIndex(const QString& path, const QStringList& directories) {
   constexpr qsizetype maximum_cache_bytes = 32 * 1024 * 1024;
   const QString cache_path = path + QStringLiteral("/icon-theme.cache");
   const auto cache_time = modificationTime(cache_path);
   if (!cache_time || cache_time < modificationTime(path + QStringLiteral("/index.theme")) ||
       cache_time < modificationTime(path)) {
-    return std::nullopt;
+    return {};
   }
   for (const auto& directory : directories) {
     if (cache_time < modificationTime(path + QLatin1Char('/') + directory)) {
-      return std::nullopt;
+      return {};
     }
   }
 
   const QByteArray bytes = readFile(cache_path, maximum_cache_bytes);
-  const auto fits = [&](qsizetype offset, qsizetype size) {
-    return offset >= 0 && size >= 0 && offset <= bytes.size() && size <= bytes.size() - offset;
-  };
-  const auto word = [&](qsizetype offset) { return qFromBigEndian<quint32>(bytes.constData() + offset); };
-  const auto stringAt = [&](qsizetype offset) {
-    const qsizetype end = fits(offset, 1) ? bytes.indexOf('\0', offset) : -1;
-    return end > offset ? QString::fromUtf8(bytes.constData() + offset, end - offset) : QString{};
-  };
-  if (!fits(0, 12) || word(0) != 0x00010000) {
-    return std::nullopt;
-  }
-  const qsizetype hash = word(4);
-  const qsizetype directory_table = word(8);
-  if (!fits(hash, 4) || !fits(directory_table, 4)) {
-    return std::nullopt;
-  }
-  const qsizetype bucket_count = word(hash);
-  const qsizetype directory_count = word(directory_table);
-  if (!fits(hash + 4, 4 * bucket_count) || !fits(directory_table + 4, 4 * directory_count)) {
-    return std::nullopt;
-  }
-  QStringList names;
-  for (qsizetype i = 0; i < directory_count; ++i) {
-    const QString name = stringAt(word(directory_table + 4 + 4 * i));
-    if (name.isEmpty()) {
-      return std::nullopt;
-    }
-    names.append(QDir::cleanPath(name));
-  }
-
-  IconDirectories result;
-  QSet<quint32> visited;
-  for (qsizetype i = 0; i < bucket_count; ++i) {
-    quint32 record = word(hash + 4 + 4 * i);
-    while (record != std::numeric_limits<quint32>::max()) {
-      if (!fits(record, 12) || visited.contains(record)) {
-        return std::nullopt;
-      }
-      visited.insert(record);
-      const QString name = stringAt(word(record + 4));
-      const qsizetype images = word(record + 8);
-      if (name.isEmpty() || !fits(images, 4)) {
-        return std::nullopt;
-      }
-      const qsizetype image_count = word(images);
-      if (!fits(images + 4, 8 * image_count)) {
-        return std::nullopt;
-      }
-      for (qsizetype j = 0; j < image_count; ++j) {
-        const auto directory = qFromBigEndian<quint16>(bytes.constData() + images + 4 + 8 * j);
-        if (directory >= names.size()) {
-          return std::nullopt;
-        }
-        result[name].insert(names[directory]);
-      }
-      record = word(record);
-    }
-  }
-  return result;
+  return sharedGtkIconDirectories(bytes);
 }
 
 bool scanIndex(const QString& path, const QStringList& directories, IconDirectories& result) {
@@ -268,7 +205,7 @@ struct CachedTheme {
 struct CachedIndex {
   Dependency dependencies;
   Dependency theme;
-  IconDirectories names;
+  std::shared_ptr<const IconDirectories> names;
   bool installed = false;
   QHash<QString, QString> resolved_directories;
   QCache<QString, QHash<QString, bool>> probed_names{256};
@@ -357,8 +294,8 @@ class SelectionCache {
     return resolved.empty() ? path : QFile::decodeName(resolved.c_str());
   }
 
-  QString watchListing(const QString& path, LookupDependencies& dependency) {
-    const auto resolved = resolveWatchedPath(path, dependency);
+  QString watchListing(const QString& path, LookupDependencies& dependency, qsizetype watched_prefix_length = 0) {
+    const auto resolved = resolveWatchedPath(path, dependency, watched_prefix_length);
     if (resolved.empty()) {
       return {};
     }
@@ -384,9 +321,11 @@ class SelectionCache {
     consulted.append(entry->dependencies);
     watchFile(path + QStringLiteral("/icon-theme.cache"), *entry->dependencies);
     watchFile(path + QStringLiteral("/index.theme"), *entry->dependencies);
-    if (!watchListing(path, *entry->dependencies).isEmpty()) {
+    const QString watched_root = watchListing(path, *entry->dependencies);
+    if (!watched_root.isEmpty()) {
+      const qsizetype prefix_length = watched_root == path ? path.size() : 0;
       for (const auto& directory : metadata.names) {
-        const QString resolved = watchListing(path + QLatin1Char('/') + directory, *entry->dependencies);
+        const QString resolved = watchListing(path + QLatin1Char('/') + directory, *entry->dependencies, prefix_length);
         if (!resolved.isEmpty()) {
           entry->resolved_directories.insert(directory, resolved);
         }
@@ -394,9 +333,13 @@ class SelectionCache {
       if (entry->dependencies->valid && theme_dependency->valid) {
         if (auto installed = readInstalledIndex(path, metadata.names)) {
           entry->installed = true;
-          entry->names = std::move(*installed);
-        } else if (!scanIndex(path, metadata.names, entry->names)) {
-          entry->dependencies->valid = false;
+          entry->names = std::move(installed);
+        } else {
+          auto names = std::make_shared<IconDirectories>();
+          if (!scanIndex(path, metadata.names, *names)) {
+            entry->dependencies->valid = false;
+          }
+          entry->names = std::move(names);
         }
       }
     }
@@ -419,8 +362,8 @@ class SelectionCache {
     if (resolved == index->resolved_directories.cend()) {
       return {};
     }
-    const auto hinted = index->names.constFind(name);
-    if (hinted != index->names.cend() && hinted->contains(QDir::cleanPath(directory))) {
+    const auto hinted = index->names->constFind(name);
+    if (hinted != index->names->cend() && hinted->contains(QDir::cleanPath(directory))) {
       return artwork();
     }
     if (!index->installed) {
@@ -484,11 +427,29 @@ class SelectionCache {
   std::mutex mutex;
 
  private:
-  std::filesystem::path resolveWatchedPath(const QString& path, LookupDependencies& dependency) {
+  std::filesystem::path resolveWatchedPath(const QString& path, LookupDependencies& dependency,
+                                           qsizetype watched_prefix_length = 0) {
     if (!watchablePath(path, dependency)) {
       return {};
     }
     int links_left = 40;  // Linux caps pathname resolution at 40 symlink traversals.
+    if (watched_prefix_length > 0) {
+      // Reuse only exact, resolved directory spellings already watched by this
+      // dependency. Any unrecognized component still goes through the walker.
+      qsizetype prefix_length = path.size();
+      while (prefix_length > watched_prefix_length) {
+        if (dependency.watched_directories.contains(path.first(prefix_length))) {
+          break;
+        }
+        prefix_length = path.lastIndexOf(QLatin1Char('/'), prefix_length - 1);
+      }
+      const std::filesystem::path prefix{QFile::encodeName(path.first(prefix_length)).constData()};
+      if (prefix_length == path.size()) {
+        return prefix;
+      }
+      const std::filesystem::path suffix{QFile::encodeName(path.sliced(prefix_length + 1)).constData()};
+      return watchComponents(prefix, suffix, dependency, links_left);
+    }
     return watchAlias(QFile::encodeName(path).constData(), dependency, links_left);
   }
 
@@ -502,8 +463,13 @@ class SelectionCache {
     if (path.is_relative()) {
       path = fs::path(QFile::encodeName(QDir::currentPath()).constData()) / path;
     }
-    auto resolved = path.root_path();
-    for (const auto& component : path.relative_path()) {
+    return watchComponents(path.root_path(), path, dependency, links_left);
+  }
+
+  std::filesystem::path watchComponents(std::filesystem::path resolved, const std::filesystem::path& suffix,
+                                        LookupDependencies& dependency, int& links_left) {
+    namespace fs = std::filesystem;
+    for (const auto& component : suffix.relative_path()) {
       if (component.empty() || component == ".") {
         continue;
       }

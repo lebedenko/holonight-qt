@@ -35,6 +35,14 @@ and absence by directory for reuse across sizes and DPRs. Missing, stale or malf
 indexes use full directory enumeration. If enumeration fails, the resolver probes
 candidate filenames and bypasses the affected caches. Installed indexes are read-only.
 
+The platform theme and Core QML provider share successful GTK cache parses through
+`libholonight_gtk_icon_cache`. The helper retains up to four immutable indexes for
+files up to 1 MiB and shares them only when the file contents compare equal. Larger
+files use the same parser without retention. Each resolver still checks freshness
+and watches the files it consults. The installed plugins locate the helper relative
+to their install directories, and static `HolonightQt::Icons` consumers receive the
+helper through the exported link dependency.
+
 Theme directories, metadata and icon aliases share a component-by-component symlink
 walker. It watches each parent before resolving the next component and records the
 intermediate links and final target as dependencies. A missing target's existing

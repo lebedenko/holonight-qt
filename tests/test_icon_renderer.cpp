@@ -344,7 +344,19 @@ TEST(IconThemeResolver, ResolvesLiteralDottedNamesWithEveryInstalledIndexState) 
   verify();
   setCacheTime(theme_time.addDays(-1));
   verify();
+  {
+    QSaveFile replacement{cache_path};
+    ASSERT_TRUE(replacement.open(QIODevice::WriteOnly));
+    const QByteArray other_name = QByteArray(installed).replace("org.example.App", "org.example.New");
+    ASSERT_EQ(replacement.write(other_name), other_name.size());
+    ASSERT_TRUE(replacement.commit());
+  }
+  setCacheTime(theme_time.addDays(1));
+  verify();
   writeFile(cache_path, "invalid GTK cache");
+  setCacheTime(theme_time.addDays(1));
+  verify();
+  writeFile(cache_path, installed);
   setCacheTime(theme_time.addDays(1));
   verify();
   ASSERT_TRUE(QFile::remove(cache_path));
