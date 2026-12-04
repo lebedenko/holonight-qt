@@ -490,6 +490,83 @@ TEST(IconThemeResolver, ExternalTargetsSupersedeCachedInheritedHitsAndMisses) {
   }
 }
 
+TEST(IconThemeResolver, RetargetedIntermediateDirectorySupersedesInheritedHitAndMiss) {
+  for (const bool installed : {false, true}) {
+    SCOPED_TRACE(installed);
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    for (const auto* subdir : {"icons/child", "icons/parent/24", "external/old/24", "external/new/24"}) {
+      ASSERT_TRUE(QDir(dir.path()).mkpath(subdir));
+    }
+    writeFile(dir.filePath("icons/child/index.theme"),
+              "[Icon Theme]\nInherits=parent\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+    writeFile(dir.filePath("icons/parent/index.theme"), "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+    const QString inherited = dir.filePath("icons/parent/24/inherited.svg");
+    writeFile(inherited, kSemanticSvg);
+    writeFile(dir.filePath("external/new/24/inherited.svg"), kSemanticSvg);
+    writeFile(dir.filePath("external/new/24/missing.svg"), kSemanticSvg);
+
+    const QString hop = dir.filePath("external/hop");
+    const QString replacement = dir.filePath("external/replacement");
+    ASSERT_EQ(symlink("old", QFile::encodeName(hop).constData()), 0);
+    ASSERT_EQ(symlink("new", QFile::encodeName(replacement).constData()), 0);
+    ASSERT_TRUE(QFile::link(dir.filePath("external/hop/24"), dir.filePath("icons/child/24")));
+    if (installed) {
+      const QString path = dir.filePath("icons/child/icon-theme.cache");
+      writeFile(path, QByteArray::fromHex("000100000000000c0000001400000001ffffffff00000000"));
+      QFile cache{path};
+      ASSERT_TRUE(cache.open(QIODevice::ReadOnly));
+      ASSERT_TRUE(cache.setFileTime(QDateTime::currentDateTime().addDays(1), QFileDevice::FileModificationTime));
+    }
+
+    const Holonight::IconThemeContext context{{"child"}, {dir.filePath("icons")}, {}};
+    const auto lookup = [&](const QString& name) {
+      return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, 1, context).path;
+    };
+    for (int repeat = 0; repeat < 2; ++repeat) {
+      EXPECT_EQ(lookup("inherited"), inherited);
+      EXPECT_TRUE(lookup("missing").isEmpty());
+    }
+    ASSERT_EQ(rename(QFile::encodeName(replacement).constData(), QFile::encodeName(hop).constData()), 0);
+    EXPECT_EQ(lookup("inherited"), dir.filePath("icons/child/24/inherited.svg"));
+    EXPECT_EQ(lookup("missing"), dir.filePath("icons/child/24/missing.svg"));
+  }
+}
+
+TEST(IconThemeResolver, RetargetedThemeReloadsMetadataWithMatchingSizeAndTimestamp) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  for (const auto* subdir : {"icons", "external/old/24", "external/new/48"}) {
+    ASSERT_TRUE(QDir(dir.path()).mkpath(subdir));
+  }
+  const auto stamp = QDateTime::fromSecsSinceEpoch(1);
+  const auto write_index = [&](const QString& theme_path, const QByteArray& size) {
+    const QString path = dir.filePath(theme_path + "/index.theme");
+    writeFile(path, "[Icon Theme]\nDirectories=" + size + "\n[" + size + "]\nSize=" + size + "\nType=Fixed\n");
+    QFile index{path};
+    ASSERT_TRUE(index.open(QIODevice::ReadOnly));
+    ASSERT_TRUE(index.setFileTime(stamp, QFileDevice::FileModificationTime));
+  };
+  write_index("external/old", "24");
+  write_index("external/new", "48");
+  writeFile(dir.filePath("external/old/24/icon.svg"), kSemanticSvg);
+  writeFile(dir.filePath("external/new/48/icon.svg"), kSemanticSvg);
+
+  const QString hop = dir.filePath("external/hop");
+  const QString replacement = dir.filePath("external/replacement");
+  ASSERT_EQ(symlink("old", QFile::encodeName(hop).constData()), 0);
+  ASSERT_EQ(symlink("new", QFile::encodeName(replacement).constData()), 0);
+  ASSERT_TRUE(QFile::link(hop, dir.filePath("icons/fixture")));
+
+  const Holonight::IconThemeContext context{{"fixture"}, {dir.filePath("icons")}, {}};
+  const auto lookup = [&] {
+    return Holonight::IconThemeResolver::resolveAsset("icon", QSize{24, 24}, 1, context).path;
+  };
+  EXPECT_EQ(lookup(), dir.filePath("icons/fixture/24/icon.svg"));
+  ASSERT_EQ(rename(QFile::encodeName(replacement).constData(), QFile::encodeName(hop).constData()), 0);
+  EXPECT_EQ(lookup(), dir.filePath("icons/fixture/48/icon.svg"));
+}
+
 TEST(IconThemeResolver, StandaloneRelativeAliasCanSupersedeLowerPriorityExtension) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());

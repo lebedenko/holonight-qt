@@ -25,20 +25,22 @@ the affected caches. The asset LRU stores bounded bytes and content revisions. I
 and timestamp checks detect in-place edits and atomic replacements. The QML rendered
 image cache keys on the content revision and render inputs.
 
-The resolver reads fresh GTK v1 `icon-theme.cache` files as candidate directory indexes.
-It checks offsets and chain traversal and uses literal keys for dotted application IDs.
-When building a root index from a fresh GTK cache, the resolver also enumerates the
-declared directories for supported symlink filenames. GTK can omit dangling aliases.
-For names ending in `.symbolic`, the resolver caches literal filenames, including
-dangling aliases, to account for GTK's name normalization. Missing, stale or malformed
-installed indexes use a full directory enumeration. If enumeration fails, the lookup
-probes candidate filenames and bypasses the affected caches. Installed indexes are
-read-only inputs.
+The resolver uses fresh GTK v1 `icon-theme.cache` entries as positive directory hints
+after checking offsets and chain traversal. It visits candidate directories by size and
+DPR rank, then by search-root and declared-directory order. If the index omits the
+requested name for a directory that can still win, the resolver probes the supported
+exact filenames there. This handles dangling aliases and literal `.symbolic` names
+that GTK may omit or normalize. A bounded cache per root records filename presence
+and absence by directory for reuse across sizes and DPRs. Missing, stale or malformed
+indexes use full directory enumeration. If enumeration fails, the resolver probes
+candidate filenames and bypasses the affected caches. Installed indexes are read-only.
 
-When an unavailable alias could take priority over the selected icon or turn a miss
-into a hit, the selection watches the symlink chain and the existing ancestors of
-its missing target. The resolver checks availability again after registering the
-watches. Cyclic chains and failures to watch the chain bypass selection caching.
+Theme directories, metadata and icon aliases share a component-by-component symlink
+walker. It watches each parent before resolving the next component and records the
+intermediate links and final target as dependencies. A missing target's existing
+ancestors are watched so a dangling alias can become usable without a listing change
+in the theme. The resolver checks artwork availability again after registering those
+watches. Cycles and paths that cannot be monitored bypass the affected caches.
 [GTK icon cache documentation](https://docs.gtk.org/gtk4/gtk4-update-icon-cache.html)
 
 `HnIcon.asynchronous` and `HnIconButton.asynchronousIcon` opt into deferred Qt Quick loading.
@@ -115,8 +117,8 @@ python3 scripts/measure-icon-lookups.py build/icon-replay/updated \
     --baseline build/icon-replay/baseline --workload path/to/broad-workload.tsv
 ```
 
-The saved workload had 1,572 requests per theme and produced identical selected paths
-for all 4,716 requests. Both resolver versions recorded zero selection hits on this
+The original comparison of `8b48ab9` and `5e3e158` used 1,572 requests per theme
+and produced identical selected paths for all 4,716 requests. Both resolver versions recorded zero selection hits on this
 workload. The table shows scans within the search roots, including the extra cold
 scans from supplementing fresh GTK indexes. Metadata opens and artwork reads are the
 same for both versions. Timings are from a matched Debug build and include process

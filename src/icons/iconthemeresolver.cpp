@@ -172,7 +172,7 @@ std::optional<IconDirectories> readInstalledIndex(const QString& path, const QSt
   return result;
 }
 
-bool scanIndex(const QString& path, const QStringList& directories, bool symlinks_only, IconDirectories& result) {
+bool scanIndex(const QString& path, const QStringList& directories, IconDirectories& result) {
   const auto close_directory = [](DIR* entries) { closedir(entries); };
   for (const auto& directory : directories) {
     const QByteArray full_path = QFile::encodeName(path + QLatin1Char('/') + directory);
@@ -193,22 +193,13 @@ bool scanIndex(const QString& path, const QStringList& directories, bool symlink
         }
         break;
       }
-      if (entry->d_type == DT_DIR || (symlinks_only && entry->d_type != DT_LNK && entry->d_type != DT_UNKNOWN)) {
+      if (entry->d_type == DT_DIR) {
         continue;
       }
       const QString file = QFile::decodeName(entry->d_name);
       if (!file.endsWith(QStringLiteral(".svg")) && !file.endsWith(QStringLiteral(".png")) &&
           !file.endsWith(QStringLiteral(".xpm"))) {
         continue;
-      }
-      if (symlinks_only && entry->d_type == DT_UNKNOWN) {
-        struct stat info{};
-        if (lstat((full_path + '/' + entry->d_name).constData(), &info) != 0) {
-          return false;
-        }
-        if (!S_ISLNK(info.st_mode)) {
-          continue;
-        }
       }
       result[file.chopped(4)].insert(key);
     }
@@ -241,7 +232,7 @@ const QStringList& themedExtensions() {
 }
 
 struct LookupDependencies {
-  QHash<QString, QString> directories;
+  QSet<QString> watched_directories;
   QSet<int> watches;
   QSet<QString> paths;
   QSet<QString> listings;
@@ -279,7 +270,8 @@ struct CachedIndex {
   Dependency theme;
   IconDirectories names;
   bool installed = false;
-  QCache<QString, QSet<QString>> literal_names{256};
+  QHash<QString, QString> resolved_directories;
+  QCache<QString, QHash<QString, bool>> probed_names{256};
 };
 
 // Drain notifications synchronously so lookups also work outside a Qt event loop.
@@ -360,105 +352,123 @@ class SelectionCache {
     return dependency;
   }
 
-  void watchFile(const QString& path, LookupDependencies& dependency) {
-    if (!dependency.valid || !watchablePath(path, dependency)) {
-      return;
-    }
-    const QFileInfo file{path};
-    const QString parent = watchDirectory(file.absolutePath(), dependency);
-    dependency.paths.insert(file.absoluteFilePath());
-    if (!parent.isEmpty()) {
-      dependency.paths.insert(QDir(parent).filePath(file.fileName()));
-    }
-    if (file.isSymLink()) {
-      const QString target = file.canonicalFilePath();
-      if (target.isEmpty()) {
-        dependency.valid = false;
-      } else {
-        watchFile(target, dependency);
-      }
-    }
+  QString watchFile(const QString& path, LookupDependencies& dependency) {
+    const auto resolved = resolveWatchedPath(path, dependency);
+    return resolved.empty() ? path : QFile::decodeName(resolved.c_str());
   }
 
-  bool watchListing(const QString& path, LookupDependencies& dependency) {
-    const QString directory = watchDirectory(path, dependency);
-    if (!directory.isEmpty()) {
-      dependency.listings.insert(directory);
+  QString watchListing(const QString& path, LookupDependencies& dependency) {
+    const auto resolved = resolveWatchedPath(path, dependency);
+    if (resolved.empty()) {
+      return {};
     }
-    return !directory.isEmpty();
+    const QString directory = QFile::decodeName(resolved.c_str());
+    if (!watchResolvedDirectory(directory, dependency)) {
+      return {};
+    }
+    dependency.listings.insert(directory);
+    return directory;
   }
 
-  const QSet<QString>* matches(const QStringList& key, const QString& path, const ThemeMetadata& metadata,
-                               const Dependency& theme_dependency, const QString& name, Dependencies& consulted) {
-    auto* index = indexes_.object(key);
-    if (index == nullptr || !index->dependencies->current() || !index->theme->current()) {
-      auto entry = std::make_unique<CachedIndex>();
-      entry->dependencies = track();
-      watchFile(path + QStringLiteral("/icon-theme.cache"), *entry->dependencies);
-      watchFile(path + QStringLiteral("/index.theme"), *entry->dependencies);
-      const bool directory_present = watchListing(path, *entry->dependencies);
-      if (directory_present) {
-        for (const auto& directory : metadata.names) {
-          watchListing(path + QLatin1Char('/') + directory, *entry->dependencies);
+  std::shared_ptr<CachedIndex> rootIndex(const QStringList& key, const QString& path, const ThemeMetadata& metadata,
+                                         const Dependency& theme_dependency, Dependencies& consulted) {
+    if (const auto* index = indexes_.object(key);
+        index != nullptr && (*index)->dependencies->current() && (*index)->theme->current()) {
+      consulted.append((*index)->dependencies);
+      return *index;
+    }
+
+    auto entry = std::make_shared<CachedIndex>();
+    entry->dependencies = track();
+    entry->theme = theme_dependency;
+    consulted.append(entry->dependencies);
+    watchFile(path + QStringLiteral("/icon-theme.cache"), *entry->dependencies);
+    watchFile(path + QStringLiteral("/index.theme"), *entry->dependencies);
+    if (!watchListing(path, *entry->dependencies).isEmpty()) {
+      for (const auto& directory : metadata.names) {
+        const QString resolved = watchListing(path + QLatin1Char('/') + directory, *entry->dependencies);
+        if (!resolved.isEmpty()) {
+          entry->resolved_directories.insert(directory, resolved);
         }
       }
-      entry->theme = theme_dependency;
-      if (!entry->dependencies->valid || !theme_dependency->valid) {
-        consulted.append(entry->dependencies);
-        return nullptr;
-      }
-      if (directory_present) {
-        auto installed = readInstalledIndex(path, metadata.names);
-        entry->installed = installed.has_value();
-        if (installed) {
+      if (entry->dependencies->valid && theme_dependency->valid) {
+        if (auto installed = readInstalledIndex(path, metadata.names)) {
+          entry->installed = true;
           entry->names = std::move(*installed);
-        }
-        if (!scanIndex(path, metadata.names, entry->installed, entry->names)) {
+        } else if (!scanIndex(path, metadata.names, entry->names)) {
           entry->dependencies->valid = false;
-          consulted.append(entry->dependencies);
-          return nullptr;
         }
       }
-      index = entry.get();
-      indexes_.insert(key, entry.release());
     }
-    consulted.append(index->dependencies);
-    if (!index->installed || !name.endsWith(QStringLiteral(".symbolic"))) {
-      static const QSet<QString> empty;
-      const auto found = index->names.constFind(name);
-      return found == index->names.cend() ? &empty : &found.value();
+    if (!entry->dependencies->valid || !theme_dependency->valid) {
+      return {};
     }
-    // GTK can fold a literal .symbolic filename into a different key.
-    if (auto* cached = index->literal_names.object(name)) {
-      return cached;
+    indexes_.insert(key, new std::shared_ptr<CachedIndex>{entry});
+    return entry;
+  }
+
+  QString findThemedArtwork(CachedIndex* index, const QString& theme_path, const QString& directory,
+                            const QString& name, Dependencies& consulted) {
+    const auto artwork = [&](bool* present = nullptr) {
+      return findArtwork(theme_path + QLatin1Char('/') + directory, name, themedExtensions(), consulted, present);
+    };
+    if (index == nullptr) {
+      return artwork();
     }
-    auto literal = std::make_unique<QSet<QString>>();
-    for (const auto& directory : metadata.names) {
-      const QString base = path + QLatin1Char('/') + directory + QLatin1Char('/') + name;
-      if (std::ranges::any_of(themedExtensions(), [&](const auto& extension) {
-            const QFileInfo file{base + extension};
-            return file.isFile() || file.isSymLink();
-          })) {
-        literal->insert(QDir::cleanPath(directory));
-      }
+    const auto resolved = index->resolved_directories.constFind(directory);
+    if (resolved == index->resolved_directories.cend()) {
+      return {};
     }
-    auto* result = literal.get();
-    index->literal_names.insert(name, literal.release());
-    return result;
+    const auto hinted = index->names.constFind(name);
+    if (hinted != index->names.cend() && hinted->contains(QDir::cleanPath(directory))) {
+      return artwork();
+    }
+    if (!index->installed) {
+      return {};
+    }
+
+    // GTK can omit dangling aliases and normalize literal .symbolic names.
+    // Multiple declared sizes can link to the same watched directory.
+    auto* probes = index->probed_names.object(name);
+    if (probes == nullptr) {
+      probes = new QHash<QString, bool>;
+      index->probed_names.insert(name, probes);
+    }
+    if (const auto probe = probes->constFind(*resolved); probe != probes->cend()) {
+      return *probe ? artwork() : QString{};
+    }
+    bool present = false;
+    const QString path = artwork(&present);
+    probes->insert(*resolved, present);
+    return path;
   }
 
   QString findArtwork(const QString& directory, const QString& name, const QStringList& extensions,
-                      Dependencies& consulted) {
+                      Dependencies& consulted, bool* present = nullptr) {
     for (const auto& extension : extensions) {
       const QString path = directory + QLatin1Char('/') + name + extension;
-      const QFileInfo file{path};
-      if (file.isFile()) {
+      if (path.startsWith(QStringLiteral(":/"))) {
+        if (QFileInfo{path}.isFile()) {
+          return path;
+        }
+        continue;
+      }
+      struct stat info{};
+      if (lstat(QFile::encodeName(path).constData(), &info) != 0) {
+        continue;
+      }
+      if (S_ISREG(info.st_mode)) {
+        if (present != nullptr) {
+          *present = true;
+        }
         return path;
       }
-      if (file.isSymLink()) {
+      if (S_ISLNK(info.st_mode)) {
+        if (present != nullptr) {
+          *present = true;
+        }
         auto dependency = track();
-        int links_left = 40;  // Linux caps pathname resolution at 40 symlink traversals.
-        watchAlias(QFile::encodeName(path).constData(), *dependency, links_left);
+        watchFile(path, *dependency);
         consulted.append(std::move(dependency));
         // The target may have appeared while the watches were being registered.
         if (QFileInfo{path}.isFile()) {
@@ -474,6 +484,14 @@ class SelectionCache {
   std::mutex mutex;
 
  private:
+  std::filesystem::path resolveWatchedPath(const QString& path, LookupDependencies& dependency) {
+    if (!watchablePath(path, dependency)) {
+      return {};
+    }
+    int links_left = 40;  // Linux caps pathname resolution at 40 symlink traversals.
+    return watchAlias(QFile::encodeName(path).constData(), dependency, links_left);
+  }
+
   // Walk one component at a time to retain dependencies on intermediate links and
   // stop at the first missing component. Its parent is already watched.
   std::filesystem::path watchAlias(std::filesystem::path path, LookupDependencies& dependency, int& links_left) {
@@ -494,12 +512,16 @@ class SelectionCache {
         continue;
       }
       const QString parent = QFile::decodeName(resolved.c_str());
-      if (watchDirectory(parent, dependency).isEmpty()) {
-        dependency.valid = false;
+      if (!watchResolvedDirectory(parent, dependency)) {
         return {};
       }
       const auto candidate = resolved / component;
-      dependency.paths.insert(QFile::decodeName(candidate.c_str()));
+      const QString candidate_path = QFile::decodeName(candidate.c_str());
+      if (dependency.watched_directories.contains(candidate_path)) {
+        resolved = candidate;
+        continue;
+      }
+      dependency.paths.insert(candidate_path);
       std::error_code error;
       const auto status = fs::symlink_status(candidate, error);
       if (status.type() == fs::file_type::not_found) {
@@ -570,51 +592,28 @@ class SelectionCache {
     return dependency.valid;
   }
 
-  QString watchDirectory(const QString& path, LookupDependencies& dependency) {
-    if (!watchablePath(path, dependency)) {
-      return {};
+  bool watchResolvedDirectory(const QString& directory, LookupDependencies& dependency) {
+    if (dependency.watched_directories.contains(directory)) {
+      return true;
     }
-    const QString absolute = QDir(path).absolutePath();
-    if (const auto found = dependency.directories.constFind(absolute); found != dependency.directories.cend()) {
-      return found.value();
-    }
-    const QFileInfo info{absolute};
-    const QString parent = info.absolutePath();
-    if (parent != absolute) {
-      const QString watched_parent = watchDirectory(parent, dependency);
-      if (!watched_parent.isEmpty()) {
-        dependency.paths.insert(QDir(watched_parent).filePath(info.fileName()));
-      }
-    }
-    dependency.paths.insert(absolute);
-    const QString canonical = info.canonicalFilePath();
-    QString watched;
-    if (info.isDir() && canonical.isEmpty()) {
-      dependency.valid = false;
-    } else if (info.isDir() && canonical != absolute) {
-      watched = watchDirectory(canonical, dependency);
-    } else if (info.isDir()) {
-      constexpr auto mask = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF |
-                            IN_CLOSE_WRITE | IN_ATTRIB | IN_ONLYDIR;
-      const int watch = inotify_add_watch(descriptor_, QFile::encodeName(absolute).constData(), mask);
-      if (watch >= 0) {
-        watched_[watch].insert(absolute);
-        dependency.watches.insert(watch);
-        watched = absolute;
-      } else {
+    constexpr auto mask = IN_CREATE | IN_DELETE | IN_MOVED_FROM | IN_MOVED_TO | IN_DELETE_SELF | IN_MOVE_SELF |
+                          IN_CLOSE_WRITE | IN_ATTRIB | IN_ONLYDIR | IN_DONT_FOLLOW;
+    const int watch = inotify_add_watch(descriptor_, QFile::encodeName(directory).constData(), mask);
+    if (watch < 0) {
+      if (errno != ENOTDIR && errno != ENOENT) {
         dependency.valid = false;
       }
-    } else if (info.isSymLink()) {
-      // A dangling directory symlink can become usable through a change elsewhere.
-      dependency.valid = false;
+      return false;
     }
-    dependency.directories.insert(absolute, watched);
-    return watched;
+    watched_[watch].insert(directory);
+    dependency.watches.insert(watch);
+    dependency.watched_directories.insert(directory);
+    return true;
   }
 
   int descriptor_ = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   QHash<int, QSet<QString>> watched_;
-  QCache<QStringList, CachedIndex> indexes_{32};
+  QCache<QStringList, std::shared_ptr<CachedIndex>> indexes_{32};
   std::vector<std::weak_ptr<LookupDependencies>> dependencies_;
   int registrations_ = 0;
 };
@@ -676,11 +675,13 @@ std::optional<AssetStamp> assetStamp(const QString& path) {
   for (const auto& root : roots) {
     const QString theme_path = root + QLatin1Char('/') + theme;
     const QString index_path = theme_path + QStringLiteral("/index.theme");
-    cache.watchFile(index_path, dependency);
-    if (!QFileInfo::exists(index_path)) {
+    // QSettings caches parsed files by path, size and modification time. Use
+    // the watched target so retargeting to a different file also changes its key.
+    const QString watched_index = cache.watchFile(index_path, dependency);
+    if (!QFileInfo::exists(watched_index)) {
       continue;
     }
-    QSettings index(index_path, QSettings::IniFormat);
+    QSettings index(watched_index, QSettings::IniFormat);
     // Enumerate slash-delimited INI sections before accessing their nested keys.
     index.allKeys();
     index.beginGroup(QStringLiteral("Icon Theme"));
@@ -726,36 +727,41 @@ std::optional<AssetStamp> assetStamp(const QString& path) {
   }
   const auto& [metadata, dependency] = *cached;
   consulted.append(dependency);
-  QString best_path;
-  std::pair<bool, qreal> best_rank{true, std::numeric_limits<qreal>::infinity()};
-  for (const auto& root : roots) {
-    if (metadata.directories.isEmpty()) {
-      break;
-    }
-    const QString theme_path = root + QLatin1Char('/') + theme;
-    // The authoritative index can differ when the same root is queried in a different order.
-    QStringList index_key{root};
-    index_key.append(key);
-    const auto* candidates = cache.matches(index_key, theme_path, metadata, dependency, name, consulted);
-    for (const auto& directory : metadata.directories) {
-      if (candidates != nullptr && !candidates->contains(QDir::cleanPath(directory.name))) {
-        continue;
-      }
-      const auto rank = directory.rank(requested, scale);
-      if (rank >= best_rank) {
-        continue;
-      }
-      const QString path =
-          cache.findArtwork(theme_path + QLatin1Char('/') + directory.name, name, themedExtensions(), consulted);
-      if (!path.isEmpty()) {
-        best_path = path;
-        best_rank = rank;
-      }
-    }
+  using RankedDirectory = std::pair<std::pair<bool, qreal>, const ThemeDirectory*>;
+  std::vector<RankedDirectory> ranked;
+  ranked.reserve(metadata.directories.size());
+  for (const auto& directory : metadata.directories) {
+    ranked.emplace_back(directory.rank(requested, scale), &directory);
   }
-  if (!best_path.isEmpty()) {
-    matched_theme = theme;
-    return best_path;
+  std::stable_sort(ranked.begin(), ranked.end(),
+                   [](const auto& left, const auto& right) { return left.first < right.first; });
+  struct RootLookup {
+    QString path;
+    std::shared_ptr<CachedIndex> index;
+  };
+  QList<RootLookup> root_lookups;
+  for (auto first = ranked.begin(); first != ranked.end();) {
+    const auto last =
+        std::find_if(first, ranked.end(), [&](const auto& candidate) { return candidate.first != first->first; });
+    for (qsizetype i = 0; i < roots.size(); ++i) {
+      if (i == root_lookups.size()) {
+        const auto& root = roots[i];
+        const QString theme_path = root + QLatin1Char('/') + theme;
+        // The authoritative index can differ when the same root is queried in a different order.
+        QStringList index_key{root};
+        index_key.append(key);
+        root_lookups.append({theme_path, cache.rootIndex(index_key, theme_path, metadata, dependency, consulted)});
+      }
+      const auto& [theme_path, index] = root_lookups[i];
+      for (auto candidate = first; candidate != last; ++candidate) {
+        const QString path = cache.findThemedArtwork(index.get(), theme_path, candidate->second->name, name, consulted);
+        if (!path.isEmpty()) {
+          matched_theme = theme;
+          return path;
+        }
+      }
+    }
+    first = last;
   }
   for (const auto& parent : metadata.parents) {
     const QString path =
