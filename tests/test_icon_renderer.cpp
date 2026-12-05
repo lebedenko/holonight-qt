@@ -263,12 +263,15 @@ TEST(IconThemeResolver, SearchesIndexlessOverlayAndUsesOnlyFirstThemeMetadata) {
   writeFile(dir.filePath("system/fixture/24/app.svg"), kSemanticSvg);
   writeFile(dir.filePath("system/fixture/48/app.svg"), kSemanticSvg);
   writeFile(dir.filePath("system/parent/24/parent-only.svg"), kSemanticSvg);
-  writeFile(dir.filePath("system/parent/index.theme"),
-            "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+  writeFile(dir.filePath("system/parent/index.theme"), "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
   writeFile(dir.filePath("system/fixture/index.theme"),
             "[Icon Theme]\nDirectories=24,48\nInherits=parent\n[24]\nSize=24\nType=Fixed\n"
             "[48]\nSize=48\nType=Fixed\n");
-  const Holonight::IconThemeContext context{{"fixture"}, {dir.filePath("user"), dir.filePath("system")}, {}};
+  const Holonight::IconThemeContext context{
+      .themes = {"fixture"},
+      .roots = {dir.filePath("user"), dir.filePath("system")},
+      .fallback_paths = {},
+  };
   const auto path = [&](const QString& name, qreal dpr) {
     return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, dpr, context).path;
   };
@@ -276,8 +279,7 @@ TEST(IconThemeResolver, SearchesIndexlessOverlayAndUsesOnlyFirstThemeMetadata) {
   EXPECT_EQ(path("app", 2), dir.filePath("system/fixture/48/app.svg"));
   EXPECT_EQ(path("parent-only", 1), dir.filePath("system/parent/24/parent-only.svg"));
 
-  writeFile(dir.filePath("user/fixture/index.theme"),
-            "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+  writeFile(dir.filePath("user/fixture/index.theme"), "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
   EXPECT_EQ(path("app", 2), overlay);
   EXPECT_TRUE(path("parent-only", 1).isEmpty());
 }
@@ -294,11 +296,17 @@ TEST(IconThemeResolver, RanksExactScaleThenPhysicalDistanceWithinCurrentTheme) {
             "[24@2]\nSize=24\nType=Fixed\nScale=2\n");
   writeFile(dir.filePath("parent/index.theme"),
             "[Icon Theme]\nScaledDirectories=24@2\n[24@2]\nSize=24\nType=Fixed\nScale=2\n");
-  for (const auto& file : {"fixture/24/app.png", "fixture/40/app.png", "fixture/48/app.png",
-                           "fixture/48/exact.png", "fixture/24@2/exact.png", "parent/24@2/app.png"}) {
+  for (const auto& file : {
+           "fixture/24/app.png",
+           "fixture/40/app.png",
+           "fixture/48/app.png",
+           "fixture/48/exact.png",
+           "fixture/24@2/exact.png",
+           "parent/24@2/app.png",
+       }) {
     writeFile(dir.filePath(file), "raster fixture");
   }
-  const Holonight::IconThemeContext context{{"fixture"}, {dir.path()}, {}};
+  const Holonight::IconThemeContext context{.themes = {"fixture"}, .roots = {dir.path()}, .fallback_paths = {}};
   const auto path = [&](const QString& name, qreal dpr) {
     return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, dpr, context).path;
   };
@@ -323,9 +331,10 @@ TEST(IconThemeResolver, ResolvesLiteralDottedNamesWithEveryInstalledIndexState) 
   // A GTK v1 name table with one directory and a single bucket. The .symbolic
   // variant shares the base name instead of getting a literal filename key.
   const QByteArray installed = QByteArray::fromHex(
-      "000100000000000c00000014000000010000001c0000000100000034"
-      "ffffffff0000003700000028000000010000000c00000000323400") + QByteArray("org.example.App\0", 16);
-  const Holonight::IconThemeContext context{{"fixture"}, {dir.path()}, {}};
+                                   "000100000000000c00000014000000010000001c0000000100000034"
+                                   "ffffffff0000003700000028000000010000000c00000000323400") +
+                               QByteArray("org.example.App\0", 16);
+  const Holonight::IconThemeContext context{.themes = {"fixture"}, .roots = {dir.path()}, .fallback_paths = {}};
   const auto verify = [&] {
     const auto lookup = [&](const QString& name, QSize size) {
       return Holonight::IconThemeResolver::resolveAsset(name, size, 1, context).path;
@@ -345,7 +354,19 @@ TEST(IconThemeResolver, ResolvesLiteralDottedNamesWithEveryInstalledIndexState) 
   verify();
   setCacheTime(theme_time.addDays(-1));
   verify();
+  {
+    QSaveFile replacement{cache_path};
+    ASSERT_TRUE(replacement.open(QIODevice::WriteOnly));
+    const QByteArray other_name = QByteArray(installed).replace("org.example.App", "org.example.New");
+    ASSERT_EQ(replacement.write(other_name), other_name.size());
+    ASSERT_TRUE(replacement.commit());
+  }
+  setCacheTime(theme_time.addDays(1));
+  verify();
   writeFile(cache_path, "invalid GTK cache");
+  setCacheTime(theme_time.addDays(1));
+  verify();
+  writeFile(cache_path, installed);
   setCacheTime(theme_time.addDays(1));
   verify();
   ASSERT_TRUE(QFile::remove(cache_path));
@@ -369,7 +390,11 @@ TEST(IconThemeResolver, NewHigherPriorityDirectoriesSupersedeMissesAndInheritedH
   writeFile(other, kSemanticSvg);
   const QStringList roots{dir.filePath("user"), dir.filePath("system")};
   const auto path = [&](const QString& theme, const QString& name) {
-    const Holonight::IconThemeContext context{{theme}, roots, {dir.filePath("standalone")}};
+    const Holonight::IconThemeContext context{
+        .themes = {theme},
+        .roots = roots,
+        .fallback_paths = {dir.filePath("standalone")},
+    };
     return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, 1, context).path;
   };
   EXPECT_TRUE(path("child", "missing").isEmpty());
@@ -466,7 +491,11 @@ TEST(IconThemeResolver, ExternalTargetsSupersedeCachedInheritedHitsAndMisses) {
       ASSERT_TRUE(cache.open(QIODevice::ReadOnly));
       ASSERT_TRUE(cache.setFileTime(QDateTime::currentDateTime().addDays(1), QFileDevice::FileModificationTime));
     }
-    const Holonight::IconThemeContext context{{"child"}, {dir.filePath("icons")}, {}};
+    const Holonight::IconThemeContext context{
+        .themes = {"child"},
+        .roots = {dir.filePath("icons")},
+        .fallback_paths = {},
+    };
     const auto verify = [&](bool available) {
       for (int repeat = 0; repeat < 2; ++repeat) {
         EXPECT_EQ(Holonight::IconThemeResolver::resolveAsset("inherited", QSize{24, 24}, 1.5, context).path,
@@ -490,6 +519,91 @@ TEST(IconThemeResolver, ExternalTargetsSupersedeCachedInheritedHitsAndMisses) {
   }
 }
 
+TEST(IconThemeResolver, RetargetedIntermediateDirectorySupersedesInheritedHitAndMiss) {
+  for (const bool installed : {false, true}) {
+    SCOPED_TRACE(installed);
+    QTemporaryDir dir;
+    ASSERT_TRUE(dir.isValid());
+    for (const auto* subdir : {"icons/child", "icons/parent/24", "external/old/24", "external/new/24"}) {
+      ASSERT_TRUE(QDir(dir.path()).mkpath(subdir));
+    }
+    writeFile(dir.filePath("icons/child/index.theme"),
+              "[Icon Theme]\nInherits=parent\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+    writeFile(dir.filePath("icons/parent/index.theme"), "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+    const QString inherited = dir.filePath("icons/parent/24/inherited.svg");
+    writeFile(inherited, kSemanticSvg);
+    writeFile(dir.filePath("external/new/24/inherited.svg"), kSemanticSvg);
+    writeFile(dir.filePath("external/new/24/missing.svg"), kSemanticSvg);
+
+    const QString hop = dir.filePath("external/hop");
+    const QString replacement = dir.filePath("external/replacement");
+    ASSERT_EQ(symlink("old", QFile::encodeName(hop).constData()), 0);
+    ASSERT_EQ(symlink("new", QFile::encodeName(replacement).constData()), 0);
+    ASSERT_TRUE(QFile::link(dir.filePath("external/hop/24"), dir.filePath("icons/child/24")));
+    if (installed) {
+      const QString path = dir.filePath("icons/child/icon-theme.cache");
+      writeFile(path, QByteArray::fromHex("000100000000000c0000001400000001ffffffff00000000"));
+      QFile cache{path};
+      ASSERT_TRUE(cache.open(QIODevice::ReadOnly));
+      ASSERT_TRUE(cache.setFileTime(QDateTime::currentDateTime().addDays(1), QFileDevice::FileModificationTime));
+    }
+
+    const Holonight::IconThemeContext context{
+        .themes = {"child"},
+        .roots = {dir.filePath("icons")},
+        .fallback_paths = {},
+    };
+    const auto lookup = [&](const QString& name) {
+      return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, 1, context).path;
+    };
+    for (int repeat = 0; repeat < 2; ++repeat) {
+      EXPECT_EQ(lookup("inherited"), inherited);
+      EXPECT_TRUE(lookup("missing").isEmpty());
+    }
+    ASSERT_EQ(rename(QFile::encodeName(replacement).constData(), QFile::encodeName(hop).constData()), 0);
+    EXPECT_EQ(lookup("inherited"), dir.filePath("icons/child/24/inherited.svg"));
+    EXPECT_EQ(lookup("missing"), dir.filePath("icons/child/24/missing.svg"));
+  }
+}
+
+TEST(IconThemeResolver, RetargetedThemeReloadsMetadataWithMatchingSizeAndTimestamp) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  for (const auto* subdir : {"icons", "external/old/24", "external/new/48"}) {
+    ASSERT_TRUE(QDir(dir.path()).mkpath(subdir));
+  }
+  const auto stamp = QDateTime::fromSecsSinceEpoch(1);
+  const auto write_index = [&](const QString& theme_path, const QByteArray& size) {
+    const QString path = dir.filePath(theme_path + "/index.theme");
+    writeFile(path, "[Icon Theme]\nDirectories=" + size + "\n[" + size + "]\nSize=" + size + "\nType=Fixed\n");
+    QFile index{path};
+    ASSERT_TRUE(index.open(QIODevice::ReadOnly));
+    ASSERT_TRUE(index.setFileTime(stamp, QFileDevice::FileModificationTime));
+  };
+  write_index("external/old", "24");
+  write_index("external/new", "48");
+  writeFile(dir.filePath("external/old/24/icon.svg"), kSemanticSvg);
+  writeFile(dir.filePath("external/new/48/icon.svg"), kSemanticSvg);
+
+  const QString hop = dir.filePath("external/hop");
+  const QString replacement = dir.filePath("external/replacement");
+  ASSERT_EQ(symlink("old", QFile::encodeName(hop).constData()), 0);
+  ASSERT_EQ(symlink("new", QFile::encodeName(replacement).constData()), 0);
+  ASSERT_TRUE(QFile::link(hop, dir.filePath("icons/fixture")));
+
+  const Holonight::IconThemeContext context{
+      .themes = {"fixture"},
+      .roots = {dir.filePath("icons")},
+      .fallback_paths = {},
+  };
+  const auto lookup = [&] {
+    return Holonight::IconThemeResolver::resolveAsset("icon", QSize{24, 24}, 1, context).path;
+  };
+  EXPECT_EQ(lookup(), dir.filePath("icons/fixture/24/icon.svg"));
+  ASSERT_EQ(rename(QFile::encodeName(replacement).constData(), QFile::encodeName(hop).constData()), 0);
+  EXPECT_EQ(lookup(), dir.filePath("icons/fixture/48/icon.svg"));
+}
+
 TEST(IconThemeResolver, StandaloneRelativeAliasCanSupersedeLowerPriorityExtension) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -498,7 +612,11 @@ TEST(IconThemeResolver, StandaloneRelativeAliasCanSupersedeLowerPriorityExtensio
   ASSERT_EQ(symlink("../target.png", QFile::encodeName(alias).constData()), 0);
   const QString fallback = dir.filePath("standalone/relative.svg");
   writeFile(fallback, kSemanticSvg);
-  const Holonight::IconThemeContext context{{}, {}, {dir.filePath("standalone")}};
+  const Holonight::IconThemeContext context{
+      .themes = {},
+      .roots = {},
+      .fallback_paths = {dir.filePath("standalone")},
+  };
   const auto lookup = [&] {
     return Holonight::IconThemeResolver::resolveAsset("relative", QSize{24, 24}, 2, context).path;
   };
@@ -520,7 +638,11 @@ TEST(IconThemeResolver, CyclicAliasFallsBackAndRecoversWhenChainIsRepaired) {
   ASSERT_TRUE(QFile::link(hop, alias));
   ASSERT_TRUE(QFile::link(alias, hop));
   writeFile(fallback, kSemanticSvg);
-  const Holonight::IconThemeContext context{{}, {}, {dir.filePath("standalone")}};
+  const Holonight::IconThemeContext context{
+      .themes = {},
+      .roots = {},
+      .fallback_paths = {dir.filePath("standalone")},
+  };
   const auto lookup = [&] {
     return Holonight::IconThemeResolver::resolveAsset("cycle", QSize{24, 24}, 1, context).path;
   };
@@ -633,8 +755,7 @@ TEST(HnIconEngine, SelectsSizeModeAndPaletteFromInheritedTheme) {
   const QImage scaled = regular.scaledPixmap(QSize{24, 24}, QIcon::Normal, QIcon::Off, 1.5).toImage();
   EXPECT_EQ(scaled.size(), QSize(36, 36));
   EXPECT_EQ(scaled.pixelColor(18, 18), Qt::blue);
-  EXPECT_EQ(regular.scaledPixmap(QSize{24, 24}, QIcon::Normal, QIcon::Off, 2.0).toImage().pixelColor(24, 24),
-            Qt::blue);
+  EXPECT_EQ(regular.scaledPixmap(QSize{24, 24}, QIcon::Normal, QIcon::Off, 2.0).toImage().pixelColor(24, 24), Qt::blue);
   palette.setColor(QPalette::Active, QPalette::Text, QColor{QStringLiteral("#00ffff")});
   QGuiApplication::setPalette(palette);
   EXPECT_EQ(symbolic.pixmap(QSize{16, 16}, QIcon::Normal, QIcon::Off).toImage().pixelColor(8, 8), Qt::cyan);

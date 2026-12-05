@@ -147,7 +147,7 @@ QString HnIconProvider::sourceUrlWithOptions(const QUrl& source, int size, const
   if (!qIsFinite(dpr) || dpr < 1 || dpr > 8) {
     dpr = 1;
   }
-  const QString url = buildSourceUrl(
+  QString url = buildSourceUrl(
       source, size, dpr, resolved.text, resolved.highlight, resolved.positive, resolved.neutral, resolved.negative,
       options.value(QStringLiteral("revision"), 0).toInt(), options.value(QStringLiteral("semantic"), true).toBool(),
       options.value(QStringLiteral("asynchronous"), false).toBool());

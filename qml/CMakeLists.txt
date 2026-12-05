@@ -299,6 +299,11 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/Holonight/holonight_qml.qmltypes
 install(FILES ${HOLONIGHT_QML_FILES}
     DESTINATION ${QT6_INSTALL_QML}/Holonight
 )
+set(gtk_cache_plugin_dir "${QT6_INSTALL_QML}/Holonight/Core")
+cmake_path(ABSOLUTE_PATH gtk_cache_plugin_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
+file(RELATIVE_PATH gtk_cache_relative_path "${gtk_cache_plugin_dir}" "${CMAKE_INSTALL_FULL_LIBDIR}")
+set_property(TARGET holonight_core_qml APPEND PROPERTY INSTALL_RPATH "$ORIGIN/${gtk_cache_relative_path}")
+
 install(TARGETS holonight_core_qml
     LIBRARY DESTINATION ${QT6_INSTALL_QML}/Holonight/Core
 )

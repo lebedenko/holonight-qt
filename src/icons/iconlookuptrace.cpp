@@ -64,9 +64,11 @@ class LookupTrace {
           }
         }} {}
 
+  Q_DISABLE_COPY_MOVE(LookupTrace)
+
   ~LookupTrace() {
     {
-      const std::lock_guard lock{mutex_};
+      const std::scoped_lock lock{mutex_};
       stopping_ = true;
     }
     ready_.notify_one();
@@ -74,7 +76,7 @@ class LookupTrace {
   }
 
   void record(LookupEvent event) {
-    const std::lock_guard lock{mutex_};
+    const std::scoped_lock lock{mutex_};
     if (pending_.size() < 8192) {
       pending_.push_back(std::move(event));
       if (pending_.size() == 128) {
@@ -103,8 +105,15 @@ void traceIconLookup(const QString& source, QSize size, qreal scale, const QStri
   const bool private_source = source.contains(QLatin1Char('/')) || source.contains(QLatin1Char(':')) ||
                               source.contains(QLatin1Char('\\')) || outcome == QStringLiteral("direct");
   const bool private_theme = theme.contains(QLatin1Char('/')) || theme.contains(QLatin1Char('\\'));
-  trace.record({private_source ? QStringLiteral("<direct source>") : source, size, scale, outcome,
-                private_theme ? QString{} : theme, private_source ? QString{} : matched_name, cached});
+  trace.record({
+      .name = private_source ? QStringLiteral("<direct source>") : source,
+      .size = size,
+      .scale = scale,
+      .outcome = outcome,
+      .theme = private_theme ? QString{} : theme,
+      .matched_name = private_source ? QString{} : matched_name,
+      .cached = cached,
+  });
 }
 
 }  // namespace Holonight

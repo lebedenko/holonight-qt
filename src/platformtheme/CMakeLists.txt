@@ -20,6 +20,11 @@ qt_add_resources(qholonight "platformtheme_pixmaps"
     FILES icons/application-x-executable.svg
 )
 
+set(gtk_cache_plugin_dir "${QT6_INSTALL_PLUGINS}/platformthemes")
+cmake_path(ABSOLUTE_PATH gtk_cache_plugin_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
+file(RELATIVE_PATH gtk_cache_relative_path "${gtk_cache_plugin_dir}" "${CMAKE_INSTALL_FULL_LIBDIR}")
+set_property(TARGET qholonight APPEND PROPERTY INSTALL_RPATH "$ORIGIN/${gtk_cache_relative_path}")
+
 set_target_properties(qholonight PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib/qt6/plugins/platformthemes"
 )

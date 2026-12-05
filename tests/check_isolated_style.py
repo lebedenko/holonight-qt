@@ -10,7 +10,7 @@ import subprocess
 import sys
 import tempfile
 
-probe, staged_qml, qt_qml, staged_plugins, config_lib, patchelf, qt_lib = map(Path, sys.argv[1:])
+probe, staged_qml, qt_qml, staged_plugins, config_lib, patchelf, qt_lib, gtk_cache_lib, staged_prefix = map(Path, sys.argv[1:])
 
 
 def require(condition, message):
@@ -38,8 +38,11 @@ with tempfile.TemporaryDirectory(prefix="uqc-isolated-") as temporary:
     }
     for case, diagnostic in cases.items():
         fixture = root / case
-        qml = fixture / "qml"
+        qml = fixture / staged_qml.relative_to(staged_prefix)
         qml.mkdir(parents=True)
+        cache_lib = fixture / gtk_cache_lib.relative_to(staged_prefix)
+        cache_lib.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(gtk_cache_lib, cache_lib)
 
         def omit(directory, names):
             excluded = set()
@@ -77,7 +80,7 @@ with tempfile.TemporaryDirectory(prefix="uqc-isolated-") as temporary:
                    XDG_CACHE_HOME=str(fixture / "cache"), XDG_DATA_HOME=str(fixture / "data"),
                    HOLONIGHT_APPEARANCE_FILE=str(fixture / "missing.toml"), LD_LIBRARY_PATH=os.pathsep.join((str(config_lib), str(qt_lib))))
         if case == "platform":
-            plugins = fixture / "plugins"
+            plugins = fixture / staged_plugins.relative_to(staged_prefix)
             shutil.copytree(staged_plugins / "platformthemes", plugins / "platformthemes")
             empty_conf = fixture / "empty.conf"
             empty_conf.write_text("[Controls]\n")

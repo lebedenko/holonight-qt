@@ -34,18 +34,20 @@ void lookup(const IconThemeContext& context, const QString& name, const QString&
 
 template <typename Work>
 void measure(const char* phase, int requests, Work work) {
-  std::printf("BEGIN %s\n", phase);
-  std::fflush(stdout);
+  QTextStream output(stdout);
+  output << "BEGIN " << phase << Qt::endl;
   QElapsedTimer timer;
   timer.start();
   work();
-  std::printf("END %s %d %.3f\n", phase, requests, timer.nsecsElapsed() / 1e6);
-  std::fflush(stdout);
+  const double milliseconds = static_cast<double>(timer.nsecsElapsed()) / 1e6;
+  output.setRealNumberNotation(QTextStream::FixedNotation);
+  output.setRealNumberPrecision(3);
+  output << "END " << phase << ' ' << requests << ' ' << milliseconds << Qt::endl;
 }
 
 void measureFixture(const QString& root, int added) {
-  const IconThemeContext main{{QStringLiteral("main")}, {root}, {}};
-  const IconThemeContext control{{QStringLiteral("control")}, {root}, {}};
+  const IconThemeContext main{.themes = {QStringLiteral("main")}, .roots = {root}, .fallback_paths = {}};
+  const IconThemeContext control{.themes = {QStringLiteral("control")}, .roots = {root}, .fallback_paths = {}};
   const auto one = [&](int number, int size = 24, qreal dpr = 1) {
     lookup(main, iconName(number), root + iconPath(number), size, dpr);
   };
@@ -119,7 +121,7 @@ void replayInstalled(const QString& theme) {
 
 int main(int argc, char** argv) {
   const QGuiApplication app(argc, argv);
-  const auto args = app.arguments();
+  const auto args = QGuiApplication::arguments();
   if (args.size() == 3 && args[1] == QStringLiteral("--installed")) {
     replayInstalled(args[2]);
   } else if (args.size() == 4 && args[1] == QStringLiteral("--fixture") &&
