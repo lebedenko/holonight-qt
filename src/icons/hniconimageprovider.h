@@ -10,7 +10,13 @@
 #include <QSet>
 #include <QWaitCondition>
 
+QT_BEGIN_NAMESPACE
+class QUrlQuery;
+QT_END_NAMESPACE
+
 namespace Holonight {
+
+struct IconAsset;
 
 class HnIconImageProvider final : public QQuickImageProvider {
  public:
@@ -20,6 +26,7 @@ class HnIconImageProvider final : public QQuickImageProvider {
   [[nodiscard]] int cacheSize() const;
 
  private:
+  static IconAsset resolveAsset(const QUrlQuery& query, const QString& source, QSize asset_size, int extent, qreal dpr);
   QImage beginRequest(const QString& cache_key, QSize* size);
   void finishRequest(const QString& cache_key, const QImage& image);
   static constexpr qsizetype kMaximumCacheCostBytes = 16 * 1024 * 1024;

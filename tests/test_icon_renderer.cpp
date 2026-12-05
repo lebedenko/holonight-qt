@@ -267,7 +267,11 @@ TEST(IconThemeResolver, SearchesIndexlessOverlayAndUsesOnlyFirstThemeMetadata) {
   writeFile(dir.filePath("system/fixture/index.theme"),
             "[Icon Theme]\nDirectories=24,48\nInherits=parent\n[24]\nSize=24\nType=Fixed\n"
             "[48]\nSize=48\nType=Fixed\n");
-  const Holonight::IconThemeContext context{{"fixture"}, {dir.filePath("user"), dir.filePath("system")}, {}};
+  const Holonight::IconThemeContext context{
+      .themes = {"fixture"},
+      .roots = {dir.filePath("user"), dir.filePath("system")},
+      .fallback_paths = {},
+  };
   const auto path = [&](const QString& name, qreal dpr) {
     return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, dpr, context).path;
   };
@@ -292,11 +296,17 @@ TEST(IconThemeResolver, RanksExactScaleThenPhysicalDistanceWithinCurrentTheme) {
             "[24@2]\nSize=24\nType=Fixed\nScale=2\n");
   writeFile(dir.filePath("parent/index.theme"),
             "[Icon Theme]\nScaledDirectories=24@2\n[24@2]\nSize=24\nType=Fixed\nScale=2\n");
-  for (const auto& file : {"fixture/24/app.png", "fixture/40/app.png", "fixture/48/app.png", "fixture/48/exact.png",
-                           "fixture/24@2/exact.png", "parent/24@2/app.png"}) {
+  for (const auto& file : {
+           "fixture/24/app.png",
+           "fixture/40/app.png",
+           "fixture/48/app.png",
+           "fixture/48/exact.png",
+           "fixture/24@2/exact.png",
+           "parent/24@2/app.png",
+       }) {
     writeFile(dir.filePath(file), "raster fixture");
   }
-  const Holonight::IconThemeContext context{{"fixture"}, {dir.path()}, {}};
+  const Holonight::IconThemeContext context{.themes = {"fixture"}, .roots = {dir.path()}, .fallback_paths = {}};
   const auto path = [&](const QString& name, qreal dpr) {
     return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, dpr, context).path;
   };
@@ -324,7 +334,7 @@ TEST(IconThemeResolver, ResolvesLiteralDottedNamesWithEveryInstalledIndexState) 
                                    "000100000000000c00000014000000010000001c0000000100000034"
                                    "ffffffff0000003700000028000000010000000c00000000323400") +
                                QByteArray("org.example.App\0", 16);
-  const Holonight::IconThemeContext context{{"fixture"}, {dir.path()}, {}};
+  const Holonight::IconThemeContext context{.themes = {"fixture"}, .roots = {dir.path()}, .fallback_paths = {}};
   const auto verify = [&] {
     const auto lookup = [&](const QString& name, QSize size) {
       return Holonight::IconThemeResolver::resolveAsset(name, size, 1, context).path;
@@ -380,7 +390,11 @@ TEST(IconThemeResolver, NewHigherPriorityDirectoriesSupersedeMissesAndInheritedH
   writeFile(other, kSemanticSvg);
   const QStringList roots{dir.filePath("user"), dir.filePath("system")};
   const auto path = [&](const QString& theme, const QString& name) {
-    const Holonight::IconThemeContext context{{theme}, roots, {dir.filePath("standalone")}};
+    const Holonight::IconThemeContext context{
+        .themes = {theme},
+        .roots = roots,
+        .fallback_paths = {dir.filePath("standalone")},
+    };
     return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, 1, context).path;
   };
   EXPECT_TRUE(path("child", "missing").isEmpty());
@@ -477,7 +491,11 @@ TEST(IconThemeResolver, ExternalTargetsSupersedeCachedInheritedHitsAndMisses) {
       ASSERT_TRUE(cache.open(QIODevice::ReadOnly));
       ASSERT_TRUE(cache.setFileTime(QDateTime::currentDateTime().addDays(1), QFileDevice::FileModificationTime));
     }
-    const Holonight::IconThemeContext context{{"child"}, {dir.filePath("icons")}, {}};
+    const Holonight::IconThemeContext context{
+        .themes = {"child"},
+        .roots = {dir.filePath("icons")},
+        .fallback_paths = {},
+    };
     const auto verify = [&](bool available) {
       for (int repeat = 0; repeat < 2; ++repeat) {
         EXPECT_EQ(Holonight::IconThemeResolver::resolveAsset("inherited", QSize{24, 24}, 1.5, context).path,
@@ -530,7 +548,11 @@ TEST(IconThemeResolver, RetargetedIntermediateDirectorySupersedesInheritedHitAnd
       ASSERT_TRUE(cache.setFileTime(QDateTime::currentDateTime().addDays(1), QFileDevice::FileModificationTime));
     }
 
-    const Holonight::IconThemeContext context{{"child"}, {dir.filePath("icons")}, {}};
+    const Holonight::IconThemeContext context{
+        .themes = {"child"},
+        .roots = {dir.filePath("icons")},
+        .fallback_paths = {},
+    };
     const auto lookup = [&](const QString& name) {
       return Holonight::IconThemeResolver::resolveAsset(name, QSize{24, 24}, 1, context).path;
     };
@@ -569,7 +591,11 @@ TEST(IconThemeResolver, RetargetedThemeReloadsMetadataWithMatchingSizeAndTimesta
   ASSERT_EQ(symlink("new", QFile::encodeName(replacement).constData()), 0);
   ASSERT_TRUE(QFile::link(hop, dir.filePath("icons/fixture")));
 
-  const Holonight::IconThemeContext context{{"fixture"}, {dir.filePath("icons")}, {}};
+  const Holonight::IconThemeContext context{
+      .themes = {"fixture"},
+      .roots = {dir.filePath("icons")},
+      .fallback_paths = {},
+  };
   const auto lookup = [&] {
     return Holonight::IconThemeResolver::resolveAsset("icon", QSize{24, 24}, 1, context).path;
   };
@@ -586,7 +612,11 @@ TEST(IconThemeResolver, StandaloneRelativeAliasCanSupersedeLowerPriorityExtensio
   ASSERT_EQ(symlink("../target.png", QFile::encodeName(alias).constData()), 0);
   const QString fallback = dir.filePath("standalone/relative.svg");
   writeFile(fallback, kSemanticSvg);
-  const Holonight::IconThemeContext context{{}, {}, {dir.filePath("standalone")}};
+  const Holonight::IconThemeContext context{
+      .themes = {},
+      .roots = {},
+      .fallback_paths = {dir.filePath("standalone")},
+  };
   const auto lookup = [&] {
     return Holonight::IconThemeResolver::resolveAsset("relative", QSize{24, 24}, 2, context).path;
   };
@@ -608,7 +638,11 @@ TEST(IconThemeResolver, CyclicAliasFallsBackAndRecoversWhenChainIsRepaired) {
   ASSERT_TRUE(QFile::link(hop, alias));
   ASSERT_TRUE(QFile::link(alias, hop));
   writeFile(fallback, kSemanticSvg);
-  const Holonight::IconThemeContext context{{}, {}, {dir.filePath("standalone")}};
+  const Holonight::IconThemeContext context{
+      .themes = {},
+      .roots = {},
+      .fallback_paths = {dir.filePath("standalone")},
+  };
   const auto lookup = [&] {
     return Holonight::IconThemeResolver::resolveAsset("cycle", QSize{24, 24}, 1, context).path;
   };

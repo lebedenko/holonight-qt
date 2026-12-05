@@ -9,69 +9,107 @@
 #include <array>
 #include <limits>
 #include <mutex>
+#include <optional>
 
 namespace Holonight {
 namespace {
 
-// GTK's version 1 cache stores big-endian offsets to a hash table of names
-// and to a directory table. Only the name and directory records affect selection.
-std::shared_ptr<const IconDirectories> parseGtkIconDirectories(const QByteArray& bytes) {
-  const auto fits = [&](qsizetype offset, qsizetype size) {
-    return offset >= 0 && size >= 0 && offset <= bytes.size() && size <= bytes.size() - offset;
-  };
-  const auto word = [&](qsizetype offset) { return qFromBigEndian<quint32>(bytes.constData() + offset); };
-  const auto stringAt = [&](qsizetype offset) {
-    const qsizetype end = fits(offset, 1) ? bytes.indexOf('\0', offset) : -1;
-    return end > offset ? QString::fromUtf8(bytes.constData() + offset, end - offset) : QString{};
-  };
-  if (!fits(0, 12) || word(0) != 0x00010000) {
+constexpr qsizetype kWordSize = sizeof(quint32);
+
+bool fits(QByteArrayView bytes, qsizetype offset, qsizetype size) {
+  return offset >= 0 && offset <= bytes.size() && size <= bytes.size() - offset;
+}
+
+// Callers bound the containing header, table or record before reading a word.
+quint32 word(QByteArrayView bytes, qsizetype offset = 0) {
+  return qFromBigEndian<quint32>(bytes.sliced(offset, kWordSize).data());
+}
+
+QString stringAt(QByteArrayView bytes, qsizetype offset) {
+  if (!fits(bytes, offset, 1)) {
     return {};
   }
-  const qsizetype hash = word(4);
-  const qsizetype directory_table = word(8);
-  if (!fits(hash, 4) || !fits(directory_table, 4)) {
-    return {};
+  const auto tail = bytes.sliced(offset);
+  const auto end = tail.indexOf('\0');
+  return end > 0 ? QString::fromUtf8(tail.first(end)) : QString{};
+}
+
+std::optional<QByteArrayView> readTable(QByteArrayView bytes, qsizetype offset, qsizetype entry_size) {
+  if (!fits(bytes, offset, kWordSize)) {
+    return std::nullopt;
   }
-  const qsizetype bucket_count = word(hash);
-  const qsizetype directory_count = word(directory_table);
-  if (!fits(hash + 4, 4 * bucket_count) || !fits(directory_table + 4, 4 * directory_count)) {
-    return {};
+  const qsizetype count = word(bytes, offset);
+  const auto payload = bytes.sliced(offset + kWordSize);
+  if (count > payload.size() / entry_size) {
+    return std::nullopt;
   }
+  return payload.first(count * entry_size);
+}
+
+std::optional<QStringList> readDirectories(QByteArrayView bytes, QByteArrayView table) {
   QStringList names;
-  for (qsizetype i = 0; i < directory_count; ++i) {
-    const QString name = stringAt(word(directory_table + 4 + 4 * i));
+  for (qsizetype offset = 0; offset < table.size(); offset += kWordSize) {
+    const QString name = stringAt(bytes, word(table, offset));
     if (name.isEmpty()) {
-      return {};
+      return std::nullopt;
     }
     names.append(QDir::cleanPath(name));
+  }
+  return names;
+}
+
+std::optional<quint32> readRecord(QByteArrayView bytes, qsizetype offset, const QStringList& directories,
+                                  IconDirectories& result) {
+  constexpr qsizetype kRecordSize = 12;
+  constexpr qsizetype kImageEntrySize = 8;
+  if (!fits(bytes, offset, kRecordSize)) {
+    return std::nullopt;
+  }
+  const auto record = bytes.sliced(offset, kRecordSize);
+  const QString name = stringAt(bytes, word(record, 4));
+  const auto images = readTable(bytes, word(record, 8), kImageEntrySize);
+  if (name.isEmpty() || !images) {
+    return std::nullopt;
+  }
+  for (qsizetype position = 0; position < images->size(); position += kImageEntrySize) {
+    const auto directory = qFromBigEndian<quint16>(images->sliced(position, sizeof(quint16)).data());
+    if (directory >= directories.size()) {
+      return std::nullopt;
+    }
+    result[name].insert(directories[directory]);
+  }
+  return word(record);
+}
+
+// GTK version 1 stores big-endian offsets to a name hash table and a directory table.
+std::shared_ptr<const IconDirectories> parseGtkIconDirectories(QByteArrayView bytes) {
+  if (!fits(bytes, 0, 12) || word(bytes) != 0x00010000) {
+    return {};
+  }
+  const auto buckets = readTable(bytes, word(bytes, 4), kWordSize);
+  const auto directory_table = readTable(bytes, word(bytes, 8), kWordSize);
+  if (!buckets || !directory_table) {
+    return {};
+  }
+  const auto directories = readDirectories(bytes, *directory_table);
+  if (!directories) {
+    return {};
   }
 
   IconDirectories result;
   QSet<quint32> visited;
-  for (qsizetype i = 0; i < bucket_count; ++i) {
-    quint32 record = word(hash + 4 + 4 * i);
+  for (qsizetype offset = 0; offset < buckets->size(); offset += kWordSize) {
+    quint32 record = word(*buckets, offset);
     while (record != std::numeric_limits<quint32>::max()) {
-      if (!fits(record, 12) || visited.contains(record)) {
+      if (visited.contains(record)) {
         return {};
       }
       visited.insert(record);
-      const QString name = stringAt(word(record + 4));
-      const qsizetype images = word(record + 8);
-      if (name.isEmpty() || !fits(images, 4)) {
+      const auto next = readRecord(bytes, record, *directories, result);
+      if (!next) {
         return {};
       }
-      const qsizetype image_count = word(images);
-      if (!fits(images + 4, 8 * image_count)) {
-        return {};
-      }
-      for (qsizetype j = 0; j < image_count; ++j) {
-        const auto directory = qFromBigEndian<quint16>(bytes.constData() + images + 4 + 8 * j);
-        if (directory >= names.size()) {
-          return {};
-        }
-        result[name].insert(names[directory]);
-      }
-      record = word(record);
+      record = *next;
     }
   }
   return std::make_shared<const IconDirectories>(std::move(result));
@@ -93,7 +131,7 @@ std::shared_ptr<const IconDirectories> sharedGtkIconDirectories(const QByteArray
   static std::mutex mutex;
   static std::array<Entry, kMaximumEntries> entries;
   static std::size_t next_entry = 0;
-  const std::lock_guard lock{mutex};
+  const std::scoped_lock lock{mutex};
   for (const auto& entry : entries) {
     if (entry.names && entry.bytes == bytes) {
       return entry.names;
@@ -101,7 +139,7 @@ std::shared_ptr<const IconDirectories> sharedGtkIconDirectories(const QByteArray
   }
   auto names = parseGtkIconDirectories(bytes);
   if (names) {
-    entries[next_entry] = {bytes, names};
+    entries.at(next_entry) = {.bytes = bytes, .names = names};
     next_entry = (next_entry + 1) % entries.size();
   }
   return names;

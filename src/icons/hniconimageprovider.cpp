@@ -102,27 +102,7 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
   const QSize asset_size = query.hasQueryItem(QStringLiteral("dpr")) && extent > 0 && extent <= kMaximumIconExtent
                                ? QSize{extent, extent}
                                : logical_size;
-  auto resolve = [&] {
-    if (query.hasQueryItem(QStringLiteral("deferred"))) {
-      const auto paths = [&](const QString& key) {
-        auto roots = query.allQueryItemValues(key, QUrl::FullyEncoded);
-        for (auto& root : roots) {
-          root = QUrl::fromPercentEncoding(root.toLatin1());
-        }
-        return roots;
-      };
-      const IconThemeContext context{query.allQueryItemValues(QStringLiteral("theme")), paths(QStringLiteral("root")),
-                                     paths(QStringLiteral("fallbackRoot"))};
-      return IconThemeResolver::resolveAsset(source, asset_size, dpr, context);
-    }
-    // Legacy URLs allow the Image caller to override the requested logical size.
-    if (query.hasQueryItem(QStringLiteral("resolvedAsset")) && asset_size == QSize{extent, extent}) {
-      return IconThemeResolver::assetAt(QUrl::fromPercentEncoding(
-          query.queryItemValue(QStringLiteral("resolvedAsset"), QUrl::FullyEncoded).toLatin1()));
-    }
-    return IconThemeResolver::resolveAsset(source, asset_size, dpr);
-  };
-  const auto asset = resolve();
+  const auto asset = resolveAsset(query, source, asset_size, extent, dpr);
   if (asset.bytes.isEmpty()) {
     if (size != nullptr) {
       *size = {};
@@ -158,6 +138,31 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
   }
   finishRequest(cache_key, image);
   return image;
+}
+
+IconAsset HnIconImageProvider::resolveAsset(const QUrlQuery& query, const QString& source, QSize asset_size, int extent,
+                                            qreal dpr) {
+  if (query.hasQueryItem(QStringLiteral("deferred"))) {
+    const auto paths = [&](const QString& key) {
+      auto roots = query.allQueryItemValues(key, QUrl::FullyEncoded);
+      for (auto& root : roots) {
+        root = QUrl::fromPercentEncoding(root.toLatin1());
+      }
+      return roots;
+    };
+    const IconThemeContext context{
+        .themes = query.allQueryItemValues(QStringLiteral("theme")),
+        .roots = paths(QStringLiteral("root")),
+        .fallback_paths = paths(QStringLiteral("fallbackRoot")),
+    };
+    return IconThemeResolver::resolveAsset(source, asset_size, dpr, context);
+  }
+  // Legacy URLs allow the Image caller to override the requested logical size.
+  if (query.hasQueryItem(QStringLiteral("resolvedAsset")) && asset_size == QSize{extent, extent}) {
+    return IconThemeResolver::assetAt(QUrl::fromPercentEncoding(
+        query.queryItemValue(QStringLiteral("resolvedAsset"), QUrl::FullyEncoded).toLatin1()));
+  }
+  return IconThemeResolver::resolveAsset(source, asset_size, dpr);
 }
 
 QImage HnIconImageProvider::beginRequest(const QString& cache_key, QSize* size) {
