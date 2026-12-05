@@ -7,6 +7,10 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QIcon>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QList>
 #include <QTextStream>
 
 #include <cstdio>
@@ -93,28 +97,108 @@ void measureFixture(const QString& root, int added) {
   });
 }
 
+struct Request {
+  QString name;
+  QSize size;
+  qreal dpr;
+};
+
+QList<Request> readRequests() {
+  QList<Request> requests;
+  QTextStream input(stdin);
+  while (!input.atEnd()) {
+    const auto fields = input.readLine().split(QLatin1Char('\t'));
+    if (fields.size() != 3 && fields.size() != 4) {
+      qFatal("Expected name, width, optional height and DPR separated by tabs");
+    }
+    bool width_ok = false;
+    bool height_ok = true;
+    bool dpr_ok = false;
+    const int width = fields[1].toInt(&width_ok);
+    const int height = fields.size() == 4 ? fields[2].toInt(&height_ok) : width;
+    const qreal dpr = fields.last().toDouble(&dpr_ok);
+    if (!width_ok || !height_ok || !dpr_ok || width <= 0 || height <= 0 || !(dpr > 0)) {
+      qFatal("Invalid size or DPR in replay request");
+    }
+    requests.append({fields[0], QSize{width, height}, dpr});
+  }
+  return requests;
+}
+
 void replayInstalled(const QString& theme) {
   QIcon::setThemeSearchPaths({QStringLiteral("/usr/share/icons")});
   QIcon::setFallbackSearchPaths({QStringLiteral("/usr/share/pixmaps")});
   QIcon::setFallbackThemeName(QStringLiteral("Papirus-Dark"));
   QIcon::setThemeName(theme);
   const auto context = IconThemeResolver::themeContext();
-  QTextStream input(stdin);
   QTextStream output(stdout);
-  while (!input.atEnd()) {
-    const auto fields = input.readLine().split(QLatin1Char('\t'));
-    if (fields.size() != 3) {
-      qFatal("Expected name, size and DPR separated by tabs");
-    }
-    bool size_ok = false;
-    bool dpr_ok = false;
-    const int size = fields[1].toInt(&size_ok);
-    const qreal dpr = fields[2].toDouble(&dpr_ok);
-    if (!size_ok || !dpr_ok || size <= 0 || dpr <= 0) {
-      qFatal("Invalid size or DPR in replay request");
-    }
-    output << IconThemeResolver::resolveAsset(fields[0], QSize{size, size}, dpr, context).path << '\n';
+  for (const auto& request : readRequests()) {
+    output << IconThemeResolver::resolveAsset(request.name, request.size, request.dpr, context).path << '\n';
   }
+}
+
+void writeContext() {
+  const auto context = IconThemeResolver::themeContext();
+  const QJsonObject document{
+      {QStringLiteral("themes"), QJsonArray::fromStringList(context.themes)},
+      {QStringLiteral("roots"), QJsonArray::fromStringList(context.roots)},
+      {QStringLiteral("fallback_paths"), QJsonArray::fromStringList(context.fallback_paths)},
+  };
+  QTextStream(stdout) << QJsonDocument(document).toJson(QJsonDocument::Compact) << Qt::endl;
+}
+
+void timedReplay(const QString& context_path, bool first_only) {
+  QFile config{context_path};
+  if (!config.open(QIODevice::ReadOnly)) {
+    qFatal("Could not open replay context");
+  }
+  const auto document = QJsonDocument::fromJson(config.readAll()).object();
+  const auto list = [&](const QString& key) {
+    if (!document.value(key).isArray()) {
+      qFatal("Expected a replay context array for %s", qPrintable(key));
+    }
+    QStringList values;
+    for (const auto& value : document.value(key).toArray()) {
+      if (!value.isString()) {
+        qFatal("Expected a string in replay context array");
+      }
+      values.append(value.toString());
+    }
+    return values;
+  };
+  const IconThemeContext context{
+      .themes = list(QStringLiteral("themes")),
+      .roots = list(QStringLiteral("roots")),
+      .fallback_paths = list(QStringLiteral("fallback_paths")),
+  };
+  const auto requests = readRequests();
+  if (requests.isEmpty()) {
+    qFatal("Empty replay workload");
+  }
+  const qsizetype count = first_only ? 1 : requests.size();
+  QStringList paths;
+  paths.resize(count);
+  const auto run = [&] {
+    QElapsedTimer timer;
+    timer.start();
+    for (qsizetype i = 0; i < count; ++i) {
+      const auto& [name, size, dpr] = requests[i];
+      paths[i] = IconThemeResolver::resolveAsset(name, size, dpr, context).path;
+    }
+    return timer.nsecsElapsed();
+  };
+  const auto first_ns = run();
+  const auto first_paths = paths;
+  const auto warm_ns = first_only ? 0 : run();
+  if (paths != first_paths) {
+    qFatal("Selections changed during warm replay");
+  }
+  const QJsonObject result{
+      {QStringLiteral("first_ns"), first_ns},
+      {QStringLiteral("warm_ns"), warm_ns},
+      {QStringLiteral("paths"), QJsonArray::fromStringList(paths)},
+  };
+  QTextStream(stdout) << QJsonDocument(result).toJson(QJsonDocument::Compact) << Qt::endl;
 }
 
 }  // namespace
@@ -122,12 +206,18 @@ void replayInstalled(const QString& theme) {
 int main(int argc, char** argv) {
   const QGuiApplication app(argc, argv);
   const auto args = QGuiApplication::arguments();
-  if (args.size() == 3 && args[1] == QStringLiteral("--installed")) {
+  if (args.size() == 2 && args[1] == QStringLiteral("--context")) {
+    writeContext();
+  } else if (args.size() == 3 && (args[1] == QStringLiteral("--replay") || args[1] == QStringLiteral("--first"))) {
+    timedReplay(args[2], args[1] == QStringLiteral("--first"));
+  } else if (args.size() == 3 && args[1] == QStringLiteral("--installed")) {
     replayInstalled(args[2]);
   } else if (args.size() == 4 && args[1] == QStringLiteral("--fixture") &&
              (args[3] == QStringLiteral("1") || args[3] == QStringLiteral("32"))) {
     measureFixture(args[2], args[3].toInt());
   } else {
-    qFatal("Usage: icon_lookup_probe --fixture ROOT {1|32} or --installed THEME < requests.tsv");
+    qFatal(
+        "Usage: icon_lookup_probe --fixture ROOT {1|32} or --context or --{installed,replay,first} THEME_OR_CONTEXT < "
+        "requests.tsv");
   }
 }

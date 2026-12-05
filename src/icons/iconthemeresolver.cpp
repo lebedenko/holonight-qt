@@ -93,7 +93,7 @@ std::optional<std::pair<time_t, long>> modificationTime(const QString& path) {
   return std::pair{info.st_mtim.tv_sec, info.st_mtim.tv_nsec};
 }
 
-std::shared_ptr<const IconDirectories> readInstalledIndex(const QString& path, const QStringList& directories) {
+std::optional<GtkIconCache> readInstalledIndex(const QString& path, const QStringList& directories) {
   constexpr qsizetype maximum_cache_bytes = 32 * 1024 * 1024;
   const QString cache_path = path + QStringLiteral("/icon-theme.cache");
   const auto cache_time = modificationTime(cache_path);
@@ -107,8 +107,7 @@ std::shared_ptr<const IconDirectories> readInstalledIndex(const QString& path, c
     }
   }
 
-  const QByteArray bytes = readFile(cache_path, maximum_cache_bytes);
-  return sharedGtkIconDirectories(bytes);
+  return GtkIconCache::open(readFile(cache_path, maximum_cache_bytes));
 }
 
 bool scanIndex(const QString& path, const QStringList& directories, IconDirectories& result) {
@@ -207,8 +206,11 @@ struct CachedTheme {
 struct CachedIndex {
   Dependency dependencies;
   Dependency theme;
-  std::shared_ptr<const IconDirectories> names;
-  bool installed = false;
+  IconDirectories names;
+  std::optional<GtkIconCache> installed;
+  QString last_name;
+  QSet<QString> last_hints;
+  bool malformed = false;
   QHash<QString, QString> resolved_directories;
   QCache<QString, QHash<QString, bool>> probed_names{256};
 };
@@ -315,15 +317,9 @@ class SelectionCache {
         }
       }
       if (entry->dependencies->valid && theme_dependency->valid) {
-        if (auto installed = readInstalledIndex(path, metadata.names)) {
-          entry->installed = true;
-          entry->names = std::move(installed);
-        } else {
-          auto names = std::make_shared<IconDirectories>();
-          if (!scanIndex(path, metadata.names, *names)) {
-            entry->dependencies->valid = false;
-          }
-          entry->names = std::move(names);
+        entry->installed = readInstalledIndex(path, metadata.names);
+        if (!entry->installed && !scanIndex(path, metadata.names, entry->names)) {
+          entry->dependencies->valid = false;
         }
       }
     }
@@ -346,12 +342,25 @@ class SelectionCache {
     if (resolved == index->resolved_directories.cend()) {
       return {};
     }
-    const auto hinted = index->names->constFind(name);
-    if (hinted != index->names->cend() && hinted->contains(QDir::cleanPath(directory))) {
+    const auto key = QDir::cleanPath(directory);
+    if (!index->installed) {
+      const auto hinted = index->names.constFind(name);
+      return hinted != index->names.cend() && hinted->contains(key) ? artwork() : QString{};
+    }
+    if (index->malformed) {
       return artwork();
     }
-    if (!index->installed) {
-      return {};
+    if (index->last_name != name) {
+      auto hints = index->installed->directoriesFor(name);
+      if (!hints) {
+        index->malformed = true;
+        return artwork();
+      }
+      index->last_name = name;
+      index->last_hints = std::move(*hints);
+    }
+    if (index->last_hints.contains(key)) {
+      return artwork();
     }
 
     // GTK can omit dangling aliases and normalize literal .symbolic names.

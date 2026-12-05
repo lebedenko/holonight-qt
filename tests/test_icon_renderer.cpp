@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
+#include "gtkiconcache.h"
 #include "hniconengine.h"
 #include "hniconimageprovider.h"
 #include "holonight/appearance_reader.h"
@@ -316,6 +317,40 @@ TEST(IconThemeResolver, RanksExactScaleThenPhysicalDistanceWithinCurrentTheme) {
   EXPECT_EQ(path("exact", 2), dir.filePath("fixture/24@2/exact.png"));
 }
 
+namespace {
+
+QByteArray collidingGtkCache() {
+  // Five buckets: Aa and BB share bucket 2, and signed UTF-8 hashes é to
+  // bucket 3. The records reference directories "24", "48", and "24".
+  return QByteArray::fromHex(
+      "000100000000000c0000002400000005ffffffffffffffff0000003c00000048ffffffff00000002"
+      "0000007a0000007dffffffff0000008000000054000000300000008300000060ffffffff00000086"
+      "0000006c000000010000000000000000000000010001000000000000000000010000000000000000"
+      "0000323400343800416100424200c3a900");
+}
+
+}  // namespace
+
+TEST(GtkIconCache, ResolvesCollisionsAndSignedUtf8Names) {
+  const auto cache = Holonight::GtkIconCache::open(collidingGtkCache());
+  ASSERT_TRUE(cache);
+  EXPECT_EQ(cache->directoriesFor(QStringLiteral("Aa")), QSet<QString>{QStringLiteral("24")});
+  EXPECT_EQ(cache->directoriesFor(QStringLiteral("BB")), QSet<QString>{QStringLiteral("48")});
+  EXPECT_EQ(cache->directoriesFor(QStringLiteral("é")), QSet<QString>{QStringLiteral("24")});
+  EXPECT_EQ(cache->directoriesFor(QStringLiteral("missing")), QSet<QString>{});
+}
+
+TEST(GtkIconCache, RejectsCyclesAndOutOfBoundsLinksInQueriedBucket) {
+  for (const auto* link : {"0000003c", "fffffffe"}) {
+    auto bytes = collidingGtkCache();
+    bytes.replace(60, 4, QByteArray::fromHex(link));
+    const auto cache = Holonight::GtkIconCache::open(std::move(bytes));
+    ASSERT_TRUE(cache);
+    EXPECT_FALSE(cache->directoriesFor(QStringLiteral("BB")));
+    EXPECT_EQ(cache->directoriesFor(QStringLiteral("é")), QSet<QString>{QStringLiteral("24")});
+  }
+}
+
 TEST(IconThemeResolver, ResolvesLiteralDottedNamesWithEveryInstalledIndexState) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
@@ -361,6 +396,11 @@ TEST(IconThemeResolver, ResolvesLiteralDottedNamesWithEveryInstalledIndexState) 
     ASSERT_EQ(replacement.write(other_name), other_name.size());
     ASSERT_TRUE(replacement.commit());
   }
+  setCacheTime(theme_time.addDays(1));
+  verify();
+  auto cyclic = installed;
+  cyclic.replace(28, 4, QByteArray::fromHex("0000001c"));
+  writeFile(cache_path, cyclic);
   setCacheTime(theme_time.addDays(1));
   verify();
   writeFile(cache_path, "invalid GTK cache");

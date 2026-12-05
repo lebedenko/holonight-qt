@@ -31,17 +31,18 @@ DPR rank, then by search-root and declared-directory order. If the index omits t
 requested name for a directory that can still win, the resolver probes the supported
 exact filenames there. This handles dangling aliases and literal `.symbolic` names
 that GTK may omit or normalize. A bounded cache per root records filename presence
-and absence by directory for reuse across sizes and DPRs. Missing, stale or malformed
-indexes use full directory enumeration. If enumeration fails, the resolver probes
-candidate filenames and bypasses the affected caches. Installed indexes are read-only.
+and absence by directory for reuse across sizes and DPRs. Missing, stale or unusable
+cache headers trigger directory enumeration. If enumeration fails, the resolver
+probes candidate filenames and bypasses the affected caches.
 
-The platform theme and Core QML provider share successful GTK cache parses through
-`libholonight_gtk_icon_cache`. The helper retains up to four immutable indexes for
-files up to 1 MiB and shares them only when the file contents compare equal. Larger
-files use the same parser without retention. Each resolver still checks freshness
-and watches the files it consults. The installed plugins locate the helper relative
-to their install directories, and static `HolonightQt::Icons` consumers receive the
-helper through the exported link dependency.
+Each watched root holds an owned snapshot of its fresh GTK cache, read with a
+32 MiB limit. `libholonight_gtk_icon_cache` decodes the directory table and
+walks the requested UTF-8 name's bucket. The resolver reuses that name's hints
+while considering candidate directories. A malformed bucket disables hints
+for that snapshot and falls back to exact filename probes. Watches still
+invalidate snapshots and selections when their dependencies change. Installed
+plugins locate the helper relative to their install directories, and static
+`HolonightQt::Icons` consumers receive it through the exported link dependency.
 
 Theme directories, metadata and icon aliases share a component-by-component symlink
 walker. It watches each parent before resolving the next component and records the
