@@ -58,11 +58,12 @@ Style selection and module discovery are separate requirements. Qt must find `Ho
 and ABI-compatible plugins through the effective QML import paths. A non-system prefix requires an application-relative
 path or an explicit process import path. See [Qt deployment](https://doc.qt.io/qt-6/qtquickcontrols-deployment.html).
 
-The platform-theme plugin has its own plugin search path and activation. `QT_QPA_PLATFORMTHEME=holonight` supplies
-platform integration but does not by itself select the Quick Controls style. HoloNight sessions export both that
-variable and `QT_QUICK_CONTROLS_STYLE=Holonight`, preserving explicit user overrides. Native dynamically linked Qt 6
-applications are the supported third-party scope; Qt 5 Quick, static binaries, Flatpak and AppImage are outside this
-initiative.
+The platform-theme plugin has its own plugin search path. When Qt loads `qholonight` through
+`QT_QPA_PLATFORMTHEME=holonight`, the plugin selects `Holonight` for apps that leave style selection open and
+can resolve the matching installation on their startup QML import paths. A missing or shadowed module leaves
+Qt's default in effect. Use `QT_QUICK_CONTROLS_STYLE` only for an explicit override. A bundled Qt app that cannot
+load the platform-theme plugin starts with its own Quick Controls selection. See the
+[platform-theme selection design](sdd/automatic-quick-controls-platform-theme.md).
 
 ## Provider examples and verification
 

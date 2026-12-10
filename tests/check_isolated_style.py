@@ -35,6 +35,14 @@ with tempfile.TemporaryDirectory(prefix="uqc-isolated-") as temporary:
         "explicit": None,
         "imperative": None,
         "platform": None,
+        "platform-env": None,
+        "platform-config": None,
+        "platform-command": None,
+        "platform-imperative": None,
+        "platform-missing": None,
+        "platform-incomplete": None,
+        "platform-shadowed": None,
+        "platform-unavailable": None,
     }
     for case, diagnostic in cases.items():
         fixture = root / case
@@ -46,13 +54,13 @@ with tempfile.TemporaryDirectory(prefix="uqc-isolated-") as temporary:
 
         def omit(directory, names):
             excluded = set()
-            if case == "plugin" and Path(directory) == staged_qml / "Holonight":
+            if case in ("plugin", "platform-incomplete") and Path(directory) == staged_qml / "Holonight":
                 excluded.add("libholonight_qml.so")
             if Path(directory) == staged_qml / "Holonight":
                 excluded.add({"core": "Core", "impl": "impl"}.get(case, ""))
             return excluded.intersection(names)
 
-        if case != "module":
+        if case not in ("module", "platform-missing"):
             shutil.copytree(staged_qml / "Holonight", qml / "Holonight", ignore=omit)
         if case == "native":
             plugin = qml / "Holonight/libholonight_qml.so"
@@ -78,34 +86,42 @@ with tempfile.TemporaryDirectory(prefix="uqc-isolated-") as temporary:
                    UQC_MODE=case, UQC_FIXTURE=str(qml), UQC_QT_MODULES=str(qt), UQC_SOURCE=str(source),
                    XDG_RUNTIME_DIR=str(runtime), XDG_CONFIG_HOME=str(fixture / "config"),
                    XDG_CACHE_HOME=str(fixture / "cache"), XDG_DATA_HOME=str(fixture / "data"),
-                   HOLONIGHT_APPEARANCE_FILE=str(fixture / "missing.toml"), LD_LIBRARY_PATH=os.pathsep.join((str(config_lib), str(qt_lib))))
-        if case == "platform":
+                   HOLONIGHT_APPEARANCE_FILE=str(fixture / "missing.toml"), LD_LIBRARY_PATH=os.pathsep.join((str(cache_lib.parent), str(config_lib), str(qt_lib))))
+        platform = case.startswith("platform")
+        command = [str(probe)]
+        if case == "imperative":
+            command += ["-style", "Holonight"]
+        if platform:
             plugins = fixture / staged_plugins.relative_to(staged_prefix)
-            shutil.copytree(staged_plugins / "platformthemes", plugins / "platformthemes")
-            empty_conf = fixture / "empty.conf"
-            empty_conf.write_text("[Controls]\n")
+            if case != "platform-unavailable":
+                shutil.copytree(staged_plugins / "platformthemes", plugins / "platformthemes")
+            conf = fixture / "controls.conf"
+            conf.write_text("[Controls]\n" + ("Style=Fusion\n" if case == "platform-config" else ""))
             env.update(QT_QPA_PLATFORMTHEME="holonight", QT_PLUGIN_PATH=str(plugins),
-                       QT_QUICK_CONTROLS_CONF=str(empty_conf))
+                       QT_QUICK_CONTROLS_CONF=str(conf), QML_IMPORT_PATH=str(qml))
             env.pop("QT_QUICK_CONTROLS_STYLE")
-        command = [str(probe)] + (["-style", "Holonight"] if case == "imperative" else [])
-        default_origins = None
-        if case == "platform":
-            # Measure this Qt build's default in another fresh process. The platform
-            # theme must preserve those origins, independent of Qt's default name.
-            reference_env = env | {"QT_QPA_PLATFORMTHEME": ""}
-            reference = subprocess.run(command, env=reference_env, text=True, capture_output=True, timeout=20)
-            print(f"platform reference: exit={reference.returncode}\n{reference.stdout}{reference.stderr}", flush=True)
-            require(reference.returncode == 0 and not reference.stderr.strip(), "Qt default reference failed")
-            reference_report = json.loads(reference.stdout)
-            require(not reference_report["errors"], "Qt default reference emitted errors")
-            require(not any("holonight" in Path(lib).name.lower() for lib in reference_report["libraries"]),
-                    "Qt default reference loaded HoloNight")
-            default_origins = reference_report["origins"]
+            if case == "platform-env":
+                env["QT_QUICK_CONTROLS_STYLE"] = "Fusion"
+            if case == "platform-command":
+                command += ["-style", "Fusion"]
+                env["QT_QUICK_CONTROLS_STYLE"] = "Basic"
+            if case == "platform-shadowed":
+                shadow = fixture / "shadow"
+                (shadow / "Holonight").mkdir(parents=True)
+                (shadow / "Holonight/qmldir").write_text("module Holonight\n")
+                env["QML_IMPORT_PATH"] = os.pathsep.join((str(shadow), str(qml)))
+                env["UQC_SHADOW_PATH"] = str(shadow)
+            if case == "platform-unavailable":
+                # Request a platform theme that is unavailable even on a configured host.
+                env["QT_QPA_PLATFORMTHEME"] = "holonight-absent"
         result = subprocess.run(command, env=env, text=True, capture_output=True, timeout=20)
         print(f"{case}: exit={result.returncode}\n{result.stdout}{result.stderr}", flush=True)
         require(result.returncode == (1 if diagnostic else 0), f"{case}: unexpected exit")
         report = json.loads(result.stdout)
-        require(report["imports"] == [str(qml), str(qt)], f"{case}: import leak")
+        expected_imports = [str(qml), str(qt)]
+        if case == "platform-shadowed":
+            expected_imports.insert(0, env["UQC_SHADOW_PATH"])
+        require(report["imports"] == expected_imports, f"{case}: import leak")
         for library in report["libraries"]:
             if "holonight" in Path(library).name.lower() and "config" not in Path(library).name.lower():
                 require(library.startswith(str(fixture) + "/"), f"{case}: host/build library loaded: {library}")
@@ -113,14 +129,9 @@ with tempfile.TemporaryDirectory(prefix="uqc-isolated-") as temporary:
             require(diagnostic in report["errors"], f"{case}: missing intended diagnostic")
             continue
         require(not report["errors"] and not result.stderr.strip(), f"{case}: unexpected diagnostics")
-        style = "QtQuick/Controls/Fusion" if case == "imperative" else "Holonight"
-        if case == "platform":
-            require(report["origins"] == default_origins, "Platform theme changed Qt default control origins")
-            style = "QtQuick/Controls/"
+        style = "QtQuick/Controls/Fusion" if case == "imperative" or (platform and case != "platform") else "Holonight"
         for name, control in (("button", "Button"), ("field", "TextField")):
-            require(any((f"/{style}/{control}.qml" in url if case != "platform"
-                         else "/QtQuick/Controls/" in url and url.endswith(f"/{control}.qml"))
-                        for url in report["origins"][name]),
+            require(any(f"/{style}/{control}.qml" in url for url in report["origins"][name]),
                     f"{case}: wrong {name} origin")
         if style == "Holonight":
             for module in ("libholonight_qml.so", "Core/libholonight_core_qml.so", "impl/libholonight_impl_qml.so"):
@@ -131,6 +142,6 @@ with tempfile.TemporaryDirectory(prefix="uqc-isolated-") as temporary:
             for name, path in (("basic", "Basic/Button"), ("fusion", "Fusion/TextField")):
                 require(any(f"/QtQuick/Controls/{path}.qml" in url for url in report["origins"][name]),
                         f"{case}: competing import overridden")
-        if case == "platform":
-            require(any(lib.startswith(str(plugins)) and "qholonight" in lib for lib in report["libraries"]),
-                    "Staged platform theme did not load")
+        if platform:
+            loaded = any(lib.startswith(str(plugins)) and "qholonight" in lib for lib in report["libraries"])
+            require(loaded == (case != "platform-unavailable"), f"{case}: unexpected platform theme presence")

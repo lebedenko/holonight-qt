@@ -1,4 +1,4 @@
-find_package(Qt6 ${Qt6_VERSION} EXACT REQUIRED COMPONENTS DBus)
+find_package(Qt6 ${Qt6_VERSION} EXACT REQUIRED COMPONENTS DBus QuickControls2Private)
 
 qt_add_plugin(qholonight
     CLASS_NAME HoloniightThemePlugin
@@ -22,6 +22,12 @@ qt_add_resources(qholonight "platformtheme_pixmaps"
 
 set(gtk_cache_plugin_dir "${QT6_INSTALL_PLUGINS}/platformthemes")
 cmake_path(ABSOLUTE_PATH gtk_cache_plugin_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
+set(qml_install_dir "${QT6_INSTALL_QML}")
+cmake_path(ABSOLUTE_PATH qml_install_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
+file(RELATIVE_PATH platformtheme_qml_relative_path "${gtk_cache_plugin_dir}" "${qml_install_dir}")
+target_compile_definitions(qholonight PRIVATE
+    HOLONIGHT_PLATFORMTHEME_QML_PATH="${platformtheme_qml_relative_path}"
+)
 file(RELATIVE_PATH gtk_cache_relative_path "${gtk_cache_plugin_dir}" "${CMAKE_INSTALL_FULL_LIBDIR}")
 set_property(TARGET qholonight APPEND PROPERTY INSTALL_RPATH "$ORIGIN/${gtk_cache_relative_path}")
 
@@ -37,6 +43,9 @@ target_link_libraries(qholonight PRIVATE
     holonight_icons
     Qt6::Gui
     Qt6::DBus
+    Qt6::Qml
+    Qt6::QuickControls2Private
+    ${CMAKE_DL_LIBS}
     Qt6::GuiPrivate
 )
 

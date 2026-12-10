@@ -26,8 +26,8 @@ This repository contains only the Qt theme implementation. The shell, icon theme
 | `palette/` | `libholonight_palette.a` — shared color tokens | static dependency |
 | `config/` | Qt appearance projection, reader, and theme catalog | consumed by platform theme, style, and QML |
 
-System-wide activation uses the platform theme for Qt Widgets and Qt Quick Controls' own runtime
-style selector for QML controls.
+System-wide activation uses the platform theme for Qt Widgets and for the automatic Quick Controls
+style in compatible Qt 6 apps. Explicit Quick Controls selections take precedence.
 
 KDE color schemes are also installed to `share/color-schemes`: `HoloNight Dark`, `HoloNight Light`,
 `HoloNight Mocha`, `HoloNight Latte`, `HoloNight Storm`, `HoloNight Day`, `HoloNight Ember`, `HoloNight Sol`,
@@ -145,8 +145,8 @@ consumer probes against a staged installation. See the
 | Consumer | Expected result | Boundary |
 | --- | --- | --- |
 | Qt Widgets | HoloNight through the platform theme | The application must honor platform-theme selection |
-| Runtime-style Qt Quick Controls | HoloNight through `QT_QUICK_CONTROLS_STYLE` | The application must not select another style before engine startup |
-| Hybrid Widgets and Qt Quick | Both surfaces use HoloNight with the two-variable contract | Global `QT_STYLE_OVERRIDE` is unsupported |
+| Runtime-style Qt Quick Controls | HoloNight through the platform theme | Qt must resolve the matching installed HoloNight QML modules and leave style selection open |
+| Hybrid Widgets and Qt Quick | Both surfaces can use HoloNight through the platform theme | Global `QT_STYLE_OVERRIDE` is unsupported |
 | Compile-time third-party Qt Quick style | The third-party style remains authoritative | HoloNight does not force replacement |
 | Custom-painted controls | Application rendering remains authoritative | Palette adoption is application-specific |
 | Static application | Works only when the required HoloNight plugins and modules are linked and discoverable | Environment variables cannot add missing code |

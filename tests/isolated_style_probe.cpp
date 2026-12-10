@@ -40,7 +40,8 @@ static QJsonObject objectOrigins(QObject* root) {
 
 int main(int argc, char** argv) {
   QGuiApplication app(argc, argv);
-  if (qEnvironmentVariable("UQC_MODE") == "imperative") {
+  const auto mode = qEnvironmentVariable("UQC_MODE");
+  if (mode == "imperative" || mode == "platform-imperative") {
     QQuickStyle::setStyle("Fusion");
   }
   // Qt embeds its IndirectBasic forwarding module in the Controls plugin. Copy
@@ -63,6 +64,9 @@ int main(int argc, char** argv) {
   }
   QQmlEngine engine;
   engine.setImportPathList({qEnvironmentVariable("UQC_FIXTURE"), qEnvironmentVariable("UQC_QT_MODULES")});
+  if (mode == "platform-shadowed") {
+    engine.addImportPath(qEnvironmentVariable("UQC_SHADOW_PATH"));
+  }
   QQmlComponent component(&engine, QUrl::fromLocalFile(qEnvironmentVariable("UQC_SOURCE")),
                           QQmlComponent::PreferSynchronous);
   std::unique_ptr<QObject> root(component.isReady() ? component.create() : nullptr);
