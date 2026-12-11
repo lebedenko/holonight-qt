@@ -31,6 +31,7 @@ class IconThemeResolver {
   [[nodiscard]] static IconAsset resolveAsset(const QString& source, QSize size, qreal scale);
   [[nodiscard]] static IconAsset resolveAsset(const QString& source, QSize size, qreal scale,
                                               const IconThemeContext& context);
+  [[nodiscard]] static IconAsset resolveAssetForLogicalExtent(const QString& source, QSize pixels, int logical_extent);
   [[nodiscard]] static IconAsset assetAt(const QString& path);
   [[nodiscard]] static QByteArray readIconBytes(const QString& path);
 };

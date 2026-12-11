@@ -10,6 +10,8 @@ namespace Holonight {
 class HnIconEngine final : public QIconEngine {
  public:
   explicit HnIconEngine(QString name);
+  // Prefer artwork for this logical extent while rendering at the requested pixel size.
+  HnIconEngine(QString name, int logical_extent);
   // Synchronize independent appearance watchers before rendering a new cache generation.
   static void refreshAppearance();
   [[nodiscard]] QIconEngine* clone() const override;
@@ -21,6 +23,7 @@ class HnIconEngine final : public QIconEngine {
 
  private:
   QString name_;
+  int logical_extent_ = 0;
 };
 
 }  // namespace Holonight

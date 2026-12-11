@@ -63,7 +63,10 @@ void HnIconEngine::refreshAppearance() { iconAppearanceReader().reload(); }
 
 HnIconEngine::HnIconEngine(QString name) : name_{std::move(name)} {}
 
-QIconEngine* HnIconEngine::clone() const { return new HnIconEngine{name_}; }
+HnIconEngine::HnIconEngine(QString name, int logical_extent)
+    : name_{std::move(name)}, logical_extent_{logical_extent} {}
+
+QIconEngine* HnIconEngine::clone() const { return new HnIconEngine{name_, logical_extent_}; }
 
 void HnIconEngine::paint(QPainter* painter, const QRect& rect, QIcon::Mode mode, QIcon::State state) {
   const QPixmap image = pixmap(rect.size(), mode, state);
@@ -82,7 +85,9 @@ QPixmap HnIconEngine::scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::S
   if (pixels.width() > 4096 || pixels.height() > 4096) {
     return {};
   }
-  const auto asset = IconThemeResolver::resolveAsset(name_, size, scale);
+  const auto asset = logical_extent_ > 0
+                         ? IconThemeResolver::resolveAssetForLogicalExtent(name_, pixels, logical_extent_)
+                         : IconThemeResolver::resolveAsset(name_, size, scale);
   if (asset.path.isEmpty()) {
     return {};
   }
