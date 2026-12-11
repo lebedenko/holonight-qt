@@ -670,20 +670,20 @@ std::optional<AssetStamp> assetStamp(const QString& path) {
 }
 
 [[nodiscard]] std::optional<ThemeDirectory> parseDirectory(const QSettings& index, const QString& directory) {
-  const QString group = directory.endsWith(QStringLiteral("/.")) ? directory.chopped(2) : directory;
-  const int size = index.value(group + QStringLiteral("/Size"), 0).toInt();
+  // Legacy scale entries share an artwork path but have distinct INI sections.
+  const int size = index.value(directory + QStringLiteral("/Size"), 0).toInt();
   if (size <= 0) {
     return std::nullopt;
   }
-  const int scale = std::max(1, index.value(group + QStringLiteral("/Scale"), 1).toInt());
-  const QString type = index.value(group + QStringLiteral("/Type"), QStringLiteral("Threshold")).toString();
+  const int scale = std::max(1, index.value(directory + QStringLiteral("/Scale"), 1).toInt());
+  const QString type = index.value(directory + QStringLiteral("/Type"), QStringLiteral("Threshold")).toString();
   qreal minimum = size;
   qreal maximum = size;
   if (type == QStringLiteral("Scalable")) {
-    minimum = index.value(group + QStringLiteral("/MinSize"), size).toInt();
-    maximum = index.value(group + QStringLiteral("/MaxSize"), size).toInt();
+    minimum = index.value(directory + QStringLiteral("/MinSize"), size).toInt();
+    maximum = index.value(directory + QStringLiteral("/MaxSize"), size).toInt();
   } else if (type == QStringLiteral("Threshold")) {
-    const int threshold = index.value(group + QStringLiteral("/Threshold"), 2).toInt();
+    const int threshold = index.value(directory + QStringLiteral("/Threshold"), 2).toInt();
     minimum -= threshold;
     maximum += threshold;
   }

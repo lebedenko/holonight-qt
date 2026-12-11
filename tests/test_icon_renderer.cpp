@@ -13,6 +13,7 @@
 #include <QDateTime>
 #include <QDir>
 #include <QFile>
+#include <QFileInfo>
 #include <QGuiApplication>
 #include <QIcon>
 #include <QPalette>
@@ -315,6 +316,37 @@ TEST(IconThemeResolver, RanksExactScaleThenPhysicalDistanceWithinCurrentTheme) {
   EXPECT_EQ(path("app", 1.5), dir.filePath("fixture/40/app.png"));
   EXPECT_EQ(path("app", 2), dir.filePath("fixture/48/app.png"));
   EXPECT_EQ(path("exact", 2), dir.filePath("fixture/24@2/exact.png"));
+}
+
+TEST(IconThemeResolver, RanksLegacyScaledDirectoryWithAndWithoutGtkCache) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  ASSERT_TRUE(QDir(dir.path()).mkpath("fixture/devices/16"));
+  ASSERT_TRUE(QDir(dir.path()).mkpath("fixture/devices/32"));
+  writeFile(dir.filePath("fixture/index.theme"),
+            "[Icon Theme]\nDirectories=devices/16,devices/32\nScaledDirectories=devices/16/.\n"
+            "[devices/16]\nSize=16\nType=Fixed\n[devices/32]\nSize=32\nType=Fixed\n"
+            "[devices/16/.]\nSize=16\nType=Fixed\nScale=2\n");
+  const auto small = dir.filePath("fixture/devices/16/input-keyboard.svg");
+  const auto large = dir.filePath("fixture/devices/32/input-keyboard.svg");
+  writeFile(small, kHardcodedMonochromeSvg);
+  writeFile(large, kSemanticSvg);
+  const Holonight::IconThemeContext context{.themes = {"fixture"}, .roots = {dir.path()}, .fallback_paths = {}};
+  const auto path = [&](int size, qreal scale) {
+    const auto asset = Holonight::IconThemeResolver::resolveAsset("input-keyboard", QSize{size, size}, scale, context);
+    return QFileInfo(asset.path).canonicalFilePath();
+  };
+  EXPECT_EQ(path(16, 2), small);
+  EXPECT_EQ(path(32, 1), large);
+
+  // gtk-update-icon-cache -t indexes the real directories, including devices/16.
+  writeFile(dir.filePath("fixture/icon-theme.cache"),
+            QByteArray::fromHex("000100000000000c0000006c0000000bffffffff0000003cffffffffffffffff"
+                                "ffffffffffffffffffffffffffffffffffffffffffffffffffffffff0000004800000058"
+                                "696e7075742d6b6579626f617264000000000002000100020000000000000002"
+                                "00000000000000020000007800000084646576696365732f31360000646576696365732f33320000"));
+  EXPECT_EQ(path(16, 2), small);
+  EXPECT_EQ(path(32, 1), large);
 }
 
 namespace {
