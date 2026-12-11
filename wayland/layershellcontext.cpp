@@ -19,8 +19,16 @@ const QString kUnavailableDiagnostic = QStringLiteral(
 }  // namespace
 
 LayerShellContext* LayerShellContext::instance() {
-  static LayerShellContext context;
-  return &context;
+  static LayerShellContext* context = nullptr;
+  if (context == nullptr) {
+    context = new LayerShellContext;
+    // Qt runs post routines before it disconnects the Wayland display.
+    qAddPostRoutine([] {
+      delete context;
+      context = nullptr;
+    });
+  }
+  return context;
 }
 
 LayerShellContext::LayerShellContext(QObject* parent) : QObject(parent), diagnostic_(kUnavailableDiagnostic) {
