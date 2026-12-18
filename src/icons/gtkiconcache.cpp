@@ -60,7 +60,7 @@ std::optional<QStringList> readDirectories(QByteArrayView bytes, QByteArrayView 
 quint32 nameHash(QByteArrayView name) {
   quint32 hash = 0;
   for (const char byte : name) {
-    hash = hash * 31 + static_cast<quint32>(static_cast<qint8>(byte));
+    hash = (hash * 31) + static_cast<quint32>(static_cast<qint8>(byte));
   }
   return hash;
 }
@@ -96,7 +96,7 @@ std::optional<QSet<QString>> GtkIconCache::directoriesFor(const QString& name) c
   constexpr qsizetype kImageEntrySize = 8;
   const QByteArray utf8 = name.toUtf8();
   const auto bucket = nameHash(utf8) % static_cast<quint32>(bucket_count_);
-  quint32 offset = word(bytes_, bucket_offset_ + bucket * kWordSize);
+  quint32 offset = word(bytes_, bucket_offset_ + (bucket * kWordSize));
   QSet<quint32> visited;
   QSet<QString> result;
   while (offset != std::numeric_limits<quint32>::max()) {
@@ -111,7 +111,7 @@ std::optional<QSet<QString>> GtkIconCache::directoriesFor(const QString& name) c
       return std::nullopt;
     }
     for (qsizetype position = 0; position < images->size(); position += kImageEntrySize) {
-      const auto directory = qFromBigEndian<quint16>(images->data() + position);
+      const auto directory = qFromBigEndian<quint16>(images->sliced(position, sizeof(quint16)).data());
       if (directory >= directories_.size()) {
         return std::nullopt;
       }
