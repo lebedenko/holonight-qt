@@ -120,7 +120,7 @@ QList<Request> readRequests() {
     if (!width_ok || !height_ok || !dpr_ok || width <= 0 || height <= 0 || !(dpr > 0)) {
       qFatal("Invalid size or DPR in replay request");
     }
-    requests.append({fields[0], QSize{width, height}, dpr});
+    requests.append({.name = fields[0], .size = QSize{width, height}, .dpr = dpr});
   }
   return requests;
 }
