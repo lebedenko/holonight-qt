@@ -48,8 +48,10 @@ void selectQuickControlsStyle() {
     return;
   }
 
+  // A local static object resides in this plugin and can identify its loaded DSO.
+  static const char plugin_anchor = 0;
   Dl_info plugin{};
-  if (dladdr(reinterpret_cast<const void*>(&selectQuickControlsStyle), &plugin) == 0) {
+  if (dladdr(&plugin_anchor, &plugin) == 0) {
     return;
   }
   const QDir installation(QFileInfo(QString::fromLocal8Bit(plugin.dli_fname))
