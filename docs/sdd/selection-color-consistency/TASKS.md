@@ -1,6 +1,6 @@
 # Selection color consistency
 
-Status: Proposed.
+Status: Superseded by the coordinated theme usage initiative.
 Date: 2026-09-30.
 Scope: future palette audit; no palette behavior changes in this task.
 
@@ -29,15 +29,7 @@ Sources: [Dark scheme](../../../data/holonight-dark.colors),
 Accent overrides change primary without resolving onPrimary again; audit the
 [appearance resolver](../../../src/theme/themeresolver.cpp) when designing the remediation.
 
-- [ ] Audit every supported scheme/accent combination, including custom Accent,
-      normal, selected, inactive and disabled states.
-- [ ] Define readable selection foregrounds, including negative, visited, neutral
-      and positive status colors, with explicit contrast targets.
-- [ ] Resolve selection foregrounds deliberately after Accent overrides; preserve
-      independent Accent/Highlight and focus/hover roles.
-- [ ] Test generated KDE schemes alongside Qt/QML palettes, checking both file
-      values and effective Plasma palettes after user overrides.
-- [ ] Document intentional contrast exceptions and verify status meaning without
-      relying on color alone.
+The [umbrella ledger](https://github.com/lebedenko/holonight/blob/main/docs/initiatives/theme-usage/TASKS.md)
+owns all outstanding contrast, override, status and KDE verification work (V1 and V4).
 
 Related completed work: [semantic icon recoloring](../kde-semantic-icon-recoloring/TASKS.md).

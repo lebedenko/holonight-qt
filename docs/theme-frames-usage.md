@@ -182,25 +182,29 @@ HnSurfaceFrame {
 
 ### Interactive control frame
 
+For a custom background, let the owning control (`control`) supply visual focus.
+Reserve space for the ring independently of validation and selection. Add a
+contrasting edge on accent fills. See [umbrella theme usage](https://github.com/lebedenko/holonight/blob/main/docs/design/theme-usage.md).
+
 ```qml
 HnSurfaceFrame {
     id: controlFrame
 
     surfaceRole: HnSurfaceRole.Control
-    fillColor: press.pressed ? HoloniightPalette.surfaceHover
-                             : HoloniightPalette.surfaceRaised
-    borderColor: activeFocus ? HoloniightPalette.borderFocus
-                             : hover.hovered ? HoloniightPalette.borderHover
-                                             : HoloniightPalette.borderPassive
-    borderWidth: activeFocus ? HoloniightPalette.focusBorderWidth
-                             : HoloniightPalette.borderWidth
+    fillColor: control.down ? HoloniightPalette.surfaceHover
+                            : HoloniightPalette.surfaceRaised
+    borderColor: control.hovered ? HoloniightPalette.borderHover
+                                 : HoloniightPalette.borderPassive
+    borderWidth: HnMetrics.borderWidth
 
-    HoverHandler {
-        id: hover
-    }
-
-    TapHandler {
-        id: press
+    HnSurfaceFrame {
+        anchors.fill: parent
+        anchors.margins: HnMetrics.borderWidth
+        visible: control.visualFocus
+        surfaceRole: HnSurfaceRole.Control
+        fillColor: "transparent"
+        borderColor: HoloniightPalette.borderFocus
+        borderWidth: HnMetrics.focusBorderWidth
     }
 }
 ```

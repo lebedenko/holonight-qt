@@ -23,6 +23,19 @@ Current scheme IDs are `holonight-dark`, `holonight-light`, `holonight-mocha`, `
 `holonight-glade`.
 All current scheme IDs resolve to distinct built-in token sets.
 
+## Resolution and migration
+
+The [umbrella theme usage](https://github.com/lebedenko/holonight/blob/main/docs/design/theme-usage.md) contract defines target behavior.
+Today [palette construction](../palette/palette.cpp) derives quiet selection
+surfaces and indicators before [accent resolution](../src/theme/themeresolver.cpp).
+Overrides change primary states and refresh textAccent but can leave onPrimary
+and selection derivatives unchanged. They also replace borderFocus and set
+focusRing to the accent with alpha 0x55. [ControlPalette](../qml/controlpalette.cpp)
+can additionally map an explicit Highlight to borderFocus. These couplings
+are migration issues. Target focus retains scheme identity while selection
+derivatives and readable foregrounds follow the resolved accent. See the
+[Light contrast deviation](holonight-design-deviations.md).
+
 ## Canonical Roles
 
 Surface roles:
@@ -34,7 +47,7 @@ Surface roles:
 | `surfaceElevated` | Cards, alternate rows, and elevated containers. Maps to `QPalette::AlternateBase`. |
 | `surfaceRaised` | Buttons, panels, menus, and popovers. Maps to `QPalette::Button`. |
 | `surfaceHover` | Filled hover-state surface. |
-| `surfaceSelected` | Quiet accent-tinted selected surface for list and choice controls. |
+| `surfaceSelected` | Quiet accent tint, currently used even on rows pending migration. |
 | `surfaceSelectedHover` | Hover state layered into an already selected surface. |
 | `surfaceInverse` | Tooltip and complementary inverse surface. Maps to `QPalette::ToolTipBase`. |
 
@@ -58,7 +71,7 @@ Border roles:
 | `borderStrong` | Strong neutral border. |
 | `borderHover` | Semi-transparent hover-state border overlay. |
 | `borderActive` | Current, selected, or active border. |
-| `borderFocus` | Keyboard focus only. |
+| `borderFocus`, `focusRing` | Keyboard focus only. |
 | `borderUrgent` | Error, destructive, or urgent border. |
 | `selectionIndicator` | High-emphasis selected edge, outline, or check indicator. |
 
@@ -66,8 +79,9 @@ Accent/status roles:
 
 | Token | Meaning |
 | --- | --- |
-| `primary` | Selection/link fill. Storm uses calmer blue `#7aa2f7`. |
-| `accentCyan` | General cyan accent; `#00e0ff` is reserved for keyboard focus. |
+| `onPrimary` | Foreground on solid primary fills. |
+| `primary` | Primary actions, solid selection and links. Storm uses calmer blue `#7aa2f7`. |
+| `accentCyan` | Named cyan family. Resolve keyboard focus through scheme focus roles. |
 | `accentBlue`, `accentViolet`, `accentYellow` | Secondary accent families. |
 | `brandForeground` | Contrast-safe HoloNight brand text, independent of the selected primary accent. |
 | `error`, `warning`, `success` | Semantic status colors. |

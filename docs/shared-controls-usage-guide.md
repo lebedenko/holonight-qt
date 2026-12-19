@@ -33,17 +33,25 @@ loaders remain inactive.
 
 ## Selection decision matrix
 
-| Pattern | Control | Treatment |
-|---|---|---|
-| Primary navigation | `HnNavigationDelegate` | Quiet fill plus accent edge |
-| Dense or descriptive row | `HnListDelegate` | Quiet selected fill |
-| Elevated selectable object | `HnCardDelegate` | Selected outline |
-| Navigating command row | `HnActionDelegate` | List row with icon/chevron |
-| Small mutually exclusive mode | `HnSegmentedControl` | Checked segment |
-| Visual mutually exclusive choice | `HnChoiceCard` | Outlined card in `ButtonGroup` |
+See [umbrella theme usage](https://github.com/lebedenko/holonight/blob/main/docs/design/theme-usage.md) for required states.
 
-`highlighted`, `checked`, and `ListView.isCurrentItem` all indicate selection on
-delegate controls. Do not calculate selection colors in application code.
+| Pattern | Control | Current treatment | Target |
+|---|---|---|---|
+| Primary navigation | `HnNavigationDelegate` | Quiet fill plus accent edge | Solid committed row with matching content |
+| Dense or descriptive row | `HnListDelegate` | Quiet selected fill | Solid committed row with matching content |
+| Dropdown | `ComboBox`, `HnIconComboBox` | Transient highlight drives selection styling | Solid currentIndex, separate highlightedIndex cursor |
+| Elevated selectable object | `HnCardDelegate` | Selected outline | Keep outline |
+| Navigating command row | `HnActionDelegate` | List row with icon/chevron | Solid only for committed selection |
+| Small mutually exclusive mode | `HnSegmentedControl` | Checked segment | Keep segment |
+| Visual mutually exclusive choice | `HnChoiceCard` | Outlined card in ButtonGroup | Keep choice distinct from focus |
+
+Today `HnSelectableDelegate.selected` combines `highlighted`, `checked` and
+(by default) `ListView.isCurrentItem`. Pressing hides the quiet overlay.
+When current means cursor, set `currentItemSelects: false`, bind selection
+to committed state and supply `keyboardCursor` separately, even on selected
+rows. See [navigation](navigation.md). Verify custom slots against the actual
+fill before adopting on-accent foregrounds. Cards, grids and tabs retain
+their own selection treatment.
 
 ## Controls
 
@@ -225,7 +233,7 @@ Row {
 ## Keyboard and accessibility
 
 Delegates and choice cards retain native button Space/Enter activation.
-Keyboard focus uses the focus-border token and never erases selection.
+Target keyboard focus uses the focus-border token and preserves selection.
 Segmented controls use Left/Right arrows and emit the same activation signal as
 pointer input. Supply translated titles and descriptions; these become
 accessible names and descriptions. `HnKeyHint` is descriptive—it does not
@@ -300,7 +308,7 @@ existing override properties. `HnIcon.Selected` is enum value 4; existing values
 and maps Background and HighlightedText to Highlight. Accent blends 15% toward
 HighlightedText while retaining its alpha, following
 [KDE's selected-state mapping](https://github.com/KDE/kiconthemes/blob/master/src/kiconcolors.cpp).
-Combo-box highlighted popup icons use Selected; disabled takes precedence.
+Currently highlighted combo popup icons use Selected. The target follows committed selection. Disabled takes precedence.
 Pressed buttons remain Active. Qt's `QIcon::Active` and `QIcon::On` do not select.
 
 Disabled uses disabled-group palette roles. Default Accent and status colors blend
