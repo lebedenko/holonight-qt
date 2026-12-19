@@ -10,7 +10,7 @@ shadeSortColumn=true
 
 [Colors:Window]
 BackgroundNormal=46,52,64
-BackgroundAlternate=59,66,82
+BackgroundAlternate=55,62,78
 ForegroundNormal=236,239,244
 ForegroundInactive=184,193,209
 ForegroundActive=136,192,208
@@ -23,8 +23,8 @@ DecorationFocus=136,192,208
 DecorationHover=143,188,187
 
 [Colors:Button]
-BackgroundNormal=76,86,106
-BackgroundAlternate=67,76,94
+BackgroundNormal=73,83,103
+BackgroundAlternate=64,73,91
 ForegroundNormal=236,239,244
 ForegroundInactive=184,193,209
 ForegroundActive=136,192,208
@@ -51,8 +51,8 @@ DecorationFocus=136,192,208
 DecorationHover=143,188,187
 
 [Colors:View]
-BackgroundNormal=59,66,82
-BackgroundAlternate=67,76,94
+BackgroundNormal=55,62,78
+BackgroundAlternate=64,73,91
 ForegroundNormal=236,239,244
 ForegroundInactive=184,193,209
 ForegroundActive=136,192,208

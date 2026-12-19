@@ -2,30 +2,31 @@
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
 #include "holonight/palette.h"
+#include "palette_contrast.h"
 
 #include <algorithm>
 #include <array>
 #include <cmath>
 #include <gtest/gtest.h>
 
-static double linearize(double val) { return val <= 0.04045 ? val / 12.92 : std::pow((val + 0.055) / 1.055, 2.4); }
-
-static double relativeLuminance(const QColor& col) {
-  return (0.2126 * linearize(col.redF())) + (0.7152 * linearize(col.greenF())) + (0.0722 * linearize(col.blueF()));
-}
-
-static double contrastRatio(const QColor& fgColor, const QColor& bgColor) {
-  const double lum1 = relativeLuminance(fgColor);
-  const double lum2 = relativeLuminance(bgColor);
-  return ((std::max)(lum1, lum2) + 0.05) / ((std::min)(lum1, lum2) + 0.05);
-}
-
 class ContrastTest : public ::testing::Test {
  protected:
   Holonight::ColorTokens tok_ = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightDark);
 };
 
-TEST(BrandForegroundContrast, EveryBuiltInSchemeMeetsTextContrastOnCanonicalSurfaces) {
+namespace {
+double oklabLightness(const QColor& color) {
+  const double r = linearize(color.redF());
+  const double g = linearize(color.greenF());
+  const double b = linearize(color.blueF());
+  const double l = std::cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const double m = std::cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const double s = std::cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  return 100 * (0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s);
+}
+}  // namespace
+
+TEST(SurfaceContrast, EveryBuiltInSchemePreservesElevationAndBrandContrast) {
   const std::array schemes{
       Holonight::ThemeSchemeKind::HoloNightDark,    Holonight::ThemeSchemeKind::HoloNightLight,
       Holonight::ThemeSchemeKind::HoloNightMocha,   Holonight::ThemeSchemeKind::HoloNightLatte,
@@ -38,6 +39,20 @@ TEST(BrandForegroundContrast, EveryBuiltInSchemeMeetsTextContrastOnCanonicalSurf
   };
   for (const auto scheme : schemes) {
     const Holonight::ColorTokens tok = Holonight::tokensForScheme(scheme);
+    SCOPED_TRACE(static_cast<int>(scheme));
+    using Kind = Holonight::ThemeSchemeKind;
+    const bool darkens = scheme == Kind::HoloNightLatte || scheme == Kind::HoloNightSol ||
+                         scheme == Kind::HoloNightAlucard || scheme == Kind::HoloNightSnow ||
+                         scheme == Kind::HoloNightGlade;
+    const std::array levels{tok.background, tok.surface, tok.surfaceElevated, tok.surfaceRaised};
+    std::array<double, 3> steps{};
+    for (size_t i = 0; i < steps.size(); ++i) {
+      steps[i] = (darkens ? -1 : 1) * (oklabLightness(levels[i + 1]) - oklabLightness(levels[i]));
+      EXPECT_GE(steps[i], 1.4);
+      EXPECT_LE(steps[i], 4.3);
+    }
+    EXPECT_LE(std::ranges::max(steps), 1.5 * std::ranges::min(steps));
+    EXPECT_NE(tok.surfaceRaised, tok.surfaceHover);
     EXPECT_GE(contrastRatio(tok.brandForeground, tok.background), 4.5);
     EXPECT_GE(contrastRatio(tok.brandForeground, tok.surface), 4.5);
     EXPECT_GE(contrastRatio(tok.brandForeground, tok.surfaceElevated), 4.5);
@@ -236,9 +251,7 @@ TEST(LightContrast, CoreTextAndSelectionPairsMeetContrast) {
   EXPECT_GE(contrastRatio(tok.textPrimary, tok.surfaceElevated), 4.5)
       << "textPrimary on light elevated surface fails WCAG AA";
   EXPECT_GE(contrastRatio(tok.textSecondary, tok.background), 4.5) << "textSecondary on light background fails WCAG AA";
-  // Documented HoloNight Light keeps white selection text on #3E7BDB at ~4.15:1.
-  // See docs/holonight-design-deviations.md.
-  EXPECT_GE(contrastRatio(tok.onPrimary, tok.primary), 3.0) << "onPrimary on light primary fails minimum UI contrast";
+  EXPECT_GE(contrastRatio(tok.onPrimary, tok.primary), 4.5);
   EXPECT_GE(contrastRatio(tok.borderActive, tok.background), 3.0)
       << "borderActive on light background fails WCAG 1.4.11";
 }
@@ -326,7 +339,7 @@ TEST(CyberLContrast, CoreTextAndSelectionPairsMeetContrast) {
   EXPECT_GE(contrastRatio(tok.textPrimary, tok.surfaceElevated), 4.5);
   EXPECT_GE(contrastRatio(tok.textPrimary, tok.surfaceRaised), 4.5);
   EXPECT_GE(contrastRatio(tok.textSecondary, tok.background), 4.5);
-  EXPECT_GE(contrastRatio(tok.onPrimary, tok.primary), 3.0);
+  EXPECT_GE(contrastRatio(tok.onPrimary, tok.primary), 4.5);
   EXPECT_GE(contrastRatio(tok.onError, tok.error), 4.5);
   // Design deviations for light mode semantic status & neon borders:
   EXPECT_GE(contrastRatio(tok.error, tok.background), 4.0);

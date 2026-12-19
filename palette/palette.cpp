@@ -3,19 +3,46 @@
 
 #include "holonight/palette.h"
 
+#include "palette_p.h"
+
 #include <QString>
+
+#include <algorithm>
+#include <cmath>
 
 namespace Holonight {
 
 namespace {
 
-void populateDerivedTokens(ColorTokens* tok) {
-  tok->textAccent = tok->primary;
-  tok->surfaceSelected = tok->primary;
-  tok->surfaceSelected.setAlphaF(0.14);
-  tok->surfaceSelectedHover = tok->primary;
-  tok->surfaceSelectedHover.setAlphaF(0.20);
-  tok->selectionIndicator = tok->primary;
+double luminance(const QColor& color) {
+  auto linear = [](int channel) {
+    const double c = channel / 255.0;
+    return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+  };
+  return 0.2126 * linear(color.red()) + 0.7152 * linear(color.green()) + 0.0722 * linear(color.blue());
+}
+
+double contrast(double first, double second) {
+  return (std::max(first, second) + 0.05) / (std::min(first, second) + 0.05);
+}
+
+constexpr double kTextContrast = 4.5;
+
+QColor interactionFill(const QColor& fill, double foreground, const QColor& base, const QColor& other) {
+  if (contrast(foreground, luminance(fill)) >= kTextContrast) {
+    return fill;
+  }
+  // Test rounded RGB channels at each 8-bit weight, keeping both feedback states distinct.
+  const int target = contrast(foreground, 0) > contrast(foreground, 1) ? 0 : 255;
+  for (int weight = 1; weight <= 255; ++weight) {
+    auto mix = [=](int channel) { return (channel * (255 - weight) + target * weight + 127) / 255; };
+    const QColor candidate(mix(fill.red()), mix(fill.green()), mix(fill.blue()));
+    if (candidate.rgb() != base.rgb() && candidate.rgb() != other.rgb() &&
+        contrast(foreground, luminance(candidate)) >= kTextContrast) {
+      return candidate;
+    }
+  }
+  return QColor(target, target, target);
 }
 
 QColor colorWithAlpha(const QString& value, int alpha) {
@@ -30,7 +57,7 @@ ColorTokens holoNightDarkTokens() {
   tok.background = QColor{QStringLiteral("#0C1118")};
   tok.surface = QColor{QStringLiteral("#131A24")};
   tok.surfaceElevated = QColor{QStringLiteral("#18212D")};
-  tok.surfaceRaised = QColor{QStringLiteral("#202B39")};
+  tok.surfaceRaised = QColor{QStringLiteral("#1E2836")};
   tok.surfaceHover = QColor{QStringLiteral("#253243")};
   tok.surfaceInverse = QColor{QStringLiteral("#F3F6FA")};
 
@@ -95,7 +122,6 @@ ColorTokens holoNightDarkTokens() {
   tok.ansiBrightCyan = QColor{QStringLiteral("#8EE8FF")};
   tok.ansiBrightWhite = QColor{QStringLiteral("#FFFFFF")};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -103,7 +129,7 @@ ColorTokens holoNightLightTokens() {
   ColorTokens tok;
 
   tok.background = QColor{QStringLiteral("#E7EEF5")};
-  tok.surface = QColor{QStringLiteral("#F1F5FA")};
+  tok.surface = QColor{QStringLiteral("#F0F4F9")};
   tok.surfaceElevated = QColor{QStringLiteral("#F7FAFD")};
   tok.surfaceRaised = QColor{QStringLiteral("#FFFFFF")};
   tok.surfaceHover = QColor{QStringLiteral("#E2EBF5")};
@@ -170,7 +196,6 @@ ColorTokens holoNightLightTokens() {
   tok.ansiBrightCyan = QColor{QStringLiteral("#1DB8E5")};
   tok.ansiBrightWhite = QColor{QStringLiteral("#FFFFFF")};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -180,7 +205,7 @@ ColorTokens catppuccinMochaTokens() {
   tok.background = QColor{QStringLiteral("#11111B")};
   tok.surface = QColor{QStringLiteral("#181825")};
   tok.surfaceElevated = QColor{QStringLiteral("#1E1E2E")};
-  tok.surfaceRaised = QColor{QStringLiteral("#313244")};
+  tok.surfaceRaised = QColor{QStringLiteral("#252638")};
   tok.surfaceHover = QColor{QStringLiteral("#45475A")};
   tok.surfaceInverse = QColor{QStringLiteral("#EFF1F5")};
 
@@ -245,7 +270,6 @@ ColorTokens catppuccinMochaTokens() {
   tok.ansiBrightCyan = QColor{QStringLiteral("#A6E9F2")};
   tok.ansiBrightWhite = QColor{QStringLiteral("#F5E0DC")};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -253,9 +277,9 @@ ColorTokens catppuccinLatteTokens() {
   ColorTokens tok;
 
   tok.background = QColor{QStringLiteral("#EFF1F5")};
-  tok.surface = QColor{QStringLiteral("#E6E9EF")};
-  tok.surfaceElevated = QColor{QStringLiteral("#CCD0DA")};
-  tok.surfaceRaised = QColor{QStringLiteral("#BCC0CC")};
+  tok.surface = QColor{QStringLiteral("#E4E7ED")};
+  tok.surfaceElevated = QColor{QStringLiteral("#D8DCE6")};
+  tok.surfaceRaised = QColor{QStringLiteral("#CED2DE")};
   tok.surfaceHover = QColor{QStringLiteral("#ACB0BE")};
   tok.surfaceInverse = QColor{QStringLiteral("#11111B")};
 
@@ -320,19 +344,18 @@ ColorTokens catppuccinLatteTokens() {
   tok.ansiBrightCyan = QColor{QStringLiteral("#04A5E5")};
   tok.ansiBrightWhite = QColor{QStringLiteral("#4C4F69")};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
 ColorTokens tokyoNightStormTokens() {
   ColorTokens tok;
 
-  tok.background = QColor{0x10, 0x13, 0x1f};       // #10131f
-  tok.surface = QColor{0x16, 0x19, 0x25};          // #161925
-  tok.surfaceElevated = QColor{0x1a, 0x1b, 0x26};  // #1a1b26
-  tok.surfaceRaised = QColor{0x24, 0x28, 0x3b};    // #24283b
-  tok.surfaceHover = QColor{0x1e, 0x22, 0x33};     // #1e2233
-  tok.surfaceInverse = QColor{0x0d, 0x11, 0x17};   // #0d1117
+  tok.background = QColor{0x10, 0x13, 0x1f};  // #10131f
+  tok.surface = QColor{0x16, 0x19, 0x25};     // #161925
+  tok.surfaceElevated = QColor{0x1e, 0x1f, 0x2a};
+  tok.surfaceRaised = QColor{0x21, 0x25, 0x38};
+  tok.surfaceHover = QColor{0x1e, 0x22, 0x33};    // #1e2233
+  tok.surfaceInverse = QColor{0x0d, 0x11, 0x17};  // #0d1117
 
   tok.textPrimary = QColor{0xc0, 0xca, 0xf5};    // #c0caf5
   tok.textSecondary = QColor{0xa9, 0xb1, 0xd6};  // #a9b1d6
@@ -395,7 +418,6 @@ ColorTokens tokyoNightStormTokens() {
   tok.ansiBrightCyan = QColor{0x9d, 0xe8, 0xff};
   tok.ansiBrightWhite = QColor{0xd5, 0xdc, 0xff};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -403,7 +425,7 @@ ColorTokens tokyoNightDayTokens() {
   ColorTokens tok;
 
   tok.background = QColor{0xe9, 0xee, 0xf5};
-  tok.surface = QColor{0xf2, 0xf5, 0xfa};
+  tok.surface = QColor{0xf1, 0xf4, 0xf9};
   tok.surfaceElevated = QColor{0xf8, 0xfa, 0xfd};
   tok.surfaceRaised = QColor{0xff, 0xff, 0xff};
   tok.surfaceHover = QColor{0xe3, 0xeb, 0xf5};
@@ -470,7 +492,6 @@ ColorTokens tokyoNightDayTokens() {
   tok.ansiBrightCyan = QColor{0x00, 0x76, 0xa6};
   tok.ansiBrightWhite = QColor{0x10, 0x13, 0x1f};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -479,8 +500,8 @@ ColorTokens gruvboxEmberTokens() {
 
   tok.background = QColor{QStringLiteral("#1d2021")};
   tok.surface = QColor{QStringLiteral("#282828")};
-  tok.surfaceElevated = QColor{QStringLiteral("#3c3836")};
-  tok.surfaceRaised = QColor{QStringLiteral("#504945")};
+  tok.surfaceElevated = QColor{QStringLiteral("#35312F")};
+  tok.surfaceRaised = QColor{QStringLiteral("#423B37")};
   tok.surfaceHover = QColor{QStringLiteral("#665c54")};
   tok.surfaceInverse = QColor{QStringLiteral("#f9f5d7")};
 
@@ -545,7 +566,6 @@ ColorTokens gruvboxEmberTokens() {
   tok.ansiBrightCyan = QColor{QStringLiteral("#8ec07c")};
   tok.ansiBrightWhite = QColor{QStringLiteral("#fbf1c7")};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -553,9 +573,9 @@ ColorTokens gruvboxSolTokens() {
   ColorTokens tok;
 
   tok.background = QColor{QStringLiteral("#f9f5d7")};
-  tok.surface = QColor{QStringLiteral("#fbf1c7")};
-  tok.surfaceElevated = QColor{QStringLiteral("#ebdbb2")};
-  tok.surfaceRaised = QColor{QStringLiteral("#d5c4a1")};
+  tok.surface = QColor{QStringLiteral("#F5EBC1")};
+  tok.surfaceElevated = QColor{QStringLiteral("#EFDFB6")};
+  tok.surfaceRaised = QColor{QStringLiteral("#E4D3B0")};
   tok.surfaceHover = QColor{QStringLiteral("#bdae93")};
   tok.surfaceInverse = QColor{QStringLiteral("#1d2021")};
 
@@ -620,7 +640,6 @@ ColorTokens gruvboxSolTokens() {
   tok.ansiBrightCyan = QColor{QStringLiteral("#689d6a")};
   tok.ansiBrightWhite = QColor{QStringLiteral("#282828")};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -628,9 +647,9 @@ ColorTokens holoNightCyberDTokens() {
   ColorTokens tok;
 
   tok.background = QColor{QStringLiteral("#080B12")};
-  tok.surface = QColor{QStringLiteral("#0B0F17")};
-  tok.surfaceElevated = QColor{QStringLiteral("#11161F")};
-  tok.surfaceRaised = QColor{QStringLiteral("#1A2031")};
+  tok.surface = QColor{QStringLiteral("#0D1119")};
+  tok.surfaceElevated = QColor{QStringLiteral("#131821")};
+  tok.surfaceRaised = QColor{QStringLiteral("#181E2D")};
   tok.surfaceHover = QColor{QStringLiteral("#151B2B")};
   tok.surfaceInverse = QColor{QStringLiteral("#05070D")};
 
@@ -678,7 +697,6 @@ ColorTokens holoNightCyberDTokens() {
   tok.workspaceOccupied = QColor{QStringLiteral("#161C2E")};
   tok.workspaceActive = QColor{QStringLiteral("#1C2540")};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -736,7 +754,6 @@ ColorTokens holoNightCyberLTokens() {
   tok.workspaceOccupied = QColor{QStringLiteral("#DEE3F3")};
   tok.workspaceActive = QColor{QStringLiteral("#D2D8EC")};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -745,8 +762,8 @@ ColorTokens holoNightDraculaTokens() {
 
   tok.background = QColor{QStringLiteral("#21222C")};
   tok.surface = QColor{QStringLiteral("#282A36")};
-  tok.surfaceElevated = QColor{QStringLiteral("#343746")};
-  tok.surfaceRaised = QColor{QStringLiteral("#404354")};
+  tok.surfaceElevated = QColor{QStringLiteral("#303342")};
+  tok.surfaceRaised = QColor{QStringLiteral("#393C4D")};
   tok.surfaceHover = QColor{QStringLiteral("#44475A")};
   tok.surfaceInverse = QColor{QStringLiteral("#F8F8F2")};
 
@@ -794,7 +811,6 @@ ColorTokens holoNightDraculaTokens() {
   tok.workspaceOccupied = QColor{QStringLiteral("#343746")};
   tok.workspaceActive = QColor{QStringLiteral("#44475A")};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -802,9 +818,9 @@ ColorTokens holoNightAlucardTokens() {
   ColorTokens tok;
 
   tok.background = QColor{QStringLiteral("#FFFFFF")};
-  tok.surface = QColor{QStringLiteral("#FFFBEB")};
+  tok.surface = QColor{QStringLiteral("#FCF8E8")};
   tok.surfaceElevated = QColor{QStringLiteral("#F5F0DC")};
-  tok.surfaceRaised = QColor{QStringLiteral("#EBE5CC")};
+  tok.surfaceRaised = QColor{QStringLiteral("#EDE7CE")};
   tok.surfaceHover = QColor{QStringLiteral("#CFCFDE")};
   tok.surfaceInverse = QColor{QStringLiteral("#1F1F1F")};
 
@@ -852,7 +868,6 @@ ColorTokens holoNightAlucardTokens() {
   tok.workspaceOccupied = QColor{QStringLiteral("#F5F0DC")};
   tok.workspaceActive = QColor{QStringLiteral("#CFCFDE")};
 
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -860,9 +875,9 @@ ColorTokens nordFrostTokens() {
   ColorTokens tok;
 
   tok.background = QColor{QStringLiteral("#2E3440")};
-  tok.surface = QColor{QStringLiteral("#3B4252")};
-  tok.surfaceElevated = QColor{QStringLiteral("#434C5E")};
-  tok.surfaceRaised = QColor{QStringLiteral("#4C566A")};
+  tok.surface = QColor{QStringLiteral("#373E4E")};
+  tok.surfaceElevated = QColor{QStringLiteral("#40495B")};
+  tok.surfaceRaised = QColor{QStringLiteral("#495367")};
   tok.surfaceHover = QColor{QStringLiteral("#566277")};
   tok.surfaceInverse = QColor{QStringLiteral("#ECEFF4")};
   tok.textPrimary = QColor{QStringLiteral("#ECEFF4")};
@@ -918,15 +933,14 @@ ColorTokens nordFrostTokens() {
   tok.ansiBrightMagenta = QColor{QStringLiteral("#C7A6C1")};
   tok.ansiBrightCyan = QColor{QStringLiteral("#A3D1D0")};
   tok.ansiBrightWhite = QColor{QStringLiteral("#ECEFF4")};
-  populateDerivedTokens(&tok);
   return tok;
 }
 
 ColorTokens nordSnowTokens() {
   ColorTokens tok = nordFrostTokens();
   tok.background = QColor{QStringLiteral("#ECEFF4")};
-  tok.surface = QColor{QStringLiteral("#E5E9F0")};
-  tok.surfaceElevated = QColor{QStringLiteral("#D8DEE9")};
+  tok.surface = QColor{QStringLiteral("#E4E8EF")};
+  tok.surfaceElevated = QColor{QStringLiteral("#DAE0EB")};
   tok.surfaceRaised = QColor{QStringLiteral("#D1D8E4")};
   tok.surfaceHover = QColor{QStringLiteral("#C8D0DD")};
   tok.surfaceInverse = QColor{QStringLiteral("#2E3440")};
@@ -966,7 +980,6 @@ ColorTokens nordSnowTokens() {
   tok.accentYellow = QColor{QStringLiteral("#78620F")};
   tok.workspaceOccupied = QColor{QStringLiteral("#D8DEE9")};
   tok.workspaceActive = QColor{QStringLiteral("#C8D0DD")};
-  populateDerivedTokens(&tok);
   return tok;
 }
 
@@ -975,7 +988,7 @@ ColorTokens everforestCanopyTokens() {
   tok.background = QColor{QStringLiteral("#2D353B")};
   tok.surface = QColor{QStringLiteral("#343F44")};
   tok.surfaceElevated = QColor{QStringLiteral("#3D484D")};
-  tok.surfaceRaised = QColor{QStringLiteral("#475258")};
+  tok.surfaceRaised = QColor{QStringLiteral("#465157")};
   tok.surfaceHover = QColor{QStringLiteral("#4F585E")};
   tok.surfaceInverse = QColor{QStringLiteral("#FDF6E3")};
   tok.textPrimary = QColor{QStringLiteral("#D3C6AA")};
@@ -1031,15 +1044,14 @@ ColorTokens everforestCanopyTokens() {
   tok.ansiBrightMagenta = QColor{QStringLiteral("#E0AFC7")};
   tok.ansiBrightCyan = QColor{QStringLiteral("#9DD0AA")};
   tok.ansiBrightWhite = QColor{QStringLiteral("#FDF6E3")};
-  populateDerivedTokens(&tok);
   return tok;
 }
 
 ColorTokens everforestGladeTokens() {
   ColorTokens tok = everforestCanopyTokens();
   tok.background = QColor{QStringLiteral("#FDF6E3")};
-  tok.surface = QColor{QStringLiteral("#F4F0D9")};
-  tok.surfaceElevated = QColor{QStringLiteral("#E6E2CC")};
+  tok.surface = QColor{QStringLiteral("#F3EFD8")};
+  tok.surfaceElevated = QColor{QStringLiteral("#E9E5CF")};
   tok.surfaceRaised = QColor{QStringLiteral("#E0DCC7")};
   tok.surfaceHover = QColor{QStringLiteral("#D8D4BF")};
   tok.surfaceInverse = QColor{QStringLiteral("#2D353B")};
@@ -1079,13 +1091,34 @@ ColorTokens everforestGladeTokens() {
   tok.accentYellow = QColor{QStringLiteral("#8A4D18")};
   tok.workspaceOccupied = QColor{QStringLiteral("#EFEBD4")};
   tok.workspaceActive = QColor{QStringLiteral("#E0DCC7")};
-  populateDerivedTokens(&tok);
   return tok;
 }
 
 }  // namespace
 
+void detail::finalizeAccent(ColorTokens& tok) {
+  const double base = luminance(tok.primary);
+  if (contrast(luminance(tok.onPrimary), base) < kTextContrast) {
+    tok.onPrimary = contrast(0, base) > contrast(1, base) ? Qt::black : Qt::white;
+  }
+  const double foreground = luminance(tok.onPrimary);
+  tok.primaryHover = interactionFill(tok.primaryHover, foreground, tok.primary, tok.primaryPressed);
+  tok.primaryPressed = interactionFill(tok.primaryPressed, foreground, tok.primary, tok.primaryHover);
+  tok.textAccent = tok.primary;
+  tok.surfaceSelected = tok.primary;
+  tok.surfaceSelected.setAlphaF(0.14);
+  tok.surfaceSelectedHover = tok.primary;
+  tok.surfaceSelectedHover.setAlphaF(0.20);
+  tok.selectionIndicator = tok.primary;
+}
+
 ColorTokens tokensForScheme(ThemeSchemeKind scheme) {
+  auto tok = detail::schemeDefaults(scheme);
+  detail::finalizeAccent(tok);
+  return tok;
+}
+
+ColorTokens detail::schemeDefaults(ThemeSchemeKind scheme) {
   switch (scheme) {
     case ThemeSchemeKind::HoloNightDark:
       return holoNightDarkTokens();

@@ -23,8 +23,8 @@ DecorationFocus=250,189,47
 DecorationHover=168,211,197
 
 [Colors:Button]
-BackgroundNormal=80,73,69
-BackgroundAlternate=60,56,54
+BackgroundNormal=66,59,55
+BackgroundAlternate=53,49,47
 ForegroundNormal=251,241,199
 ForegroundInactive=189,174,147
 ForegroundActive=142,192,124
@@ -52,7 +52,7 @@ DecorationHover=168,211,197
 
 [Colors:View]
 BackgroundNormal=40,40,40
-BackgroundAlternate=60,56,54
+BackgroundAlternate=53,49,47
 ForegroundNormal=251,241,199
 ForegroundInactive=189,174,147
 ForegroundActive=142,192,124

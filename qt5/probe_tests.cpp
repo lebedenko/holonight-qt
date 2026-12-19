@@ -16,7 +16,6 @@
 
 #include <cmath>
 #include <iostream>
-#include <set>
 
 namespace {
 int& failureCount() {
@@ -45,7 +44,6 @@ double contrast(const QColor& first, const QColor& second) {
 
 int main(int argc, char** argv) {
   QApplication app(argc, argv);
-  std::set<std::string> contrast_failures;
   for (const auto& variant : Holonight::themeVariants()) {
     for (const QString& accent : {
              QStringLiteral("default"),
@@ -66,14 +64,11 @@ int main(int argc, char** argv) {
       expect(palette.color(QPalette::HighlightedText) == tokens.onPrimary, "selected text maps exactly");
       expect(palette.color(QPalette::Disabled, QPalette::Text) == tokens.textDisabled, "disabled text maps exactly");
       expect(contrast(tokens.textPrimary, tokens.background) >= 4.5, "primary text contrast passes WCAG AA");
-      if (contrast(tokens.onPrimary, tokens.primary) < 3.0) {
-        contrast_failures.insert(variant.id.toStdString() + '/' + accent.toStdString());
+      for (const auto& fill : {tokens.primary, tokens.primaryHover, tokens.primaryPressed}) {
+        expect(contrast(tokens.onPrimary, fill) >= 4.5, "selected text contrast passes WCAG AA");
       }
     }
   }
-  expect(contrast_failures ==
-             std::set<std::string>{"holonight-latte/cyan", "holonight-latte/yellow", "holonight-light/cyan"},
-         "the documented accent contrast gate failures remain explicit");
 
   qunsetenv("HOLONIGHT_QT5_SCHEME");
   qunsetenv("HOLONIGHT_QT5_ACCENT");

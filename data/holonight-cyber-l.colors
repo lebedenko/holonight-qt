@@ -39,10 +39,10 @@ DecorationHover=18,180,242
 [Colors:Selection]
 BackgroundNormal=14,155,214
 BackgroundAlternate=18,180,242
-ForegroundNormal=255,255,255
+ForegroundNormal=0,0,0
 ForegroundInactive=26,33,56
-ForegroundActive=255,255,255
-ForegroundLink=255,255,255
+ForegroundActive=0,0,0
+ForegroundLink=0,0,0
 ForegroundVisited=225,29,72
 ForegroundNegative=225,29,72
 ForegroundNeutral=194,113,12

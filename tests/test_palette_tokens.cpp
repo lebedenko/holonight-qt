@@ -85,7 +85,7 @@ TEST(NordAndEverforestTokens, PreserveUpstreamFoundationsAndDocumentedDerivation
 
   const auto snow = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightSnow);
   EXPECT_EQ(snow.background, QColor(QStringLiteral("#ECEFF4")));
-  EXPECT_EQ(snow.surfaceElevated, QColor(QStringLiteral("#D8DEE9")));
+  EXPECT_EQ(snow.surfaceElevated, QColor(QStringLiteral("#DAE0EB")));
   EXPECT_EQ(snow.surfaceRaised, QColor(QStringLiteral("#D1D8E4")));
   EXPECT_EQ(snow.surfaceHover, QColor(QStringLiteral("#C8D0DD")));
   EXPECT_EQ(snow.primary, QColor(QStringLiteral("#3F5F85")));
@@ -93,13 +93,13 @@ TEST(NordAndEverforestTokens, PreserveUpstreamFoundationsAndDocumentedDerivation
 
   const auto canopy = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightCanopy);
   EXPECT_EQ(canopy.background, QColor(QStringLiteral("#2D353B")));
-  EXPECT_EQ(canopy.surfaceRaised, QColor(QStringLiteral("#475258")));
+  EXPECT_EQ(canopy.surfaceRaised, QColor(QStringLiteral("#465157")));
   EXPECT_EQ(canopy.primary, QColor(QStringLiteral("#A7C080")));
   EXPECT_EQ(canopy.accentCyan, QColor(QStringLiteral("#83C092")));
 
   const auto glade = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightGlade);
   EXPECT_EQ(glade.background, QColor(QStringLiteral("#FDF6E3")));
-  EXPECT_EQ(glade.surfaceElevated, QColor(QStringLiteral("#E6E2CC")));
+  EXPECT_EQ(glade.surfaceElevated, QColor(QStringLiteral("#E9E5CF")));
   EXPECT_EQ(glade.surfaceRaised, QColor(QStringLiteral("#E0DCC7")));
   EXPECT_EQ(glade.surfaceHover, QColor(QStringLiteral("#D8D4BF")));
   EXPECT_EQ(glade.textPrimary, QColor(QStringLiteral("#4F5B63")));
@@ -220,8 +220,8 @@ TEST(HoloNightStormTokens, DesignSystemColorValues) {
   const Holonight::ColorTokens tok = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightStorm);
   EXPECT_EQ(tok.background.rgb(), QColor(0x10, 0x13, 0x1f).rgb());
   EXPECT_EQ(tok.surface.rgb(), QColor(0x16, 0x19, 0x25).rgb());
-  EXPECT_EQ(tok.surfaceElevated.rgb(), QColor(0x1a, 0x1b, 0x26).rgb());
-  EXPECT_EQ(tok.surfaceRaised.rgb(), QColor(0x24, 0x28, 0x3b).rgb());
+  EXPECT_EQ(tok.surfaceElevated.rgb(), QColor(0x1e, 0x1f, 0x2a).rgb());
+  EXPECT_EQ(tok.surfaceRaised.rgb(), QColor(0x21, 0x25, 0x38).rgb());
   EXPECT_EQ(tok.primary.rgb(), QColor(0x7a, 0xa2, 0xf7).rgb());
   EXPECT_EQ(tok.borderPassive.rgb(), QColor(0x56, 0x5f, 0x89).rgb());
   EXPECT_EQ(tok.textPrimary.rgb(), QColor(0xc0, 0xca, 0xf5).rgb());
@@ -239,8 +239,8 @@ TEST(HoloNightStormTokens, SurfaceValues) {
   const Holonight::ColorTokens tok = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightStorm);
   EXPECT_EQ(tok.background.rgb(), QColor(0x10, 0x13, 0x1f).rgb());
   EXPECT_EQ(tok.surface.rgb(), QColor(0x16, 0x19, 0x25).rgb());
-  EXPECT_EQ(tok.surfaceElevated.rgb(), QColor(0x1a, 0x1b, 0x26).rgb());
-  EXPECT_EQ(tok.surfaceRaised.rgb(), QColor(0x24, 0x28, 0x3b).rgb());
+  EXPECT_EQ(tok.surfaceElevated.rgb(), QColor(0x1e, 0x1f, 0x2a).rgb());
+  EXPECT_EQ(tok.surfaceRaised.rgb(), QColor(0x21, 0x25, 0x38).rgb());
 }
 
 TEST(HoloNightStormTokens, MetricAndAnsiTokens) {
@@ -304,13 +304,13 @@ TEST(HoloNightDayTokens, AllColorsValid) {
 TEST(HoloNightDayTokens, DocumentedColorValues) {
   const Holonight::ColorTokens tok = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightDay);
   EXPECT_EQ(tok.background.rgb(), QColor(0xe9, 0xee, 0xf5).rgb());
-  EXPECT_EQ(tok.surface.rgb(), QColor(0xf2, 0xf5, 0xfa).rgb());
+  EXPECT_EQ(tok.surface.rgb(), QColor(0xf1, 0xf4, 0xf9).rgb());
   EXPECT_EQ(tok.surfaceElevated.rgb(), QColor(0xf8, 0xfa, 0xfd).rgb());
   EXPECT_EQ(tok.surfaceRaised.rgb(), QColor(0xff, 0xff, 0xff).rgb());
   EXPECT_EQ(tok.surfaceHover.rgb(), QColor(0xe3, 0xeb, 0xf5).rgb());
   EXPECT_EQ(tok.textPrimary.rgb(), QColor(0x1f, 0x23, 0x35).rgb());
   EXPECT_EQ(tok.primary.rgb(), QColor(0x2f, 0x6f, 0xe4).rgb());
-  EXPECT_EQ(tok.primaryHover.rgb(), QColor(0x00, 0x8f, 0xc7).rgb());
+  EXPECT_EQ(tok.primaryHover.rgb(), QColor(0x00, 0x7f, 0xb0).rgb());
   EXPECT_EQ(tok.borderFocus.rgb(), QColor(0x00, 0xa6, 0xd6).rgb());
   EXPECT_EQ(tok.error.rgb(), QColor(0xd9, 0x3f, 0x5c).rgb());
   EXPECT_EQ(tok.warning.rgb(), QColor(0xc4, 0x7a, 0x1c).rgb());
@@ -336,7 +336,8 @@ TEST(SchemeCatalog, HoloNightDarkMatchesDocumentedValues) {
   EXPECT_EQ(tok.background, QColor(QStringLiteral("#0C1118")));
   EXPECT_EQ(tok.surface, QColor(QStringLiteral("#131A24")));
   EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#18212D")));
-  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#202B39")));
+  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#1E2836")));
+  EXPECT_EQ(tok.workspaceActive, QColor(QStringLiteral("#202B39")));
   EXPECT_EQ(tok.surfaceHover, QColor(QStringLiteral("#253243")));
   EXPECT_EQ(tok.surfaceInverse, QColor(QStringLiteral("#F3F6FA")));
   EXPECT_EQ(tok.textPrimary, QColor(QStringLiteral("#E7EDF5")));
@@ -365,7 +366,7 @@ TEST(SchemeCatalog, HoloNightDarkMatchesDocumentedValues) {
 TEST(SchemeCatalog, HoloNightLightMatchesDocumentedValues) {
   const Holonight::ColorTokens tok = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightLight);
   EXPECT_EQ(tok.background, QColor(QStringLiteral("#E7EEF5")));
-  EXPECT_EQ(tok.surface, QColor(QStringLiteral("#F1F5FA")));
+  EXPECT_EQ(tok.surface, QColor(QStringLiteral("#F0F4F9")));
   EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#F7FAFD")));
   EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#FFFFFF")));
   EXPECT_EQ(tok.surfaceHover, QColor(QStringLiteral("#E2EBF5")));
@@ -377,8 +378,8 @@ TEST(SchemeCatalog, HoloNightLightMatchesDocumentedValues) {
   EXPECT_EQ(tok.textInverse, QColor(QStringLiteral("#EEF3F8")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#3E7BDB")));
   EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#4C8BEF")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#3266BE")));
-  EXPECT_EQ(tok.onPrimary, QColor(QStringLiteral("#FFFFFF")));
+  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#4474C4")));
+  EXPECT_EQ(tok.onPrimary, QColor(QStringLiteral("#000000")));
   EXPECT_EQ(tok.borderSubtle, QColor(QStringLiteral("#D6DEE8")));
   EXPECT_EQ(tok.borderPassive, QColor(QStringLiteral("#B7C3D2")));
   EXPECT_EQ(tok.borderStrong, QColor(QStringLiteral("#8898AB")));
@@ -412,7 +413,7 @@ TEST(SchemeCatalog, HoloNightMochaMatchesCatppuccinValues) {
   EXPECT_EQ(tok.background, QColor(QStringLiteral("#11111B")));
   EXPECT_EQ(tok.surface, QColor(QStringLiteral("#181825")));
   EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#1E1E2E")));
-  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#313244")));
+  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#252638")));
   EXPECT_EQ(tok.surfaceHover, QColor(QStringLiteral("#45475A")));
   EXPECT_EQ(tok.textPrimary, QColor(QStringLiteral("#CDD6F4")));
   EXPECT_EQ(tok.textSecondary, QColor(QStringLiteral("#BAC2DE")));
@@ -434,17 +435,17 @@ TEST(SchemeCatalog, HoloNightMochaMatchesCatppuccinValues) {
 TEST(SchemeCatalog, HoloNightLatteMatchesCatppuccinValues) {
   const Holonight::ColorTokens tok = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightLatte);
   EXPECT_EQ(tok.background, QColor(QStringLiteral("#EFF1F5")));
-  EXPECT_EQ(tok.surface, QColor(QStringLiteral("#E6E9EF")));
-  EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#CCD0DA")));
-  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#BCC0CC")));
+  EXPECT_EQ(tok.surface, QColor(QStringLiteral("#E4E7ED")));
+  EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#D8DCE6")));
+  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#CED2DE")));
   EXPECT_EQ(tok.surfaceHover, QColor(QStringLiteral("#ACB0BE")));
   EXPECT_EQ(tok.textPrimary, QColor(QStringLiteral("#4C4F69")));
   EXPECT_EQ(tok.textSecondary, QColor(QStringLiteral("#5C5F77")));
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#6C6F85")));
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#9CA0B0")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#1E66F5")));
-  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#04A5E5")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#209FB5")));
+  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#037FB0")));
+  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#1A8294")));
   EXPECT_EQ(tok.borderFocus, QColor(QStringLiteral("#7287FD")));
   EXPECT_EQ(tok.error, QColor(QStringLiteral("#D20F39")));
   EXPECT_EQ(tok.warning, QColor(QStringLiteral("#DF8E1D")));
@@ -459,8 +460,8 @@ TEST(SchemeCatalog, HoloNightEmberMatchesGruvboxValues) {
   const Holonight::ColorTokens tok = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightEmber);
   EXPECT_EQ(tok.background, QColor(QStringLiteral("#1d2021")));
   EXPECT_EQ(tok.surface, QColor(QStringLiteral("#282828")));
-  EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#3c3836")));
-  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#504945")));
+  EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#35312F")));
+  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#423B37")));
   EXPECT_EQ(tok.surfaceHover, QColor(QStringLiteral("#665c54")));
   EXPECT_EQ(tok.textPrimary, QColor(QStringLiteral("#fbf1c7")));
   EXPECT_EQ(tok.textSecondary, QColor(QStringLiteral("#ebdbb2")));
@@ -482,16 +483,16 @@ TEST(SchemeCatalog, HoloNightEmberMatchesGruvboxValues) {
 TEST(SchemeCatalog, HoloNightSolMatchesGruvboxValues) {
   const Holonight::ColorTokens tok = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightSol);
   EXPECT_EQ(tok.background, QColor(QStringLiteral("#f9f5d7")));
-  EXPECT_EQ(tok.surface, QColor(QStringLiteral("#fbf1c7")));
-  EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#ebdbb2")));
-  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#d5c4a1")));
+  EXPECT_EQ(tok.surface, QColor(QStringLiteral("#F5EBC1")));
+  EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#EFDFB6")));
+  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#E4D3B0")));
   EXPECT_EQ(tok.surfaceHover, QColor(QStringLiteral("#bdae93")));
   EXPECT_EQ(tok.textPrimary, QColor(QStringLiteral("#282828")));
   EXPECT_EQ(tok.textSecondary, QColor(QStringLiteral("#3c3836")));
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#665c54")));
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#928374")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#076678")));
-  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#458588")));
+  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#438083")));
   EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#054955")));
   EXPECT_EQ(tok.borderFocus, QColor(QStringLiteral("#9e3202")));
   EXPECT_EQ(tok.error, QColor(QStringLiteral("#9d0006")));
@@ -549,9 +550,9 @@ TEST(SchemeCatalog, SchemesDifferWithinSameMode) {
 TEST(SchemeCatalog, CyberDMatchesFileValues) {
   const Holonight::ColorTokens tok = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightCyberD);
   EXPECT_EQ(tok.background, QColor(QStringLiteral("#080B12")));
-  EXPECT_EQ(tok.surface, QColor(QStringLiteral("#0B0F17")));
-  EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#11161F")));
-  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#1A2031")));
+  EXPECT_EQ(tok.surface, QColor(QStringLiteral("#0D1119")));
+  EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#131821")));
+  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#181E2D")));
   EXPECT_EQ(tok.surfaceHover, QColor(QStringLiteral("#151B2B")));
   EXPECT_EQ(tok.textPrimary, QColor(QStringLiteral("#E6ECFF")));
   EXPECT_EQ(tok.textSecondary, QColor(QStringLiteral("#A0A8C8")));
@@ -583,7 +584,7 @@ TEST(SchemeCatalog, CyberLMatchesFileValues) {
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#AEB6CE")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#0E9BD6")));
   EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#12B4F2")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#0A7AAA")));
+  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#0F7DAC")));
   EXPECT_EQ(tok.borderFocus, QColor(QStringLiteral("#008FC4")));
   EXPECT_EQ(tok.error, QColor(QStringLiteral("#E11D48")));
   EXPECT_EQ(tok.warning, QColor(QStringLiteral("#C2710C")));
@@ -598,8 +599,8 @@ TEST(SchemeCatalog, DraculaMatchesFileValues) {
   const Holonight::ColorTokens tok = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightDracula);
   EXPECT_EQ(tok.background, QColor(QStringLiteral("#21222C")));
   EXPECT_EQ(tok.surface, QColor(QStringLiteral("#282A36")));
-  EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#343746")));
-  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#404354")));
+  EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#303342")));
+  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#393C4D")));
   EXPECT_EQ(tok.textPrimary, QColor(QStringLiteral("#F8F8F2")));
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#6272A4")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#BD93F9")));
@@ -615,9 +616,9 @@ TEST(SchemeCatalog, DraculaMatchesFileValues) {
 TEST(SchemeCatalog, AlucardMatchesFileValues) {
   const Holonight::ColorTokens tok = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightAlucard);
   EXPECT_EQ(tok.background, QColor(QStringLiteral("#FFFFFF")));
-  EXPECT_EQ(tok.surface, QColor(QStringLiteral("#FFFBEB")));
+  EXPECT_EQ(tok.surface, QColor(QStringLiteral("#FCF8E8")));
   EXPECT_EQ(tok.surfaceElevated, QColor(QStringLiteral("#F5F0DC")));
-  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#EBE5CC")));
+  EXPECT_EQ(tok.surfaceRaised, QColor(QStringLiteral("#EDE7CE")));
   EXPECT_EQ(tok.surfaceHover, QColor(QStringLiteral("#CFCFDE")));
   EXPECT_EQ(tok.textPrimary, QColor(QStringLiteral("#1F1F1F")));
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#6C664B")));

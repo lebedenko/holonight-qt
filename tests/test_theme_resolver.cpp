@@ -4,6 +4,7 @@
 #include "holonight/appearance.h"
 #include "holonight/palette.h"
 #include "holonight/theme_catalog.h"
+#include "palette_contrast.h"
 #include "themeresolver.h"
 
 #include <QDir>
@@ -64,11 +65,8 @@ void expectDerivedAccent(const Holonight::ColorTokens& tok, const QColor& primar
   EXPECT_EQ(tok.textAccent, tok.primary);
   EXPECT_EQ(tok.primaryHover, primary.lighter(115));
   EXPECT_EQ(tok.primaryPressed, primary.darker(115));
-  EXPECT_EQ(tok.borderFocus, primary);
   EXPECT_EQ(tok.borderActive, primary);
   QColor expected = primary;
-  expected.setAlpha(0x55);
-  EXPECT_EQ(tok.focusRing, expected);
   expected.setAlpha(0x22);
   EXPECT_EQ(tok.glowCyanSoft, expected);
   expected.setAlpha(0x18);
@@ -147,20 +145,14 @@ TEST(ThemeResolver, CatppuccinAccentCyanUsesSchemeNativeColors) {
   EXPECT_EQ(mocha.primary, QColor(QStringLiteral("#89DCEB")));
   EXPECT_EQ(mocha.primaryHover, QColor(QStringLiteral("#94E2D5")));
   EXPECT_EQ(mocha.primaryPressed, QColor(QStringLiteral("#74C7EC")));
-  EXPECT_EQ(mocha.borderFocus, QColor(QStringLiteral("#89DCEB")));
   EXPECT_EQ(mocha.borderActive, QColor(QStringLiteral("#89DCEB")));
-  EXPECT_EQ(mocha.focusRing.rgb(), QColor(QStringLiteral("#89DCEB")).rgb());
-  EXPECT_EQ(mocha.focusRing.alpha(), 0x55);
 
   const Holonight::ColorTokens latte = Holonight::ThemeResolver::resolve(
       makeConfig(Holonight::ColorMode::Dark, QStringLiteral("cyan"), QStringLiteral("holonight-latte")));
   EXPECT_EQ(latte.primary, QColor(QStringLiteral("#04A5E5")));
   EXPECT_EQ(latte.primaryHover, QColor(QStringLiteral("#179299")));
   EXPECT_EQ(latte.primaryPressed, QColor(QStringLiteral("#209FB5")));
-  EXPECT_EQ(latte.borderFocus, QColor(QStringLiteral("#04A5E5")));
   EXPECT_EQ(latte.borderActive, QColor(QStringLiteral("#04A5E5")));
-  EXPECT_EQ(latte.focusRing.rgb(), QColor(QStringLiteral("#04A5E5")).rgb());
-  EXPECT_EQ(latte.focusRing.alpha(), 0x55);
 }
 
 TEST(ThemeResolver, CatppuccinAccentOverridesUseAdjacentCompanions) {
@@ -234,12 +226,37 @@ TEST(ThemeResolver, EveryCatalogSchemeResolvesToItsBaseTokens) {
   }
 }
 
-TEST(ThemeResolver, EveryCatalogAccentMatchesTheResolvedPrimaryColor) {
-  for (const Holonight::ThemeVariantCatalogEntry& variant : Holonight::themeVariants()) {
-    for (const Holonight::AccentCatalogEntry& accent : Holonight::accentOptionsForScheme(variant.id)) {
-      const Holonight::ColorTokens resolved =
-          Holonight::ThemeResolver::resolve(makeConfig(Holonight::ColorMode::Dark, accent.id, variant.id));
-      EXPECT_EQ(resolved.primary, accent.color) << variant.id.toStdString() << '/' << accent.id.toStdString();
+TEST(ThemeResolver, EveryCatalogAccentPreservesFocusAndReadableSelection) {
+  ASSERT_EQ(Holonight::themeVariants().size(), 16);
+  for (const auto& variant : Holonight::themeVariants()) {
+    const auto base = Holonight::tokensForScheme(variant.scheme);
+    auto accents = Holonight::accentOptionsForScheme(variant.id);
+    accents.append({.id = Holonight::defaultAccentId(), .name = {}, .color = base.primary});
+    ASSERT_EQ(accents.size(), 5);
+    for (const auto& accent : accents) {
+      SCOPED_TRACE((variant.id + '/' + accent.id).toStdString());
+      const auto tok = Holonight::ThemeResolver::resolve(makeConfig(Holonight::ColorMode::Dark, accent.id, variant.id));
+      EXPECT_EQ(tok.primary, accent.color);
+      EXPECT_EQ(tok.borderActive, accent.id == Holonight::defaultAccentId() ? base.borderActive : tok.primary);
+      EXPECT_EQ(tok.borderFocus, base.borderFocus);
+      EXPECT_EQ(tok.focusRing, base.focusRing);
+      EXPECT_EQ(tok.background, base.background);
+      EXPECT_EQ(tok.surface, base.surface);
+      EXPECT_EQ(tok.surfaceElevated, base.surfaceElevated);
+      EXPECT_EQ(tok.surfaceRaised, base.surfaceRaised);
+      EXPECT_EQ(tok.textAccent, tok.primary);
+      EXPECT_EQ(tok.selectionIndicator, tok.primary);
+      QColor tint = tok.primary;
+      tint.setAlphaF(0.14);
+      EXPECT_EQ(tok.surfaceSelected, tint);
+      tint.setAlphaF(0.20);
+      EXPECT_EQ(tok.surfaceSelectedHover, tint);
+      EXPECT_NE(tok.primary.rgb(), tok.primaryHover.rgb());
+      EXPECT_NE(tok.primary.rgb(), tok.primaryPressed.rgb());
+      EXPECT_NE(tok.primaryHover.rgb(), tok.primaryPressed.rgb());
+      for (const auto& fill : {tok.primary, tok.primaryHover, tok.primaryPressed}) {
+        EXPECT_GE(contrastRatio(tok.onPrimary, QColor::fromRgb(fill.rgb())), 4.5) << fill.name().toStdString();
+      }
     }
   }
 }
@@ -303,7 +320,7 @@ TEST(ThemeResolver, DraculaFamilyAccentsUseSchemeNativeColors) {
   const Holonight::ColorTokens dracula_blue = Holonight::ThemeResolver::resolve(
       makeConfig(Holonight::ColorMode::Light, QStringLiteral("blue"), QStringLiteral("holonight-dracula")));
   EXPECT_EQ(dracula_blue.primary, QColor(QStringLiteral("#6272A4")));
-  EXPECT_EQ(dracula_blue.primaryHover, QColor(QStringLiteral("#8292C4")));
+  EXPECT_EQ(dracula_blue.primaryHover, QColor(QStringLiteral("#69759E")));
   EXPECT_EQ(dracula_blue.primaryPressed, QColor(QStringLiteral("#4C567A")));
 
   const Holonight::ColorTokens alucard = Holonight::ThemeResolver::resolve(
@@ -324,7 +341,7 @@ TEST(ThemeResolver, CyberAccentCyanUsesSchemeNativeColors) {
       makeConfig(Holonight::ColorMode::Dark, QStringLiteral("cyan"), QStringLiteral("holonight-cyber-l")));
   EXPECT_EQ(cyberL.primary, QColor(QStringLiteral("#0E9BD6")));
   EXPECT_EQ(cyberL.primaryHover, QColor(QStringLiteral("#12B4F2")));
-  EXPECT_EQ(cyberL.primaryPressed, QColor(QStringLiteral("#0A7AAA")));
+  EXPECT_EQ(cyberL.primaryPressed, QColor(QStringLiteral("#0F7DAC")));
 }
 
 TEST(ThemeResolver, GruvboxAccentCyanUsesSchemeNativeColors) {
@@ -337,7 +354,7 @@ TEST(ThemeResolver, GruvboxAccentCyanUsesSchemeNativeColors) {
   const Holonight::ColorTokens sol = Holonight::ThemeResolver::resolve(
       makeConfig(Holonight::ColorMode::Dark, QStringLiteral("cyan"), QStringLiteral("holonight-sol")));
   EXPECT_EQ(sol.primary, QColor(QStringLiteral("#427b58")));
-  EXPECT_EQ(sol.primaryHover, QColor(QStringLiteral("#689d6a")));
+  EXPECT_EQ(sol.primaryHover, QColor(QStringLiteral("#558157")));
   EXPECT_EQ(sol.primaryPressed, QColor(QStringLiteral("#2d5c3f")));
 }
 

@@ -26,15 +26,43 @@ All current scheme IDs resolve to distinct built-in token sets.
 ## Resolution and migration
 
 The [umbrella theme usage](https://github.com/lebedenko/holonight/blob/main/docs/design/theme-usage.md) contract defines target behavior.
-Today [palette construction](../palette/palette.cpp) derives quiet selection
-surfaces and indicators before [accent resolution](../src/theme/themeresolver.cpp).
-Overrides change primary states and refresh textAccent but can leave onPrimary
-and selection derivatives unchanged. They also replace borderFocus and set
-focusRing to the accent with alpha 0x55. [ControlPalette](../qml/controlpalette.cpp)
-can additionally map an explicit Highlight to borderFocus. These couplings
-are migration issues. Target focus retains scheme identity while selection
-derivatives and readable foregrounds follow the resolved accent. See the
-[Light contrast deviation](holonight-design-deviations.md).
+[Native schemes](../palette/palette.cpp) and the [resolver](../src/theme/themeresolver.cpp)
+finalize the same roles after choosing the accent. `primary`, `textAccent` and
+`selectionIndicator` share its RGB. Quiet selection uses 14% alpha and 20% on hover.
+An explicit accent also sets `borderActive` and the accent glows. Keyboard focus
+keeps the scheme's `borderFocus` and `focusRing`, including alpha.
+
+Use one `onPrimary` for rest, hover and press. The provider retains the scheme
+foreground when it reaches 4.5:1 on the base accent, otherwise it chooses the
+higher-contrast black or white. Only failing interaction fills move toward
+black or white in 1/255 steps. See the [design and measurements](sdd/theme-usage-foundations/DESIGN.md).
+
+## Structural surfaces
+
+The following values are explicit HoloNight tokens. Catppuccin, Tokyo Night,
+Gruvbox, Dracula, Nord and Everforest shades are adapted where upstream steps
+would make neighboring layers too similar or too far apart. Backgrounds keep
+their original RGB. Hover, workspace, status and selection colors have separate
+roles even when their values coincide with a surface.
+
+| Scheme | Background | Surface | Elevated | Raised |
+|---|---|---|---|---|
+| Dark | `#0C1118` | `#131A24` | `#18212D` | `#1E2836` |
+| Light | `#E7EEF5` | `#F0F4F9` | `#F7FAFD` | `#FFFFFF` |
+| Mocha | `#11111B` | `#181825` | `#1E1E2E` | `#252638` |
+| Latte | `#EFF1F5` | `#E4E7ED` | `#D8DCE6` | `#CED2DE` |
+| Storm | `#10131F` | `#161925` | `#1E1F2A` | `#212538` |
+| Day | `#E9EEF5` | `#F1F4F9` | `#F8FAFD` | `#FFFFFF` |
+| Ember | `#1D2021` | `#282828` | `#35312F` | `#423B37` |
+| Sol | `#F9F5D7` | `#F5EBC1` | `#EFDFB6` | `#E4D3B0` |
+| Cyber D | `#080B12` | `#0D1119` | `#131821` | `#181E2D` |
+| Cyber L | `#EAF0F7` | `#F2F5FB` | `#F8FAFD` | `#FFFFFF` |
+| Dracula | `#21222C` | `#282A36` | `#303342` | `#393C4D` |
+| Alucard | `#FFFFFF` | `#FCF8E8` | `#F5F0DC` | `#EDE7CE` |
+| Frost | `#2E3440` | `#373E4E` | `#40495B` | `#495367` |
+| Snow | `#ECEFF4` | `#E4E8EF` | `#DAE0EB` | `#D1D8E4` |
+| Canopy | `#2D353B` | `#343F44` | `#3D484D` | `#465157` |
+| Glade | `#FDF6E3` | `#F3EFD8` | `#E9E5CF` | `#E0DCC7` |
 
 ## Canonical Roles
 
@@ -111,7 +139,7 @@ Active and inactive color groups are intentionally identical for tiling-window-m
 | `WindowText`, `Text`, `ButtonText`, `BrightText` | `textPrimary` |
 | `PlaceholderText` | `textMuted` |
 | `ToolTipText` | `textInverse` |
-| `Highlight`, `Link` | `primary` |
+| `Highlight`, `Link`, `Accent` (where supported) | Default to `primary`. Override independently. |
 | `HighlightedText` | `onPrimary` |
 | `LinkVisited` | `error` |
 | `Mid`, `Dark`, `Shadow` | `borderPassive` |
@@ -160,23 +188,22 @@ Generated KDE schemes are `data/holonight-dark.colors` (`HoloNight Dark`),
 ### Nord and Everforest palette mapping
 
 Frost and Snow follow the [official Nord palette](https://www.nordtheme.com/docs/colors-and-palettes/) (MIT):
-Polar Night supplies Frost surfaces, Snow Storm supplies Snow surfaces and neutral text, Frost supplies interaction
+Polar Night inspires Frost surfaces, Snow Storm informs Snow surfaces and neutral text, Frost supplies interaction
 hues, and Aurora supplies status hues. Canopy and Glade use the medium dark/light `bg0`–`bg4`, foreground, grey,
 and accent values from the [official Everforest palette](https://github.com/sainnhe/everforest/blob/master/palette.md)
 ([MIT license](https://github.com/sainnhe/everforest/blob/master/LICENSE)).
 
 | Scheme | background | surface | elevated | raised | text | primary | error | warning | success |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Frost | `#2E3440` | `#3B4252` | `#434C5E` | `#4C566A` | `#ECEFF4` | `#88C0D0` | `#E49399` | `#EBCB8B` | `#A3BE8C` |
-| Snow | `#ECEFF4` | `#E5E9F0` | `#D8DEE9` | `#D1D8E4` | `#2E3440` | `#3F5F85` | `#9B3C45` | `#705A0C` | `#35683A` |
-| Canopy | `#2D353B` | `#343F44` | `#3D484D` | `#475258` | `#D3C6AA` | `#A7C080` | `#E67E80` | `#DBBC7F` | `#A7C080` |
-| Glade | `#FDF6E3` | `#F4F0D9` | `#E6E2CC` | `#E0DCC7` | `#4F5B63` | `#35683A` | `#9B3C45` | `#8A4D18` | `#35683A` |
+| Frost | `#2E3440` | `#373E4E` | `#40495B` | `#495367` | `#ECEFF4` | `#88C0D0` | `#E49399` | `#EBCB8B` | `#A3BE8C` |
+| Snow | `#ECEFF4` | `#E4E8EF` | `#DAE0EB` | `#D1D8E4` | `#2E3440` | `#3F5F85` | `#9B3C45` | `#705A0C` | `#35683A` |
+| Canopy | `#2D353B` | `#343F44` | `#3D484D` | `#465157` | `#D3C6AA` | `#A7C080` | `#E67E80` | `#DBBC7F` | `#A7C080` |
+| Glade | `#FDF6E3` | `#F3EFD8` | `#E9E5CF` | `#E0DCC7` | `#4F5B63` | `#35683A` | `#9B3C45` | `#8A4D18` | `#35683A` |
 
 Roles without upstream equivalents are committed static derivations: extra surface levels follow the upstream
 neutral ramps; hover/pressed, workspace, overlay, glow, and ANSI-bright roles preserve family hue relationships.
 For Snow and Glade, text, interactive, status, and brand colors are darkened toward the upstream foreground until
-text roles meet 4.5:1 and interactive borders meet 3:1 on canonical surfaces. No accessibility color is calculated
-at runtime.
+text roles meet 4.5:1 and interactive borders meet 3:1 on canonical surfaces. The structural shades are fixed at design time.
 
 ### Dracula palette mapping
 

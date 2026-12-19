@@ -79,6 +79,9 @@ TEST_F(QuickPalette, ApplicationBlackWhiteBlackUpdatesEditableColors) {
     palette.setColor(QPalette::Base, base);
     palette.setColor(QPalette::Text, text);
     palette.setColor(QPalette::PlaceholderText, QColor("#9374ab"));
+#if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
+    palette.setColor(QPalette::Accent, Qt::green);
+#endif
     palette.setColor(QPalette::Highlight, base == Qt::white ? QColor("#00557799") : QColor("#80557799"));
     palette.setColor(QPalette::HighlightedText, QColor("#c0ffeedd"));
     QGuiApplication::setPalette(palette);
@@ -86,6 +89,10 @@ TEST_F(QuickPalette, ApplicationBlackWhiteBlackUpdatesEditableColors) {
     EXPECT_EQ(background->property("color").value<QColor>(), base);
     EXPECT_EQ(field->property("color").value<QColor>(), text);
     EXPECT_EQ(field->property("placeholderTextColor").value<QColor>(), QColor("#9374ab"));
+    auto* resolver = field->property("controlColors").value<QObject*>();
+    ASSERT_TRUE(resolver);
+    EXPECT_EQ(resolver->property("colors").toMap().value("borderFocus").value<QColor>(),
+              appearanceTokens().borderFocus);
     EXPECT_EQ(field->property("selectionColor").value<QColor>(), palette.color(QPalette::Highlight));
     EXPECT_EQ(field->property("selectedTextColor").value<QColor>(), palette.color(QPalette::HighlightedText));
   }
@@ -493,7 +500,12 @@ import QtQuick
 import Holonight
 import Holonight.Controls
 Window {
-    TextField { objectName: "standard" }
+    TextField {
+        objectName: "standard"
+        text: "sample"
+        persistentSelection: true
+        Component.onCompleted: select(1, 4)
+    }
     HnSearchField { objectName: "composite" }
     Label { objectName: "newLabel" }
     ToolBar { objectName: "newBar" }
@@ -510,6 +522,7 @@ Window {
   QGuiApplication::setPalette(palette);
   const auto mask = QGuiApplication::palette().resolveMask();
   auto changed = original;
+  changed.theme.accent = "yellow";
   changed.theme.scheme = original.theme.scheme == "holonight-light" ? "holonight-dark" : "holonight-light";
   const auto expected = Holonight::ThemeResolver::resolve(*Holonight::resolveAppearance(changed).value);
   ASSERT_TRUE(HoloNight::Config::writeAtomically(changed, path));
@@ -520,6 +533,11 @@ Window {
                    expected.surface;
       },
       3000));
+  EXPECT_TRUE(window->findChild<QObject*>("newPopup")->property("visible").toBool());
+  EXPECT_EQ(standard->property("selectedText").toString(), QStringLiteral("amp"));
+  EXPECT_EQ(standard->property("cursorPosition").toInt(), 4);
+  EXPECT_EQ(standard->property("selectionColor").value<QColor>(), expected.primary);
+  EXPECT_EQ(standard->property("selectedTextColor").value<QColor>(), expected.onPrimary);
   EXPECT_EQ(standard->property("background").value<QQuickItem*>()->property("color").value<QColor>(),
             QColor("#010203"));
   EXPECT_EQ(window->findChild<QObject*>("newLabel")->property("color").value<QColor>(), expected.textPrimary);
@@ -888,7 +906,7 @@ ApplicationWindow {
   auto* background = window->findChild<QObject*>("focus")->property("background").value<QQuickItem*>();
   auto* border = background->property("border").value<QObject*>();
   ASSERT_TRUE(border);
-  EXPECT_EQ(border->property("color").value<QColor>(), QColor(Qt::red));
+  EXPECT_EQ(border->property("color").value<QColor>(), appearanceTokens().borderFocus);
   EXPECT_EQ(border->property("width").toReal(), 0);
 }
 }  // namespace

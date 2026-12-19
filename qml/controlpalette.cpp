@@ -127,7 +127,7 @@ QVariantMap ControlPalette::colors() const {
   direct("primary", QPalette::Highlight, tokens_.primary);
   direct("onPrimary", QPalette::HighlightedText, tokens_.onPrimary);
   direct("borderPassive", QPalette::Mid, tokens_.borderPassive);
-  direct("borderFocus", QPalette::Highlight, tokens_.borderFocus);
+  result.insert(QStringLiteral("borderFocus"), tokens_.borderFocus);
   direct("borderActive", QPalette::Highlight, tokens_.borderActive);
   direct("tooltipBase", QPalette::ToolTipBase, tokens_.surfaceRaised);
   direct("tooltipText", QPalette::ToolTipText, tokens_.textPrimary);

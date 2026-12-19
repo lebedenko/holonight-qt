@@ -23,7 +23,7 @@ Hex values use `#RRGGBB` for opaque colors and `#RRGGBBAA` for colors with alpha
 | `background` | `#0C1118` | Application canvas and main window background | Cards, fields, or buttons |
 | `surface` | `#131A24` | Views, editors, input interiors, recessed content | Floating popups |
 | `surfaceElevated` | `#18212D` | Cards, alternate rows, elevated content groups | Primary actions |
-| `surfaceRaised` | `#202B39` | Buttons, toolbars, panels, menus, popovers | Page background |
+| `surfaceRaised` | `#1E2836` | Buttons, toolbars, panels, menus, popovers | Page background |
 | `surfaceHover` | `#253243` | Opaque hover fill where an overlay is unsuitable | Selected or focused state |
 | `surfaceSelected` | `#5EA2FF24` | Current quiet delegate overlay (legacy for rows) | Filled primary actions |
 | `surfaceSelectedHover` | `#5EA2FF33` | Hovered state for a quiet selected surface | Unselected hover state |
@@ -222,4 +222,8 @@ The umbrella contract governs toolkit-independent design.
 ## Review checklist
 
 Check the umbrella acceptance criteria against the effective palette, including
-explicit overrides. See the [current Light deviation](holonight-design-deviations.md).
+explicit overrides. Use `primaryHover` and `primaryPressed` with the same
+`onPrimary` as rest. All built-in pairs reach 4.5:1. Use the scheme focus roles
+even on an accent-filled control. Honor the effective `Highlight` and
+`HighlightedText` pair for custom palettes, including transparent values.
+An explicit `Accent` does not replace either selection role.

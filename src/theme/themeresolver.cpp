@@ -4,10 +4,11 @@
 #include "themeresolver.h"
 
 #include "holonight/theme_catalog.h"
+#include "palette_p.h"
 
 namespace Holonight {
 
-ColorTokens ThemeResolver::resolveBase(ThemeSchemeKind scheme) { return tokensForScheme(scheme); }
+ColorTokens ThemeResolver::resolveBase(ThemeSchemeKind scheme) { return detail::schemeDefaults(scheme); }
 
 namespace {
 
@@ -476,10 +477,7 @@ void applyAccentOverride(ColorTokens& tok, const AccentOverride& colors) {
   tok.primary = colors.primary;
   tok.primaryHover = colors.hover;
   tok.primaryPressed = colors.pressed;
-  tok.borderFocus = colors.primary;
   tok.borderActive = colors.primary;
-  tok.focusRing = colors.primary;
-  tok.focusRing.setAlpha(0x55);
   tok.glowCyanSoft = colors.primary;
   tok.glowCyanSoft.setAlpha(0x22);
   tok.glowBlueSoft = colors.primary;
@@ -529,7 +527,7 @@ void ThemeResolver::applyAccent(ColorTokens& tok, const QString& accent, ThemeSc
 ColorTokens ThemeResolver::resolve(const ResolvedAppearance& appearance) {
   ColorTokens tok = resolveBase(appearance.theme_scheme);
   applyAccent(tok, appearance.accent, appearance.theme_scheme);
-  tok.textAccent = tok.primary;
+  detail::finalizeAccent(tok);
   return tok;
 }
 
