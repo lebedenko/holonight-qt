@@ -581,3 +581,126 @@ Window {
   EXPECT_EQ(card->property("width").toReal(), 200);
   EXPECT_EQ(card->property("height").toReal(), 200);
 }
+
+TEST_F(CoreIsolation, CommandModelWorksWithCustomPresentation) {
+  auto root = create(R"(
+import QtQuick
+import Holonight.Core
+Item {
+    property string invoked
+    property HnCommandModel commands: HnCommandModel {
+        HnCommand { commandId: "first"; title: "Quick Look"; keywords: ["preview"] }
+        HnCommand { commandId: "close"; title: "Close"; aliases: ["q"]; onTriggered: invoked = commandId }
+        HnCommand { commandId: "third"; title: "Éclair"; enabled: false }
+    }
+    property string current: commands.currentCommandId
+    ListView { model: parent.commands; delegate: Text { required property string title; text: title } }
+})");
+  ASSERT_TRUE(root);
+  auto* model = objectProperty(root.get(), "commands");
+  ASSERT_NE(model, nullptr);
+  auto current = [&] { return root->property("current").toString(); };
+  EXPECT_EQ(current(), "first");
+  model->setProperty("query", "q");
+  EXPECT_EQ(current(), "close");
+  EXPECT_TRUE(QMetaObject::invokeMethod(model, "activateCurrent"));
+  EXPECT_EQ(root->property("invoked").toString(), "close");
+  model->setProperty("query", "qlk");
+  EXPECT_EQ(current(), "first");
+  model->setProperty("query", "PREVIEW");
+  EXPECT_EQ(current(), "first");
+  model->setProperty("query", "é");
+  EXPECT_EQ(model->property("count").toInt(), 1);
+  EXPECT_TRUE(current().isEmpty());
+  model->setProperty("query", "absent");
+  EXPECT_EQ(model->property("count").toInt(), 0);
+}
+
+TEST_F(RuntimeComposites, CommandPaletteDismissesAndActivatesAfterClosing) {
+  auto root = create(R"(
+import QtQuick
+import QtQuick.Controls as C
+import Holonight.Core
+import Holonight.Controls
+C.ApplicationWindow {
+    width: 420; height: 280; visible: true
+    property int calls: 0
+    HnCommandPalette {
+        id: popup
+        objectName: "palettePopup"
+        commandModel: HnCommandModel {
+            HnCommand { commandId: "first"; title: "One" }
+            HnCommand { commandId: "second"; title: "Two"; onTriggered: calls += popup.visible ? 100 : 1 }
+        }
+    }
+})");
+  ASSERT_TRUE(root);
+  auto* window = qobject_cast<QQuickWindow*>(root.get());
+  auto* popup = root->findChild<QObject*>("palettePopup");
+  ASSERT_NE(popup, nullptr);
+  auto open = [&] {
+    QMetaObject::invokeMethod(popup, "open");
+    return QTest::qWaitFor([&] {
+      return popup->property("opened").toBool() && window->activeFocusItem() &&
+             window->activeFocusItem()->objectName() == "commandQuery";
+    });
+  };
+  ASSERT_TRUE(open());
+  QTest::keyClick(window, Qt::Key_W);
+  QTest::keyClick(window, Qt::Key_Escape);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return !popup->property("visible").toBool(); }));
+  ASSERT_TRUE(open());
+  QTest::keyClick(window, Qt::Key_Down);
+  QTest::keyClick(window, Qt::Key_Return);
+  EXPECT_TRUE(QTest::qWaitFor([&] { return root->property("calls").toInt() == 1; }));
+}
+
+TEST_F(CoreIsolation, DynamicCommandsTrackAvailabilityAndLifetime) {
+  auto root = create(R"(
+import QtQuick
+import Holonight.Core
+Item {
+    property HnCommandModel commands: HnCommandModel {
+        HnCommand { commandId: "first"; title: "First" }
+    }
+    property HnCommand extra: HnCommand {
+        commandId: "extra"
+        title: "Second"
+        onTriggered: commands.unregisterCommand(extra)
+    }
+    property Component factory: Component { HnCommand { commandId: "temporary"; title: "Temporary" } }
+    property var temporary
+    function exercise() {
+        if (!commands.registerCommand(extra) || commands.registerCommand(extra))
+            return false
+        commands.moveSelection(1)
+        extra.title = "Changed"
+        if (commands.currentCommandId !== "extra")
+            return false
+        extra.enabled = false
+        if (commands.activate("extra") || commands.currentCommandId !== "first")
+            return false
+        extra.visible = false
+        if (commands.count !== 1)
+            return false
+        extra.visible = true
+        extra.enabled = true
+        if (!commands.activate("extra") || commands.count !== 1)
+            return false
+        temporary = factory.createObject(this)
+        return commands.registerCommand(temporary)
+    }
+})");
+  ASSERT_TRUE(root);
+  QVariant success;
+  QTest::ignoreMessage(QtWarningMsg, "HnCommandModel: missing or duplicate command ID");
+  ASSERT_TRUE(QMetaObject::invokeMethod(root.get(), "exercise", Q_RETURN_ARG(QVariant, success)));
+  ASSERT_TRUE(success.toBool());
+  auto* model = objectProperty(root.get(), "commands");
+  ASSERT_NE(model, nullptr);
+  EXPECT_EQ(model->property("count").toInt(), 2);
+  auto* temporary = objectProperty(root.get(), "temporary");
+  ASSERT_NE(temporary, nullptr);
+  temporary->deleteLater();
+  EXPECT_TRUE(QTest::qWaitFor([&] { return model->property("count").toInt() == 1; }));
+}

@@ -89,6 +89,8 @@ qt_add_qml_module(holonight_core_qml
         hnwindowpalette.h
         hnwindowpalette.cpp
         hnnavigation.h
+        hncommand.h
+        hncommand.cpp
         hninputinteraction.h
         hninputinteraction.cpp
         hnmetrics.h
@@ -135,6 +137,7 @@ set(HOLONIGHT_CONTROLS_PUBLIC_QML_FILES
     controls/HnAppTitle.qml
     controls/HnHeaderBar.qml
     controls/HnSearchField.qml
+    controls/HnCommandPalette.qml
     controls/HnIconComboBox.qml
     controls/HnTextArea.qml
     controls/HnFormField.qml

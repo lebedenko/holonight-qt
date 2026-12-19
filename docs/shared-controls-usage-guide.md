@@ -374,3 +374,8 @@ Shared `HnApplicationWindow` and Holonight-styled `ApplicationWindow` request at
 of the application canvas relative to compositor decorations. Higher channel precision
 and other requested format fields are retained. Renderer selection and semantic palette
 roles are unchanged; the canvas uses `background` (`QPalette::Window`).
+
+## Command palette
+
+Use [HnCommandPalette with HnCommandModel](sdd/command-palette.md) for a
+searchable action popup. Custom presenters can use the model independently.

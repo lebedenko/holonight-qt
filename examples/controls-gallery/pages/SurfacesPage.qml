@@ -15,6 +15,17 @@ Controls.ScrollView {
     objectName: "SurfacesPage"
 
     contentWidth: availableWidth
+    HnCommandPalette {
+        id: paletteDemo
+        commandModel: HnCommandModel {
+            HnCommand {
+                commandId: "gallery.greet"
+                title: qsTr("Show Greeting")
+                aliases: ["hello"]
+                onTriggered: result.rawText = qsTr("Hello from the command palette")
+            }
+        }
+    }
 
     ColumnLayout {
         width: parent.width
@@ -41,6 +52,13 @@ Controls.ScrollView {
         HnIcon { source: "qrc:/qt/qml/Holonight/Controls/assets/folder.svg"; size: 32; Layout.leftMargin: 32 }
 
         HnLabel { role: HnTypographyRole.Title; rawText: "HnSurfaceFrame"; Layout.leftMargin: 32 }
+
+        Controls.Button {
+            Layout.leftMargin: 32
+            text: qsTr("Open Command Palette")
+            onClicked: paletteDemo.open()
+        }
+        HnLabel { id: result; Layout.leftMargin: 32 }
 
         SurfaceHierarchyExample {
             Layout.fillWidth: true
