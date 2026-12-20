@@ -6,6 +6,7 @@
 #include "holonight/palette.h"
 
 namespace Holonight::detail {
+QColor interactionFill(const QColor& base, const QColor& text, bool pressed);
 ColorTokens schemeDefaults(ThemeSchemeKind scheme);
 void finalizeAccent(ColorTokens& tok);
 }  // namespace Holonight::detail

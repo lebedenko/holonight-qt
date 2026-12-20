@@ -37,15 +37,18 @@ See [umbrella theme usage](https://github.com/lebedenko/holonight/blob/main/docs
 
 | Pattern | Control | Committed state |
 |---|---|---|
-| Navigation | `HnNavigationDelegate` | Solid row with a leading edge |
+| Navigation | `HnNavigationDelegate` | Continuous solid fill |
 | Descriptive row | `HnListDelegate`, `HnActionDelegate` | Solid row including metadata and semantic icons |
 | Dropdown | `ComboBox`, `HnIconComboBox` | Solid `currentIndex`, independent keyboard ring at `highlightedIndex` |
 | Elevated or visual choice | `HnCardDelegate`, `HnThumbnailDelegate`, `HnChoiceCard` | Quiet selection with an outline |
 | Mutually exclusive mode | `HnSegmentedControl` | Checked segment |
 
 Shared list rows combine `highlighted`, `checked` and, by default,
-`ListView.isCurrentItem`. All three selection styles keep the solid fill
-through hover and press. When current means cursor, set `currentItemSelects: false`.
+`ListView.isCurrentItem`. Use the default Fill for list and navigation rows.
+Standard item and dropdown delegates share their control corners and continuous
+accent fill through hover and press. Reserve AccentEdge and Outline for
+specialized controls and compatibility. Use highlighted buttons for primary
+actions and let the style derive feedback from each resting fill. When current means cursor, set `currentItemSelects: false`.
 Bind `keyboardCursor` independently, including on the committed row.
 See [navigation](navigation.md).
 

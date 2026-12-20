@@ -3,6 +3,7 @@
 
 #include "../style/holonightstyle.h"
 #include "holonight/palette.h"
+#include "palette_p.h"
 #include "themeresolver.h"
 
 #include <QApplication>
@@ -66,6 +67,23 @@ TEST_F(DrawPrimitiveTest, PanelButtonCommand_Normal) {
 TEST_F(DrawPrimitiveTest, PanelButtonCommand_Focused) {
   auto opt = makeOpt(QStyle::State_Enabled | QStyle::State_HasFocus);
   style_.drawPrimitive(QStyle::PE_PanelButtonCommand, &opt, &painter_);
+}
+
+TEST_F(DrawPrimitiveTest, NeutralButtonUsesSharedInteractionFills) {
+  const auto tok = resolvedDefaultTokens();
+  for (const bool pressed : {false, true}) {
+    QImage image(80, 32, QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    QStyleOptionButton opt;
+    opt.rect = image.rect();
+    opt.state = QStyle::State_Enabled | (pressed ? QStyle::State_Sunken : QStyle::State_MouseOver);
+    opt.palette = style_.standardPalette();
+    style_.drawPrimitive(QStyle::PE_PanelButtonCommand, &opt, &painter);
+    painter.end();
+    EXPECT_EQ(image.pixelColor(image.rect().center()),
+              Holonight::detail::interactionFill(tok.surfaceRaised, tok.textPrimary, pressed));
+  }
 }
 
 TEST_F(DrawPrimitiveTest, PanelButtonCommand_DefaultButtonPaintsPrimary) {

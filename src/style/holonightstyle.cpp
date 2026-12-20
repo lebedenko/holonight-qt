@@ -3,6 +3,7 @@
 
 #include "holonightstyle.h"
 
+#include "palette_p.h"
 #include "shaperesolver.h"
 #include "themeresolver.h"
 #ifdef HOLONIGHT_QT5_PROBE
@@ -581,7 +582,11 @@ void HoloniightStyle::drawControl(ControlElement element, const QStyleOption* op
       if (btnOpt != nullptr && (btnOpt->features & QStyleOptionButton::DefaultButton) != 0U) {
         const auto& tok = tokens();
         QStyleOptionButton labelOpt = *btnOpt;
-        labelOpt.palette.setColor(QPalette::ButtonText, tok.onPrimary);
+        const auto group = labelOpt.palette.currentColorGroup();
+        const auto foreground = labelOpt.palette.isBrushSet(group, QPalette::HighlightedText)
+                                    ? labelOpt.palette.color(group, QPalette::HighlightedText)
+                                    : tok.onPrimary;
+        labelOpt.palette.setColor(group, QPalette::ButtonText, foreground);
         QProxyStyle::drawControl(element, &labelOpt, painter, widget);
         return;
       }
@@ -939,23 +944,16 @@ void HoloniightStyle::drawPanelButtonImpl(const QStyleOption* option, QPainter* 
   const auto* btnOpt = qstyleoption_cast<const QStyleOptionButton*>(option);
   const bool isDefault = btnOpt != nullptr && (btnOpt->features & QStyleOptionButton::DefaultButton) != 0U;
 
-  QColor fill;
-  if (isDefault) {
-    if (pressed) {
-      fill = tok.primaryPressed;
-    } else if (hovered) {
-      fill = tok.primaryHover;
-    } else {
-      fill = tok.primary;
-    }
-  } else {
-    if (pressed) {
-      fill = tok.surface;
-    } else if (hovered) {
-      fill = tok.surfaceHover;
-    } else {
-      fill = tok.surfaceRaised;
-    }
+  const auto role = isDefault ? QPalette::Highlight : QPalette::Button;
+  const auto textRole = isDefault ? QPalette::HighlightedText : QPalette::ButtonText;
+  const auto group = option->palette.currentColorGroup();
+  const auto effective = [&](QPalette::ColorRole key, const QColor& fallback) {
+    return option->palette.isBrushSet(group, key) ? option->palette.color(group, key) : fallback;
+  };
+  QColor fill = effective(role, isDefault ? tok.primary : tok.surfaceRaised);
+  if ((option->state & State_Enabled) && (pressed || hovered)) {
+    const auto text = effective(textRole, isDefault ? tok.onPrimary : tok.textPrimary);
+    fill = Holonight::detail::interactionFill(fill, text, pressed);
   }
   const int borderWidth = 1;
   painter->setPen(QPen{focused ? tok.borderFocus : tok.borderPassive, static_cast<qreal>(borderWidth)});

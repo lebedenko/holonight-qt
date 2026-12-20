@@ -5,6 +5,7 @@
 
 #include "appearancecontext.h"
 #include "holonight/appearance_reader.h"
+#include "palette_p.h"
 #include "themeresolver.h"
 
 #include <QGuiApplication>
@@ -115,7 +116,10 @@ QVariantMap ControlPalette::colors() const {
   direct("surface", QPalette::Base, tokens_.surface);
   direct("surfaceElevated", QPalette::AlternateBase, tokens_.surfaceElevated);
   direct("surfaceRaised", QPalette::Button, tokens_.surfaceRaised);
-  direct("buttonPressed", QPalette::Button, tokens_.surface);
+  const auto buttonFill = [&](bool pressed) {
+    return Holonight::detail::interactionFill(tokens_.surfaceRaised, tokens_.textPrimary, pressed);
+  };
+  direct("buttonPressed", QPalette::Button, buttonFill(true));
   direct("disabledAccent", QPalette::Highlight, tokens_.textDisabled);
   direct("disabledOnPrimary", QPalette::HighlightedText, tokens_.textDisabled);
   direct("disabledBorder", QPalette::Mid, tokens_.textDisabled);
@@ -136,7 +140,7 @@ QVariantMap ControlPalette::colors() const {
   direct("tooltipBase", QPalette::ToolTipBase, tokens_.surfaceRaised);
   direct("tooltipText", QPalette::ToolTipText, tokens_.textPrimary);
   direct("selection", QPalette::Highlight, tokens_.primary);
-  derived("buttonHover", QPalette::Button, QPalette::ButtonText, 0.1, tokens_.surfaceHover);
+  derived("buttonHover", QPalette::Button, QPalette::ButtonText, 0.1, buttonFill(false));
   derived("surfaceHover", fill, text, 0.1, tokens_.surfaceHover);
   derived("primaryHover", QPalette::Highlight, QPalette::HighlightedText, 0.1, tokens_.primaryHover);
   derived("primaryPressed", QPalette::Highlight, QPalette::Base, 0.2, tokens_.primaryPressed);

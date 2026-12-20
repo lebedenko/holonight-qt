@@ -18,7 +18,6 @@ HnSelectableDelegate {
     readonly property alias leadingItem: leadingLoader.item
     readonly property alias trailingItem: trailingLoader.item
 
-    selectionStyle: HnSelectableDelegate.AccentEdge
     Accessible.name: root.title
 
     contentItem: RowLayout {

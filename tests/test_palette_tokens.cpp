@@ -310,7 +310,6 @@ TEST(HoloNightDayTokens, DocumentedColorValues) {
   EXPECT_EQ(tok.surfaceHover.rgb(), QColor(0xe3, 0xeb, 0xf5).rgb());
   EXPECT_EQ(tok.textPrimary.rgb(), QColor(0x1f, 0x23, 0x35).rgb());
   EXPECT_EQ(tok.primary.rgb(), QColor(0x2f, 0x6f, 0xe4).rgb());
-  EXPECT_EQ(tok.primaryHover.rgb(), QColor(0x00, 0x7f, 0xb0).rgb());
   EXPECT_EQ(tok.borderFocus.rgb(), QColor(0x00, 0xa6, 0xd6).rgb());
   EXPECT_EQ(tok.error.rgb(), QColor(0xd9, 0x3f, 0x5c).rgb());
   EXPECT_EQ(tok.warning.rgb(), QColor(0xc4, 0x7a, 0x1c).rgb());
@@ -346,8 +345,6 @@ TEST(SchemeCatalog, HoloNightDarkMatchesDocumentedValues) {
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#5B6678")));
   EXPECT_EQ(tok.textInverse, QColor(QStringLiteral("#0F141C")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#5EA2FF")));
-  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#77B2FF")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#438CEB")));
   EXPECT_EQ(tok.onPrimary, QColor(QStringLiteral("#081018")));
   EXPECT_EQ(tok.borderSubtle, QColor(QStringLiteral("#263241")));
   EXPECT_EQ(tok.borderPassive, QColor(QStringLiteral("#36465A")));
@@ -377,8 +374,6 @@ TEST(SchemeCatalog, HoloNightLightMatchesDocumentedValues) {
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#A7B1BF")));
   EXPECT_EQ(tok.textInverse, QColor(QStringLiteral("#EEF3F8")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#3E7BDB")));
-  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#4C8BEF")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#4474C4")));
   EXPECT_EQ(tok.onPrimary, QColor(QStringLiteral("#000000")));
   EXPECT_EQ(tok.borderSubtle, QColor(QStringLiteral("#D6DEE8")));
   EXPECT_EQ(tok.borderPassive, QColor(QStringLiteral("#B7C3D2")));
@@ -420,8 +415,6 @@ TEST(SchemeCatalog, HoloNightMochaMatchesCatppuccinValues) {
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#A6ADC8")));
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#6C7086")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#89B4FA")));
-  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#89DCEB")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#74C7EC")));
   EXPECT_EQ(tok.borderFocus, QColor(QStringLiteral("#B4BEFE")));
   EXPECT_EQ(tok.error, QColor(QStringLiteral("#F38BA8")));
   EXPECT_EQ(tok.warning, QColor(QStringLiteral("#F9E2AF")));
@@ -444,8 +437,6 @@ TEST(SchemeCatalog, HoloNightLatteMatchesCatppuccinValues) {
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#6C6F85")));
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#9CA0B0")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#1E66F5")));
-  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#037FB0")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#1A8294")));
   EXPECT_EQ(tok.borderFocus, QColor(QStringLiteral("#7287FD")));
   EXPECT_EQ(tok.error, QColor(QStringLiteral("#D20F39")));
   EXPECT_EQ(tok.warning, QColor(QStringLiteral("#DF8E1D")));
@@ -468,8 +459,6 @@ TEST(SchemeCatalog, HoloNightEmberMatchesGruvboxValues) {
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#bdae93")));
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#928374")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#8ec07c")));
-  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#a8d3c5")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#83a598")));
   EXPECT_EQ(tok.borderFocus, QColor(QStringLiteral("#fabd2f")));
   EXPECT_EQ(tok.error, QColor(QStringLiteral("#ff6550")));
   EXPECT_EQ(tok.warning, QColor(QStringLiteral("#fe8019")));
@@ -492,8 +481,6 @@ TEST(SchemeCatalog, HoloNightSolMatchesGruvboxValues) {
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#665c54")));
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#928374")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#076678")));
-  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#438083")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#054955")));
   EXPECT_EQ(tok.borderFocus, QColor(QStringLiteral("#9e3202")));
   EXPECT_EQ(tok.error, QColor(QStringLiteral("#9d0006")));
   EXPECT_EQ(tok.warning, QColor(QStringLiteral("#9e3202")));
@@ -559,8 +546,6 @@ TEST(SchemeCatalog, CyberDMatchesFileValues) {
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#6B7596")));
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#424A63")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#39D5FF")));
-  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#6BE4FF")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#1FAEDB")));
   EXPECT_EQ(tok.borderFocus, QColor(QStringLiteral("#00E1FF")));
   EXPECT_EQ(tok.error, QColor(QStringLiteral("#F92838")));
   EXPECT_EQ(tok.warning, QColor(QStringLiteral("#FEA257")));
@@ -583,8 +568,6 @@ TEST(SchemeCatalog, CyberLMatchesFileValues) {
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#7A85A8")));
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#AEB6CE")));
   EXPECT_EQ(tok.primary, QColor(QStringLiteral("#0E9BD6")));
-  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#12B4F2")));
-  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#0F7DAC")));
   EXPECT_EQ(tok.borderFocus, QColor(QStringLiteral("#008FC4")));
   EXPECT_EQ(tok.error, QColor(QStringLiteral("#E11D48")));
   EXPECT_EQ(tok.warning, QColor(QStringLiteral("#C2710C")));

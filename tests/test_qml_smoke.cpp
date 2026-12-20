@@ -4,6 +4,7 @@
 #include "hnseparatoralignment.h"
 #include "holonight/metrics.h"
 #include "holonight/palette.h"
+#include "palette_p.h"
 #include "themeresolver.h"
 
 #include <QByteArray>
@@ -280,7 +281,7 @@ TEST_F(QmlSmoke, Button_HoverEnabledAndStateColors) {
   // Default button colors
   EXPECT_EQ(defaultBtn->property("background").value<QObject*>()->property("color").value<QColor>(), tok.surfaceRaised);
   EXPECT_EQ(defaultPressedBtn->property("background").value<QObject*>()->property("color").value<QColor>(),
-            tok.surface);
+            Holonight::detail::interactionFill(tok.surfaceRaised, tok.textPrimary, true));
 
   // Primary button colors
   EXPECT_EQ(primaryBtn->property("background").value<QObject*>()->property("color").value<QColor>(), tok.primary);
@@ -1354,11 +1355,12 @@ TEST_P(ComboBoxGeometry, ReportsUnsupportedPopupTransforms) {
   EXPECT_FALSE(object->property("rotated").value<QObject*>()->property("popupTransformSupported").toBool());
 }
 
-TEST_F(QmlSmoke, ComboBox_DelegateCornersFollowPopupInnerRadius) {
+TEST_P(ComboBoxGeometry, AllDelegateCornersFollowControlRadius) {
   QQmlComponent comp = QQmlComponent{&engine_};
-  comp.setData(R"(
+  comp.setData(QString{R"(
     import QtQuick
-    import Holonight
+    import Holonight as H
+    import Holonight.Controls
     Window {
       width: 320
       height: 240
@@ -1367,11 +1369,13 @@ TEST_F(QmlSmoke, ComboBox_DelegateCornersFollowPopupInnerRadius) {
       function openPopup() { combo.popup.open() }
       function delegateRadius(index, propertyName) {
         const delegate = combo.popup.contentItem.itemAtIndex(index)
-        return delegate ? delegate[propertyName] : -1
+        return delegate ? delegate.background[propertyName] : -1
       }
-      ComboBox { id: combo; model: ["first", "middle", "last"] }
+      %TYPE% { id: combo; model: ["first", "middle", "last"] }
     }
-  )",
+  )"}
+                   .replace(QStringLiteral("%TYPE%"), GetParam())
+                   .toUtf8(),
                QUrl{});
   ASSERT_EQ(comp.status(), QQmlComponent::Ready) << comp.errorString().toStdString();
   std::unique_ptr<QObject> object{comp.create()};
@@ -1386,21 +1390,13 @@ TEST_F(QmlSmoke, ComboBox_DelegateCornersFollowPopupInnerRadius) {
                                           Q_ARG(QVariant, QString::fromLatin1(property_name))));
     return result.toReal();
   };
-  auto* combo = object->property("combo").value<QObject*>();
-  ASSERT_NE(combo, nullptr);
-  auto* popup = combo->property("popup").value<QObject*>();
-  ASSERT_NE(popup, nullptr);
-  auto* background = popup->property("background").value<QObject*>();
-  ASSERT_NE(background, nullptr);
-  const qreal inner_radius =
-      (std::max)(0.0, background->property("semanticRadius").toReal() - popup->property("padding").toReal());
-
-  EXPECT_DOUBLE_EQ(radius(0, "topLeftRadius"), inner_radius);
-  EXPECT_DOUBLE_EQ(radius(0, "bottomLeftRadius"), 0.0);
-  EXPECT_DOUBLE_EQ(radius(1, "topLeftRadius"), 0.0);
-  EXPECT_DOUBLE_EQ(radius(1, "bottomRightRadius"), 0.0);
-  EXPECT_DOUBLE_EQ(radius(2, "topRightRadius"), 0.0);
-  EXPECT_DOUBLE_EQ(radius(2, "bottomRightRadius"), inner_radius);
+  const auto expected = radius(0, "semanticRadius");
+  ASSERT_GT(expected, 0.0);
+  for (int index = 0; index < 3; ++index) {
+    for (const auto* corner : {"topLeftRadius", "topRightRadius", "bottomLeftRadius", "bottomRightRadius"}) {
+      EXPECT_DOUBLE_EQ(radius(index, corner), expected);
+    }
+  }
 }
 
 TEST_P(ComboBoxGeometry, BoundsPopupByModelAndMaximumVisibleItems) {
@@ -4007,7 +4003,7 @@ TEST_F(QmlSmoke, Controls_ListDelegateLeadingContentAlignmentPolicy) {
   EXPECT_EQ(leading_loader->property("effectiveAlignment").toInt(), root->property("alignVCenter").toInt());
 }
 
-TEST_F(QmlSmoke, Controls_SolidSelectionKeepsNavigationAccent) {
+TEST_F(QmlSmoke, Controls_SolidSelectionHasContinuousFillAndIndependentFocus) {
   QQmlComponent comp = QQmlComponent{&engine_};
   comp.setData(R"(
     import QtQuick
@@ -4057,7 +4053,8 @@ TEST_F(QmlSmoke, Controls_SolidSelectionKeepsNavigationAccent) {
   window->requestUpdate();
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   const QImage rendered = window->grabWindow();
-  EXPECT_EQ(rendered.pixelColor(1, 20), tok.onPrimary);
+  EXPECT_EQ(rendered.pixelColor(1, 20), tok.primary);
+  EXPECT_EQ(rendered.pixelColor(1, 68), tok.primary);
   EXPECT_EQ(rendered.pixelColor(8, 35), tok.primary);
   EXPECT_EQ(rendered.pixelColor(8, 35), rendered.pixelColor(120, 35));
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
+#include "palette_p.h"
 #include "themeresolver.h"
 
 #include <QFile>
@@ -437,6 +438,43 @@ Window {
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(80, y + 12));
     EXPECT_FALSE(ring->isVisible());
   }
+}
+
+TEST_F(QuickPalette, ButtonPixelsMatchWidgetInteractionFills) {
+  const auto tok = appearanceTokens();
+  auto scene = create(R"(
+import QtQuick
+import Holonight
+Window {
+    visible: true
+    width: 240
+    height: 80
+    Button { width: 80; height: 40; hoverEnabled: false }
+    Button { objectName: "neutral"; x: 80; width: 80; height: 40 }
+    Button { x: 160; width: 80; height: 40; down: true }
+    Button { y: 40; width: 80; height: 40; highlighted: true }
+    Button { objectName: "primary"; x: 80; y: 40; width: 80; height: 40; highlighted: true }
+    Button { x: 160; y: 40; width: 80; height: 40; highlighted: true; down: true }
+})");
+  auto* window = qobject_cast<QQuickWindow*>(scene.get());
+  ASSERT_TRUE(window);
+  for (const auto* name : {"neutral", "primary"}) {
+    auto* control = window->findChild<QQuickControl*>(name);
+    ASSERT_TRUE(control);
+    control->setHovered(true);
+  }
+  const auto hover = Holonight::detail::interactionFill(tok.surfaceRaised, tok.textPrimary, false);
+  const auto press = Holonight::detail::interactionFill(tok.surfaceRaised, tok.textPrimary, true);
+  QImage pixels;
+  ASSERT_TRUE(QTest::qWaitFor([&] {
+    pixels = window->grabWindow();
+    return !pixels.isNull() && logicalPixel(pixels, window, 120, 20) == hover &&
+           logicalPixel(pixels, window, 120, 60) == tok.primaryHover;
+  }));
+  EXPECT_EQ(logicalPixel(pixels, window, 40, 20), tok.surfaceRaised);
+  EXPECT_EQ(logicalPixel(pixels, window, 200, 20), press);
+  EXPECT_EQ(logicalPixel(pixels, window, 40, 60), tok.primary);
+  EXPECT_EQ(logicalPixel(pixels, window, 200, 60), tok.primaryPressed);
 }
 
 TEST_F(QuickPalette, DefaultSemanticColorsRemainExact) {

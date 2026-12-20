@@ -14,11 +14,12 @@ namespace Holonight {
 
 namespace {
 
+double linear(int channel) {
+  const double c = channel / 255.0;
+  return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+}
+
 double luminance(const QColor& color) {
-  auto linear = [](int channel) {
-    const double c = channel / 255.0;
-    return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
-  };
   return 0.2126 * linear(color.red()) + 0.7152 * linear(color.green()) + 0.0722 * linear(color.blue());
 }
 
@@ -28,21 +29,41 @@ double contrast(double first, double second) {
 
 constexpr double kTextContrast = 4.5;
 
-QColor interactionFill(const QColor& fill, double foreground, const QColor& base, const QColor& other) {
-  if (contrast(foreground, luminance(fill)) >= kTextContrast) {
-    return fill;
-  }
-  // Test rounded RGB channels at each 8-bit weight, keeping both feedback states distinct.
-  const int target = contrast(foreground, 0) > contrast(foreground, 1) ? 0 : 255;
-  for (int weight = 1; weight <= 255; ++weight) {
-    auto mix = [=](int channel) { return (channel * (255 - weight) + target * weight + 127) / 255; };
-    const QColor candidate(mix(fill.red()), mix(fill.green()), mix(fill.blue()));
-    if (candidate.rgb() != base.rgb() && candidate.rgb() != other.rgb() &&
-        contrast(foreground, luminance(candidate)) >= kTextContrast) {
-      return candidate;
+// Moving L while scaling both OKLab opponent channels by the same factor
+// preserves OKLCH hue. Reduce chroma only when the target leaves sRGB.
+QColor shifted(const QColor& base, double delta) {
+  const double r = linear(base.red()), g = linear(base.green()), b = linear(base.blue());
+  const double l = std::cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const double m = std::cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const double s = std::cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const double lightness = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const double target = lightness + delta;
+  if (target <= 0 || target >= 1) return {};
+
+  double low = 0, high = 1;
+  QColor result;
+  for (int i = 0; i < 13; ++i) {
+    const double scale = i == 0 ? 1 : (low + high) / 2;
+    auto channel = [&](double component) {
+      const double value = target + scale * (component - lightness);
+      return value * value * value;
+    };
+    const double x = channel(l), y = channel(m), z = channel(s);
+    const double red = 4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z;
+    const double green = -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z;
+    const double blue = -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z;
+    if (std::min({red, green, blue}) < 0 || std::max({red, green, blue}) > 1) {
+      high = scale;
+      continue;
     }
+    auto encode = [](double value) {
+      return qRound(255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * std::pow(value, 1 / 2.4) - 0.055));
+    };
+    result = QColor(encode(red), encode(green), encode(blue), base.alpha());
+    if (i == 0) break;
+    low = scale;
   }
-  return QColor(target, target, target);
+  return result;
 }
 
 QColor colorWithAlpha(const QString& value, int alpha) {
@@ -68,8 +89,6 @@ ColorTokens holoNightDarkTokens() {
   tok.textInverse = QColor{QStringLiteral("#0F141C")};
 
   tok.primary = QColor{QStringLiteral("#5EA2FF")};
-  tok.primaryHover = QColor{QStringLiteral("#77B2FF")};
-  tok.primaryPressed = QColor{QStringLiteral("#438CEB")};
   tok.onPrimary = QColor{QStringLiteral("#081018")};
 
   tok.borderSubtle = QColor{QStringLiteral("#263241")};
@@ -142,8 +161,6 @@ ColorTokens holoNightLightTokens() {
   tok.textInverse = QColor{QStringLiteral("#EEF3F8")};
 
   tok.primary = QColor{QStringLiteral("#3E7BDB")};
-  tok.primaryHover = QColor{QStringLiteral("#4C8BEF")};
-  tok.primaryPressed = QColor{QStringLiteral("#3266BE")};
   tok.onPrimary = QColor{QStringLiteral("#FFFFFF")};
 
   tok.borderSubtle = QColor{QStringLiteral("#D6DEE8")};
@@ -216,8 +233,6 @@ ColorTokens catppuccinMochaTokens() {
   tok.textInverse = QColor{QStringLiteral("#4C4F69")};
 
   tok.primary = QColor{QStringLiteral("#89B4FA")};
-  tok.primaryHover = QColor{QStringLiteral("#89DCEB")};
-  tok.primaryPressed = QColor{QStringLiteral("#74C7EC")};
   tok.onPrimary = QColor{QStringLiteral("#11111B")};
 
   tok.borderSubtle = QColor{QStringLiteral("#313244")};
@@ -290,8 +305,6 @@ ColorTokens catppuccinLatteTokens() {
   tok.textInverse = QColor{QStringLiteral("#CDD6F4")};
 
   tok.primary = QColor{QStringLiteral("#1E66F5")};
-  tok.primaryHover = QColor{QStringLiteral("#04A5E5")};
-  tok.primaryPressed = QColor{QStringLiteral("#209FB5")};
   tok.onPrimary = QColor{QStringLiteral("#FFFFFF")};
 
   tok.borderSubtle = QColor{QStringLiteral("#CCD0DA")};
@@ -363,10 +376,8 @@ ColorTokens tokyoNightStormTokens() {
   tok.textDisabled = QColor{0x3b, 0x3f, 0x58};   // #3b3f58
   tok.textInverse = QColor{0xc0, 0xca, 0xf5};    // #c0caf5
 
-  tok.primary = QColor{0x7a, 0xa2, 0xf7};         // #7aa2f7
-  tok.primaryHover = QColor{0x4d, 0xe9, 0xff};    // #4de9ff  L=65%
-  tok.primaryPressed = QColor{0x5d, 0x7f, 0xc7};  // #5d7fc7
-  tok.onPrimary = QColor{0x1a, 0x1b, 0x26};       // #1a1b26  dark text on selection fill
+  tok.primary = QColor{0x7a, 0xa2, 0xf7};    // #7aa2f7
+  tok.onPrimary = QColor{0x1a, 0x1b, 0x26};  // #1a1b26  dark text on selection fill
 
   tok.borderSubtle = QColor{0x2f, 0x35, 0x4d};       // #2f354d
   tok.borderPassive = QColor{0x56, 0x5f, 0x89};      // #565f89  passive frame border
@@ -438,8 +449,6 @@ ColorTokens tokyoNightDayTokens() {
   tok.textInverse = QColor{0xc0, 0xca, 0xf5};
 
   tok.primary = QColor{0x2f, 0x6f, 0xe4};
-  tok.primaryHover = QColor{0x00, 0x8f, 0xc7};
-  tok.primaryPressed = QColor{0x27, 0x57, 0xb8};
   tok.onPrimary = QColor{0xff, 0xff, 0xff};
 
   tok.borderSubtle = QColor{0xd6, 0xde, 0xec};
@@ -512,8 +521,6 @@ ColorTokens gruvboxEmberTokens() {
   tok.textInverse = QColor{QStringLiteral("#282828")};
 
   tok.primary = QColor{QStringLiteral("#8ec07c")};
-  tok.primaryHover = QColor{QStringLiteral("#a8d3c5")};
-  tok.primaryPressed = QColor{QStringLiteral("#83a598")};
   tok.onPrimary = QColor{QStringLiteral("#1d2021")};
 
   tok.borderSubtle = QColor{QStringLiteral("#3c3836")};
@@ -586,8 +593,6 @@ ColorTokens gruvboxSolTokens() {
   tok.textInverse = QColor{QStringLiteral("#fbf1c7")};
 
   tok.primary = QColor{QStringLiteral("#076678")};
-  tok.primaryHover = QColor{QStringLiteral("#458588")};
-  tok.primaryPressed = QColor{QStringLiteral("#054955")};
   tok.onPrimary = QColor{QStringLiteral("#ffffff")};
 
   tok.borderSubtle = QColor{QStringLiteral("#ebdbb2")};
@@ -660,8 +665,6 @@ ColorTokens holoNightCyberDTokens() {
   tok.textInverse = QColor{QStringLiteral("#E6ECFF")};
 
   tok.primary = QColor{QStringLiteral("#39D5FF")};
-  tok.primaryHover = QColor{QStringLiteral("#6BE4FF")};
-  tok.primaryPressed = QColor{QStringLiteral("#1FAEDB")};
   tok.onPrimary = QColor{QStringLiteral("#05070D")};
 
   tok.borderSubtle = QColor{QStringLiteral("#18202F")};
@@ -717,8 +720,6 @@ ColorTokens holoNightCyberLTokens() {
   tok.textInverse = QColor{QStringLiteral("#E6ECFF")};
 
   tok.primary = QColor{QStringLiteral("#0E9BD6")};
-  tok.primaryHover = QColor{QStringLiteral("#12B4F2")};
-  tok.primaryPressed = QColor{QStringLiteral("#0A7AAA")};
   tok.onPrimary = QColor{QStringLiteral("#FFFFFF")};
 
   tok.borderSubtle = QColor{QStringLiteral("#DDE3F0")};
@@ -774,8 +775,6 @@ ColorTokens holoNightDraculaTokens() {
   tok.textInverse = QColor{QStringLiteral("#282A36")};
 
   tok.primary = QColor{QStringLiteral("#BD93F9")};
-  tok.primaryHover = QColor{QStringLiteral("#CFAAFF")};
-  tok.primaryPressed = QColor{QStringLiteral("#A470ED")};
   tok.onPrimary = QColor{QStringLiteral("#1E1F29")};
 
   tok.borderSubtle = QColor{QStringLiteral("#343746")};
@@ -831,8 +830,6 @@ ColorTokens holoNightAlucardTokens() {
   tok.textInverse = QColor{QStringLiteral("#FFFBEB")};
 
   tok.primary = QColor{QStringLiteral("#644AC9")};
-  tok.primaryHover = QColor{QStringLiteral("#765ED6")};
-  tok.primaryPressed = QColor{QStringLiteral("#5137B3")};
   tok.onPrimary = QColor{QStringLiteral("#FFFFFF")};
 
   tok.borderSubtle = QColor{QStringLiteral("#E3DDC7")};
@@ -886,8 +883,6 @@ ColorTokens nordFrostTokens() {
   tok.textDisabled = QColor{QStringLiteral("#7B879D")};
   tok.textInverse = QColor{QStringLiteral("#2E3440")};
   tok.primary = QColor{QStringLiteral("#88C0D0")};
-  tok.primaryHover = QColor{QStringLiteral("#8FBCBB")};
-  tok.primaryPressed = QColor{QStringLiteral("#88A9C8")};
   tok.onPrimary = QColor{QStringLiteral("#2E3440")};
   tok.borderSubtle = QColor{QStringLiteral("#4C566A")};
   tok.borderPassive = QColor{QStringLiteral("#69778F")};
@@ -950,8 +945,6 @@ ColorTokens nordSnowTokens() {
   tok.textDisabled = QColor{QStringLiteral("#929CAF")};
   tok.textInverse = QColor{QStringLiteral("#ECEFF4")};
   tok.primary = QColor{QStringLiteral("#3F5F85")};
-  tok.primaryHover = QColor{QStringLiteral("#315E7A")};
-  tok.primaryPressed = QColor{QStringLiteral("#354F70")};
   tok.onPrimary = QColor{QStringLiteral("#FFFFFF")};
   tok.borderSubtle = QColor{QStringLiteral("#C2CAD7")};
   tok.borderPassive = QColor{QStringLiteral("#929CAF")};
@@ -997,8 +990,6 @@ ColorTokens everforestCanopyTokens() {
   tok.textDisabled = QColor{QStringLiteral("#7A8478")};
   tok.textInverse = QColor{QStringLiteral("#5C6A72")};
   tok.primary = QColor{QStringLiteral("#A7C080")};
-  tok.primaryHover = QColor{QStringLiteral("#83C092")};
-  tok.primaryPressed = QColor{QStringLiteral("#8DAA6D")};
   tok.onPrimary = QColor{QStringLiteral("#2D353B")};
   tok.borderSubtle = QColor{QStringLiteral("#4F585E")};
   tok.borderPassive = QColor{QStringLiteral("#7A8478")};
@@ -1061,8 +1052,6 @@ ColorTokens everforestGladeTokens() {
   tok.textDisabled = QColor{QStringLiteral("#A6B0A0")};
   tok.textInverse = QColor{QStringLiteral("#D3C6AA")};
   tok.primary = QColor{QStringLiteral("#35683A")};
-  tok.primaryHover = QColor{QStringLiteral("#2F6F61")};
-  tok.primaryPressed = QColor{QStringLiteral("#28552F")};
   tok.onPrimary = QColor{QStringLiteral("#FFFFFF")};
   tok.borderSubtle = QColor{QStringLiteral("#D6D3BE")};
   tok.borderPassive = QColor{QStringLiteral("#A6B0A0")};
@@ -1096,14 +1085,28 @@ ColorTokens everforestGladeTokens() {
 
 }  // namespace
 
+QColor detail::interactionFill(const QColor& base, const QColor& text, bool pressed) {
+  const double delta = pressed ? -0.05 : 0.025;
+  const double foreground = luminance(text);
+  const auto preferred = shifted(base, delta);
+  if (preferred.isValid() && contrast(foreground, luminance(preferred)) >= kTextContrast) {
+    return preferred;
+  }
+  const auto reverse = shifted(base, -delta);
+  if (reverse.isValid() && contrast(foreground, luminance(reverse)) >= kTextContrast) {
+    return reverse;
+  }
+  // Custom palettes can already have insufficient contrast.
+  return preferred.isValid() ? preferred : reverse;
+}
+
 void detail::finalizeAccent(ColorTokens& tok) {
   const double base = luminance(tok.primary);
   if (contrast(luminance(tok.onPrimary), base) < kTextContrast) {
     tok.onPrimary = contrast(0, base) > contrast(1, base) ? Qt::black : Qt::white;
   }
-  const double foreground = luminance(tok.onPrimary);
-  tok.primaryHover = interactionFill(tok.primaryHover, foreground, tok.primary, tok.primaryPressed);
-  tok.primaryPressed = interactionFill(tok.primaryPressed, foreground, tok.primary, tok.primaryHover);
+  tok.primaryHover = interactionFill(tok.primary, tok.onPrimary, false);
+  tok.primaryPressed = interactionFill(tok.primary, tok.onPrimary, true);
   tok.textAccent = tok.primary;
   tok.surfaceSelected = tok.primary;
   tok.surfaceSelected.setAlphaF(0.14);

@@ -212,11 +212,6 @@ C.ComboBox {
                                                 && rowModel[root.iconRole] !== undefined
                                                 ? rowModel[root.iconRole]
                                                 : root.roleValue(index, root.iconRole)
-            readonly property real popupInnerRadius: Math.max(0,
-                                                              HnAppearance.roundedRadius(HnSurfaceRole.Control,
-                                                                  root.popup.width, root.popup.height,
-                                                                  HnAppearance.revision)
-                                                              - root.popup.padding)
 
             width: root.popup.availableWidth
             height: root.delegateHeight
@@ -224,10 +219,6 @@ C.ComboBox {
             highlighted: index >= 0 && index < root.count && root.currentIndex === index
             readonly property bool keyboardCandidate: root.popup.visible && root.HnInputInteraction.keyboardInput
                             && index >= 0 && index < root.count && root.highlightedIndex === index
-            readonly property real topLeftRadius: index === 0 ? popupInnerRadius : 0
-            readonly property real topRightRadius: index === 0 ? popupInnerRadius : 0
-            readonly property real bottomLeftRadius: index === root.count - 1 ? popupInnerRadius : 0
-            readonly property real bottomRightRadius: index === root.count - 1 ? popupInnerRadius : 0
             leftPadding: HnMetrics.horizontalPadding(root.resolvedSizeRole)
                          + (delegateIcon.visible
                             ? delegateIcon.width + HnMetrics.internalSpacing(root.resolvedSizeRole)
@@ -258,10 +249,6 @@ C.ComboBox {
                 hovered: delegateRoot.hovered && delegateRoot.HnInputInteraction.hoverAllowed
                 pressed: delegateRoot.down
                 cursor: delegateRoot.keyboardCandidate
-                topLeftRadius: delegateRoot.topLeftRadius
-                topRightRadius: delegateRoot.topRightRadius
-                bottomLeftRadius: delegateRoot.bottomLeftRadius
-                bottomRightRadius: delegateRoot.bottomRightRadius
             }
 
             HnIcon {

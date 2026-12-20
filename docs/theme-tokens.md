@@ -34,8 +34,12 @@ keeps the scheme's `borderFocus` and `focusRing`, including alpha.
 
 Use one `onPrimary` for rest, hover and press. The provider retains the scheme
 foreground when it reaches 4.5:1 on the base accent, otherwise it chooses the
-higher-contrast black or white. Only failing interaction fills move toward
-black or white in 1/255 steps. See the [design and measurements](sdd/theme-usage-foundations/DESIGN.md).
+higher-contrast black or white. After accent resolution, derive `primaryHover` and
+`primaryPressed` from `primary`. Neutral buttons start at `surfaceRaised`.
+Adjust OKLCH lightness by +2.5 and −5 points respectively, reversing direction
+for contrast or lightness limits. Reduce chroma at fixed hue to fit sRGB.
+Check contrast after rounding. Keep surface and elevation roles independent.
+Explicit Quick palette overrides retain their existing RGBA blending rules.
 
 ## Structural surfaces
 

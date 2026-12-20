@@ -202,13 +202,6 @@ T.ComboBox {
             hoverEnabled: delegateRoot.HnInputInteraction.hoverAllowed
             required property int index
 
-            // The owned background supplies semanticRadius beyond QQuickItem's static metadata.
-            // qmllint disable missing-property
-            readonly property real popupInnerRadius: Math.max(0,
-                                                              root.popup.background.semanticRadius
-                                                              - root.popup.padding)
-            // qmllint enable missing-property
-
             width: root.popup.availableWidth
             height: root.delegateHeight
             // Rows have a fixed height; ItemDelegate's default vertical padding
@@ -219,10 +212,6 @@ T.ComboBox {
             highlighted: index >= 0 && index < root.count && root.currentIndex === index
             keyboardCursor: root.popup.visible && root.HnInputInteraction.keyboardInput
                             && index >= 0 && index < root.count && root.highlightedIndex === index
-            topLeftRadius: index === 0 ? popupInnerRadius : 0
-            topRightRadius: index === 0 ? popupInnerRadius : 0
-            bottomLeftRadius: index === root.count - 1 ? popupInnerRadius : 0
-            bottomRightRadius: index === root.count - 1 ? popupInnerRadius : 0
         }
     }
 }
