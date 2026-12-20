@@ -1,5 +1,21 @@
 # Shared collection navigation
 
+## Selection and keyboard feedback
+
+Bind a list's committed value to `checked` or `highlighted`. If arrows or Vim
+movement only move the candidate, set `currentItemSelects: false` and supply
+`keyboardCursor` for the keyboard target. Keep that cursor when the two coincide.
+The command palette keeps editing focus in its query and uses the current
+command as a candidate.
+
+Both dropdowns leave activation and cancellation to Qt. `currentIndex` owns the
+fill and `highlightedIndex` drives scrolling. `HnInputInteraction.keyboardInput`
+tracks non-modifier keys, genuine pointer motion and pointer activation within
+one window. Suppressing hover on popup opening does not grant keyboard authority.
+Use native visual focus for ordinary controls.
+
+## Navigation interpreter
+
 `Holonight::NavigationInterpreter` maps normalized keys to intentions and owns counts
 (saturating at INT_MAX) and the 600 ms `gg` sequence. Standard is the default;
 Vim navigation is opt-in via the shared preferences document. The shared

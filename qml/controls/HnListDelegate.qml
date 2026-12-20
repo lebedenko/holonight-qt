@@ -47,7 +47,7 @@ HnSelectableDelegate {
             HnLabel {
                 role: HnTypographyRole.Body
                 rawText: root.title
-                color: root.enabled ? HoloniightPalette.textPrimary : HoloniightPalette.textDisabled
+                color: root.contentForeground
                 elide: Text.ElideRight
                 Layout.fillWidth: true
             }
@@ -55,7 +55,7 @@ HnSelectableDelegate {
                 objectName: "hnListDelegateSubtitle"
                 role: HnTypographyRole.Caption
                 rawText: root.subtitle
-                color: root.enabled ? HoloniightPalette.textMuted : HoloniightPalette.textDisabled
+                color: root.mutedForeground
                 wrapMode: root.subtitlePresentation === HnListDelegate.SingleLine ? Text.NoWrap : Text.WordWrap
                 elide: root.subtitlePresentation === HnListDelegate.SingleLine ? Text.ElideRight : Text.ElideNone
                 maximumLineCount: root.subtitlePresentation === HnListDelegate.SingleLine ? 1 : 0x7fffffff
@@ -66,7 +66,7 @@ HnSelectableDelegate {
         HnLabel {
             role: HnTypographyRole.Caption
             rawText: root.metadata
-            color: HoloniightPalette.textSecondary
+            color: root.secondaryForeground
             visible: text.length > 0
             Layout.alignment: Qt.AlignTop
         }

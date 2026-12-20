@@ -102,8 +102,8 @@ T.ComboBox {
         implicitHeight: 32
         radius: semanticRadius
         color: (root.HnInputInteraction.hoverAllowed && root.hovered) ? root.controlColors.colors.surfaceHover : root.controlColors.colors.surface
-        border.color: root.visualFocus || root.popup.visible ? root.controlColors.colors.borderFocus : (root.enabled ? root.controlColors.colors.borderPassive : root.controlColors.colors.borderPassive)
-        border.width: (root.visualFocus || root.popup.visible) ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+        border.color: root.visualFocus && !root.popup.visible ? root.controlColors.colors.borderFocus : root.controlColors.colors.borderPassive
+        border.width: (root.visualFocus && !root.popup.visible) ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
     }
 
     popup: T.Popup {
@@ -216,7 +216,9 @@ T.ComboBox {
             topPadding: 0
             bottomPadding: 0
             text: root.textAt(index)
-            highlighted: root.highlightedIndex === index
+            highlighted: index >= 0 && index < root.count && root.currentIndex === index
+            keyboardCursor: root.popup.visible && root.HnInputInteraction.keyboardInput
+                            && index >= 0 && index < root.count && root.highlightedIndex === index
             topLeftRadius: index === 0 ? popupInnerRadius : 0
             topRightRadius: index === 0 ? popupInnerRadius : 0
             bottomLeftRadius: index === root.count - 1 ? popupInnerRadius : 0

@@ -91,8 +91,8 @@ T.Control {
                     required property color modelData
                     readonly property bool selected: root.selectedColor.valid
                                                       && swatch.modelData === root.selectedColor
-                    readonly property bool keyboardFocused: swatch.index === root.focusedIndex
-                                                             && root.visualFocus
+                    readonly property bool keyboardFocused: swatch.visualFocus || (root.visualFocus
+                                                             && swatch.index === root.focusedIndex)
                     readonly property real luminance: 0.299 * swatch.modelData.r
                                                       + 0.587 * swatch.modelData.g
                                                       + 0.114 * swatch.modelData.b
@@ -116,7 +116,7 @@ T.Control {
                         Rectangle {
                             visible: swatch.selected
                             anchors.centerIn: parent
-                            width: root.swatchDiameter + root.ringExtra
+                            width: root.swatchBoxSize - (swatch.keyboardFocused ? 2 * (HnMetrics.focusBorderWidth + HnMetrics.borderWidth) : 0)
                             height: width
                             radius: width / 2
                             color: "transparent"
@@ -126,7 +126,7 @@ T.Control {
                         Rectangle {
                             visible: swatch.keyboardFocused
                             anchors.centerIn: parent
-                            width: root.swatchDiameter + root.ringExtra + 6
+                            width: root.swatchBoxSize
                             height: width
                             radius: width / 2
                             color: "transparent"

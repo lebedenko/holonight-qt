@@ -21,6 +21,11 @@ T.ItemDelegate {
         fillRole: Impl.ControlPalette.Base
     }
 
+    property bool keyboardCursor: visualFocus
+    readonly property color contentForeground: !enabled ? controlColors.colors.textDisabled
+                                            : highlighted || checked ? controlColors.colors.onPrimary
+                                            : controlColors.colors.textPrimary
+
     property real topLeftRadius: -1
     property real topRightRadius: -1
     property real bottomLeftRadius: -1
@@ -48,7 +53,7 @@ T.ItemDelegate {
             visible: root.icon.name.length > 0 || root.icon.source.toString().length > 0
             size: HnMetrics.iconSize(HnControlSize.Compact)
             iconState: root.enabled ? HnIcon.Normal : HnIcon.Disabled
-            normalColor: root.controlColors.colors.textPrimary
+            normalColor: root.contentForeground
             disabledColor: root.controlColors.colors.textDisabled
             Layout.alignment: Qt.AlignVCenter
         }
@@ -57,7 +62,7 @@ T.ItemDelegate {
             objectName: "hnItemDelegateLabel"
             text: root.text
             font: root.font
-            color: root.enabled ? root.controlColors.colors.textPrimary : root.controlColors.colors.textDisabled
+            color: root.contentForeground
             verticalAlignment: Text.AlignVCenter
             elide: Text.ElideRight
             textFormat: Text.PlainText
@@ -65,48 +70,17 @@ T.ItemDelegate {
         }
     }
 
-    background: Item {
-        readonly property real semanticRadius: HnAppearance.roundedRadius(HnSurfaceRole.Control,
-                                                                          width, height,
-                                                                          HnAppearance.revision)
-        readonly property bool isSelected: root.highlighted || root.checked
-
+    background: Impl.RowBackground {
         implicitWidth: 100
         implicitHeight: 32
-        visible: root.down || (root.HnInputInteraction.hoverAllowed && root.hovered) || isSelected || root.visualFocus
-        Rectangle {
-            objectName: "hnItemDelegateBase"
-            anchors.fill: parent
-            color: root.down ? root.controlColors.colors.surfaceElevated
-                             : (!parent.isSelected && (root.HnInputInteraction.hoverAllowed && root.hovered) ? root.controlColors.colors.surfaceHover : "transparent")
-            topLeftRadius: root.topLeftRadius >= 0 ? root.topLeftRadius : parent.semanticRadius
-            topRightRadius: root.topRightRadius >= 0 ? root.topRightRadius : parent.semanticRadius
-            bottomLeftRadius: root.bottomLeftRadius >= 0 ? root.bottomLeftRadius : parent.semanticRadius
-            bottomRightRadius: root.bottomRightRadius >= 0 ? root.bottomRightRadius : parent.semanticRadius
-            Accessible.ignored: true
-        }
-        Rectangle {
-            objectName: "hnItemDelegateSelectedOverlay"
-            anchors.fill: parent
-            color: (root.HnInputInteraction.hoverAllowed && root.hovered) ? root.controlColors.colors.surfaceSelectedHover
-                                : root.controlColors.colors.surfaceSelected
-            topLeftRadius: root.topLeftRadius >= 0 ? root.topLeftRadius : parent.semanticRadius
-            topRightRadius: root.topRightRadius >= 0 ? root.topRightRadius : parent.semanticRadius
-            bottomLeftRadius: root.bottomLeftRadius >= 0 ? root.bottomLeftRadius : parent.semanticRadius
-            bottomRightRadius: root.bottomRightRadius >= 0 ? root.bottomRightRadius : parent.semanticRadius
-            visible: parent.isSelected && !root.down
-            Accessible.ignored: true
-        }
-        Rectangle {
-            anchors.fill: parent
-            color: "transparent"
-            topLeftRadius: root.topLeftRadius >= 0 ? root.topLeftRadius : parent.semanticRadius
-            topRightRadius: root.topRightRadius >= 0 ? root.topRightRadius : parent.semanticRadius
-            bottomLeftRadius: root.bottomLeftRadius >= 0 ? root.bottomLeftRadius : parent.semanticRadius
-            bottomRightRadius: root.bottomRightRadius >= 0 ? root.bottomRightRadius : parent.semanticRadius
-            border.width: root.visualFocus ? HnMetrics.focusBorderWidth : 0
-            border.color: root.controlColors.colors.borderFocus
-            Accessible.ignored: true
-        }
+        colors: root.controlColors.colors
+        selected: root.highlighted || root.checked
+        hovered: root.HnInputInteraction.hoverAllowed && root.hovered
+        pressed: root.down
+        cursor: root.keyboardCursor
+        topLeftRadius: root.topLeftRadius >= 0 ? root.topLeftRadius : semanticRadius
+        topRightRadius: root.topRightRadius >= 0 ? root.topRightRadius : semanticRadius
+        bottomLeftRadius: root.bottomLeftRadius >= 0 ? root.bottomLeftRadius : semanticRadius
+        bottomRightRadius: root.bottomRightRadius >= 0 ? root.bottomRightRadius : semanticRadius
     }
 }

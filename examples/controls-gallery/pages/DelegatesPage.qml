@@ -67,6 +67,58 @@ Controls.ScrollView {
             Layout.topMargin: 24
         }
 
+        RowLayout {
+            Layout.leftMargin: 32
+            Layout.rightMargin: 32
+            Layout.fillWidth: true
+            spacing: 16
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                HnActionDelegate {
+                    title: qsTr("Documents")
+                    description: qsTr("Selected · hover or press")
+                    metadata: qsTr("12")
+                    iconSource: "qrc:/qt/qml/Holonight/Controls/assets/folder.svg"
+                    checked: true
+                    Layout.fillWidth: true
+                }
+                HnListDelegate {
+                    title: qsTr("Downloads")
+                    keyboardCursor: true
+                    Layout.fillWidth: true
+                }
+                HnListDelegate {
+                    title: qsTr("Selected and focused")
+                    checked: true
+                    keyboardCursor: true
+                    Layout.fillWidth: true
+                }
+            }
+
+            ColumnLayout {
+                Layout.fillWidth: true
+                HnLabel { rawText: qsTr("Open and use the arrow keys") }
+                Controls.ComboBox {
+                    model: [qsTr("Documents"), qsTr("Downloads"), qsTr("Pictures")]
+                    Layout.fillWidth: true
+                }
+                HnIconComboBox {
+                    textRole: "name"
+                    model: [
+                        { name: qsTr("Folder"), icon: "qrc:/qt/qml/Holonight/Controls/assets/folder.svg" },
+                        { name: qsTr("File"), icon: "qrc:/qt/qml/Holonight/Controls/assets/generic-file.svg" }
+                    ]
+                    Layout.fillWidth: true
+                }
+                HnSearchField {
+                    hasError: true
+                    placeholderText: qsTr("Tab here to focus an invalid field")
+                    Layout.fillWidth: true
+                }
+            }
+        }
+
         HnLabel {
             role: HnTypographyRole.Title
             rawText: "HnAvatar"
@@ -111,7 +163,7 @@ Controls.ScrollView {
                 }
                 HnNavigationDelegate {
                     title: qsTr("Keyboard-focused navigation")
-                    focus: true
+                    keyboardCursor: true
                     Layout.fillWidth: true
                 }
                 HnNavigationDelegate {
@@ -141,7 +193,8 @@ Controls.ScrollView {
                         implicitWidth: defaultLabel.implicitWidth + 16
                         implicitHeight: defaultLabel.implicitHeight + 4
                         radius: height / 2
-                        color: HoloniightPalette.surfaceSelected
+                        color: "transparent"
+                        border.color: singleLineDelegate.contentForeground
                         visible: singleLineDelegate.checked
 
                         Controls.Label {
@@ -149,6 +202,7 @@ Controls.ScrollView {
 
                             anchors.centerIn: parent
                             text: qsTr("DEFAULT")
+                            color: singleLineDelegate.contentForeground
                         }
                     }
                     onClicked: checked = !checked

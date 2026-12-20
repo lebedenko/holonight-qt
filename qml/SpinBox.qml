@@ -75,7 +75,7 @@ T.SpinBox {
 
             anchors {
                 fill: parent
-                margins: root.activeFocus ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+                margins: root.visualFocus ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
             }
 
             // Flatten left corners so the inner edge against text area is straight
@@ -136,7 +136,7 @@ T.SpinBox {
 
             anchors {
                 fill: parent
-                margins: root.activeFocus ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+                margins: root.visualFocus ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
             }
 
             // Flatten right corners so the inner edge against text area is straight
@@ -191,8 +191,8 @@ T.SpinBox {
         color: root.controlColors.colors.surface
         radius: semanticRadius
 
-        border.width: root.activeFocus ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
-        border.color: root.activeFocus ? root.controlColors.colors.borderFocus : root.controlColors.colors.borderPassive
+        border.width: root.visualFocus ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+        border.color: root.visualFocus ? root.controlColors.colors.borderFocus : root.controlColors.colors.borderPassive
 
         opacity: root.enabled || !root.controlColors.defaultDisabled ? 1.0 : 0.5
 

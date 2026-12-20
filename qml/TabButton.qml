@@ -63,7 +63,8 @@ T.TabButton {
             anchors.fill: parent
             color: Qt.rgba(0, 0, 0, 0)
             border.color: root.controlColors.colors.borderFocus
-            border.width: HnMetrics.borderWidth
+            anchors.bottomMargin: root.checked ? 2 + HnMetrics.borderWidth : 0
+            border.width: HnMetrics.focusBorderWidth
             visible: root.visualFocus
         }
     }

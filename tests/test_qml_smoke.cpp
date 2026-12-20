@@ -982,18 +982,18 @@ TEST_F(QmlSmoke, ItemDelegate_SelectionAndStateColors) {
 
   const Holonight::ColorTokens tok = canonicalDefaultTokens();
 
-  // Highlighted delegates use a quiet surface while retaining primary text.
+  // Committed selection owns both the fill and label.
   auto* highlightedBase = highlightedDelegate->findChild<QObject*>(QStringLiteral("hnItemDelegateBase"));
   auto* highlightedSelection =
       highlightedDelegate->findChild<QObject*>(QStringLiteral("hnItemDelegateSelectedOverlay"));
   ASSERT_NE(highlightedBase, nullptr);
   ASSERT_NE(highlightedSelection, nullptr);
   EXPECT_EQ(highlightedBase->property("color").value<QColor>(), QColor{Qt::transparent});
-  EXPECT_EQ(highlightedSelection->property("color").value<QColor>(), tok.surfaceSelected);
+  EXPECT_EQ(highlightedSelection->property("color").value<QColor>(), tok.primary);
   EXPECT_TRUE(highlightedSelection->property("visible").toBool());
   auto* label = highlightedDelegate->findChild<QObject*>(QStringLiteral("hnItemDelegateLabel"));
   ASSERT_NE(label, nullptr);
-  EXPECT_EQ(label->property("color").value<QColor>(), tok.textPrimary);
+  EXPECT_EQ(label->property("color").value<QColor>(), tok.onPrimary);
 
   // Pressed item delegates use the same opaque resolved surface as segmented controls.
   auto* pressedBase = pressedDelegate->findChild<QObject*>(QStringLiteral("hnItemDelegateBase"));
@@ -4007,7 +4007,7 @@ TEST_F(QmlSmoke, Controls_ListDelegateLeadingContentAlignmentPolicy) {
   EXPECT_EQ(leading_loader->property("effectiveAlignment").toInt(), root->property("alignVCenter").toInt());
 }
 
-TEST_F(QmlSmoke, Controls_SelectionGradientClipsNavigationAccent) {
+TEST_F(QmlSmoke, Controls_SolidSelectionKeepsNavigationAccent) {
   QQmlComponent comp = QQmlComponent{&engine_};
   comp.setData(R"(
     import QtQuick
@@ -4045,45 +4045,39 @@ TEST_F(QmlSmoke, Controls_SelectionGradientClipsNavigationAccent) {
   ASSERT_NE(navigation, nullptr);
   ASSERT_NE(list, nullptr);
   auto* overlay = navigation->findChild<QObject*>(QStringLiteral("hnSelectableDelegateSelectedOverlay"));
-  auto* gradient = navigation->findChild<QObject*>(QStringLiteral("hnSelectableDelegateSelectionGradient"));
-  auto* accent_start = navigation->findChild<QObject*>(QStringLiteral("hnSelectableDelegateAccentStartStop"));
-  auto* accent_end = navigation->findChild<QObject*>(QStringLiteral("hnSelectableDelegateAccentEndStop"));
-  auto* surface_start = navigation->findChild<QObject*>(QStringLiteral("hnSelectableDelegateSurfaceStartStop"));
-  auto* surface_end = navigation->findChild<QObject*>(QStringLiteral("hnSelectableDelegateSurfaceEndStop"));
   ASSERT_NE(overlay, nullptr);
-  ASSERT_NE(gradient, nullptr);
-  ASSERT_NE(accent_start, nullptr);
-  ASSERT_NE(accent_end, nullptr);
-  ASSERT_NE(surface_start, nullptr);
-  ASSERT_NE(surface_end, nullptr);
+  const auto tok = canonicalDefaultTokens();
+  EXPECT_EQ(overlay->property("color").value<QColor>(), tok.primary);
+  EXPECT_EQ(navigation->property("contentForeground").value<QColor>(), tok.onPrimary);
+  EXPECT_EQ(navigation->property("secondaryForeground").value<QColor>(), tok.onPrimary);
 
-  const Holonight::ColorTokens tok = canonicalDefaultTokens();
-  EXPECT_EQ(gradient->property("orientation").toInt(), Qt::Horizontal);
-  EXPECT_EQ(accent_start->property("color").value<QColor>(), tok.selectionIndicator);
-  EXPECT_EQ(accent_end->property("color").value<QColor>(), tok.selectionIndicator);
-  const qreal expected_stop = (std::max)(2.0, static_cast<qreal>(Holonight::metricTokens().border_width * 2)) / 160.0;
-  EXPECT_DOUBLE_EQ(accent_end->property("position").toReal(), expected_stop);
-  EXPECT_DOUBLE_EQ(surface_start->property("position").toReal(), expected_stop + (0.25 / 160.0));
-  EXPECT_EQ(surface_start->property("color").value<QColor>(), tok.surfaceSelected);
-  EXPECT_EQ(surface_end->property("color").value<QColor>(), tok.surfaceSelected);
-
+  ASSERT_TRUE(QTest::qWaitForWindowExposed(window));
+  QTest::mouseMove(window, QPoint{190, 90});
+  QTest::keyClick(window, Qt::Key_Right);
   window->requestUpdate();
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   const QImage rendered = window->grabWindow();
-  EXPECT_EQ(rendered.pixelColor(1, 20), tok.selectionIndicator);
-  EXPECT_NE(rendered.pixelColor(8, 35), tok.selectionIndicator);
+  EXPECT_EQ(rendered.pixelColor(1, 20), tok.onPrimary);
+  EXPECT_EQ(rendered.pixelColor(8, 35), tok.primary);
   EXPECT_EQ(rendered.pixelColor(8, 35), rendered.pixelColor(120, 35));
 
   QTest::mouseMove(window, QPoint{80, 20});
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   EXPECT_TRUE(navigation->property("hovered").toBool());
-  EXPECT_EQ(surface_start->property("color").value<QColor>(), tok.surfaceSelectedHover);
-  EXPECT_EQ(surface_end->property("color").value<QColor>(), tok.surfaceSelectedHover);
+  EXPECT_EQ(overlay->property("color").value<QColor>(), tok.primaryHover);
+  QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, QPoint{80, 20});
+  EXPECT_EQ(window->grabWindow().pixelColor(80, 20).rgb(), tok.primaryPressed.rgb());
+  QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, QPoint{80, 20});
 
-  auto* list_overlay = list->findChild<QObject*>(QStringLiteral("hnSelectableDelegateSelectedOverlay"));
-  ASSERT_NE(list_overlay, nullptr);
-  EXPECT_EQ(list_overlay->property("gradient").value<QObject*>(), nullptr);
-  EXPECT_EQ(list_overlay->property("color").value<QColor>(), tok.surfaceSelected);
+  ASSERT_TRUE(list->setProperty("keyboardCursor", true));
+  const auto focused = window->grabWindow();
+  EXPECT_EQ(focused.pixelColor(80, 48), tok.borderFocus);
+  EXPECT_EQ(focused.pixelColor(80, 48 + Holonight::metricTokens().focus_border_width), tok.onPrimary);
+  EXPECT_EQ(focused.pixelColor(80, 68), tok.primary);
+  ASSERT_TRUE(list->setProperty("enabled", false));
+  EXPECT_TRUE(list->property("selected").toBool());
+  EXPECT_EQ(list->property("contentForeground").value<QColor>(), tok.textDisabled);
+  EXPECT_FALSE(list->findChild<QQuickItem*>("hnSelectableDelegateOutline")->isVisible());
 }
 
 TEST_F(QmlSmoke, Controls_ListDelegateSubtitlePresentationPolicies) {
@@ -4198,9 +4192,10 @@ TEST_F(QmlSmoke, Controls_PressedStatesMatchSegmentedControlSurface) {
     EXPECT_EQ(base->property("color").value<QColor>(), tok.surfaceElevated);
 
     ASSERT_TRUE(control->setProperty("checked", true));
-    EXPECT_EQ(base->property("color").value<QColor>(), tok.surfaceElevated);
-    EXPECT_EQ(selection->property("color").value<QColor>(), tok.surfaceSelected);
-    EXPECT_FALSE(selection->property("visible").toBool());
+    const bool solid = idle_base_color == QColor(Qt::transparent);
+    EXPECT_EQ(base->property("color").value<QColor>(), solid ? idle_base_color : tok.surfaceElevated);
+    EXPECT_EQ(selection->property("color").value<QColor>(), solid ? tok.primaryPressed : tok.surfaceSelected);
+    EXPECT_EQ(selection->property("visible").toBool(), solid);
 
     ASSERT_TRUE(control->setProperty("down", false));
     EXPECT_EQ(base->property("color").value<QColor>(), idle_base_color);

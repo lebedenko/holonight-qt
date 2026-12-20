@@ -136,7 +136,7 @@ C.Control {
             color: button.down ? root.palette.mid : button.hovered ? root.palette.alternateBase : "transparent"
             radius: HnAppearance.roundedRadius(HnSurfaceRole.Control, width, height, HnAppearance.revision)
             border.width: button.visualFocus ? HnMetrics.focusBorderWidth : 0
-            border.color: root.palette.highlight
+            border.color: HoloniightPalette.borderFocus
         }
     }
     component Separator: HnLabel {

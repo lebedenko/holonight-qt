@@ -129,7 +129,8 @@ C.Popup {
                 width: results.width
                 height: root.rowHeight
                 enabled: model.available
-                highlighted: index === root.commandModel.currentIndex
+                currentItemSelects: false
+                keyboardCursor: index === root.commandModel.currentIndex && row.HnInputInteraction.keyboardInput
                 focusPolicy: Qt.NoFocus
                 title: model.title
                 Accessible.description: hints

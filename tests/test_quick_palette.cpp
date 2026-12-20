@@ -377,6 +377,68 @@ TEST_F(QuickPalette, OffscreenRenderingTextSelectionUsesOpaquePrimary) {
   }
 }
 
+TEST_F(QuickPalette, SelectedRowOverridesAndValidationKeepKeyboardFocusIndependent) {
+  QPalette palette;
+  palette.setColor(QPalette::Highlight, QColor("#80665544"));
+  palette.setColor(QPalette::HighlightedText, QColor("#40776655"));
+  QGuiApplication::setPalette(palette);
+  auto root = create(R"(
+import QtQuick
+import Holonight
+import Holonight.Controls
+Window {
+    width: 300; height: 240; visible: true
+    ItemDelegate { objectName: "standard"; checked: true }
+    HnActionDelegate {
+        objectName: "row"; y: 40; width: 260; checked: true
+        title: "Folder"; description: "Subtitle"; metadata: "12"
+        iconSource: "qrc:/qt/qml/Holonight/Controls/assets/folder.svg"
+        palette.highlight: "transparent"
+        palette.highlightedText: "#80887766"
+    }
+    HnSearchField { objectName: "field"; y: 130; hasError: true }
+    HnChoiceCard { objectName: "card"; y: 176; checked: true; title: "Selected" }
+})");
+  ASSERT_TRUE(root);
+  auto* window = qobject_cast<QQuickWindow*>(root.get());
+  ASSERT_TRUE(window && QTest::qWaitForWindowExposed(window));
+  QTest::mouseMove(window, QPoint(290, 230));
+  auto* standard = root->findChild<QQuickItem*>("standard");
+  auto* row = root->findChild<QQuickItem*>("row");
+  ASSERT_TRUE(standard && row);
+  EXPECT_EQ(standard->property("contentForeground").value<QColor>(), QColor("#40776655"));
+  auto* fill = row->findChild<QQuickItem*>("hnSelectableDelegateSelectedOverlay");
+  ASSERT_TRUE(fill);
+  EXPECT_EQ(fill->property("color").value<QColor>(), QColor(Qt::transparent));
+  const QColor foreground("#80887766");
+  EXPECT_EQ(row->property("contentForeground").value<QColor>(), foreground);
+  EXPECT_EQ(row->property("secondaryForeground").value<QColor>(), foreground);
+  auto* icon = row->property("leadingItem").value<QQuickItem*>();
+  auto* chevron = row->property("trailingItem").value<QQuickItem*>();
+  ASSERT_TRUE(icon && chevron);
+  EXPECT_EQ(icon->property("resolvedColor").value<QColor>(), foreground);
+  EXPECT_EQ(chevron->property("color").value<QColor>(), foreground);
+  const auto tokens = appearanceTokens();
+  for (const char* name : {"field", "card"}) {
+    auto* control = root->findChild<QQuickItem*>(name);
+    ASSERT_TRUE(control);
+    auto* ring = control->findChild<QQuickItem*>("hnFocusRing");
+    ASSERT_TRUE(ring);
+    const auto size = control->size();
+    control->forceActiveFocus(Qt::BacktabFocusReason);
+    ASSERT_TRUE(ring->isVisible());
+    EXPECT_EQ(control->size(), size);
+    const auto rendered = window->grabWindow();
+    const int y = qRound(control->y());
+    EXPECT_EQ(logicalPixel(rendered, window, 80, y),
+              control->property("hasError").toBool() ? tokens.borderUrgent : tokens.selectionIndicator);
+    EXPECT_EQ(logicalPixel(rendered, window, 80, y + qRound(ring->y())), tokens.borderFocus);
+    standard->forceActiveFocus(Qt::TabFocusReason);
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(80, y + 12));
+    EXPECT_FALSE(ring->isVisible());
+  }
+}
+
 TEST_F(QuickPalette, DefaultSemanticColorsRemainExact) {
   const auto tokens = appearanceTokens();
   auto window = create(R"(
@@ -630,7 +692,7 @@ Window {
   EXPECT_EQ(rendered.size(), QSize(qRound(window->width() * window->devicePixelRatio()),
                                    qRound(window->height() * window->devicePixelRatio())));
   EXPECT_EQ(logicalPixel(rendered, window, 85, 25), QColor("#cc0033"));
-  EXPECT_EQ(logicalPixel(rendered, window, 145, 25), QColor("#1f00e0"));
+  EXPECT_EQ(logicalPixel(rendered, window, 145, 25), QColor(Qt::red));
   EXPECT_EQ(logicalPixel(rendered, window, 205, 25), QColor("#336699"));
 }
 }  // namespace
@@ -904,10 +966,12 @@ ApplicationWindow {
   EXPECT_EQ(logicalPixel(rendered, window, 265, 25), QColor("#336699"));
   // Inspect the live border binding without assigning focus to any window/control.
   auto* background = window->findChild<QObject*>("focus")->property("background").value<QQuickItem*>();
-  auto* border = background->property("border").value<QObject*>();
+  auto* ring = background->findChild<QQuickItem*>("hnFocusRing");
+  ASSERT_TRUE(ring);
+  auto* border = ring->property("border").value<QObject*>();
   ASSERT_TRUE(border);
   EXPECT_EQ(border->property("color").value<QColor>(), appearanceTokens().borderFocus);
-  EXPECT_EQ(border->property("width").toReal(), 0);
+  EXPECT_FALSE(ring->isVisible());
 }
 }  // namespace
 

@@ -87,7 +87,11 @@ QVariantMap ControlPalette::colors() const {
   const auto defaults = appearancePalette();
   const auto text = static_cast<QPalette::ColorRole>(text_role_);
   const auto fill = static_cast<QPalette::ColorRole>(fill_role_);
-  auto color = [&](QPalette::ColorRole role) { return palette_.color(group, role); };
+  // Shared rows also run under Fusion. Apply only explicitly resolved roles
+  // over the live appearance without assigning a palette to the control.
+  const auto effective =
+      appearance_defaults_ ? palette_.resolve(QGuiApplication::palette().resolve(defaults)) : palette_;
+  auto color = [&](QPalette::ColorRole role) { return effective.color(group, role); };
   auto matches = [&](std::initializer_list<QPalette::ColorRole> roles) {
     return std::ranges::all_of(roles, [&](auto role) { return color(role) == defaults.color(group, role); });
   };

@@ -54,10 +54,6 @@ FocusScope {
                                                       + HnMetrics.internalSpacing(root.resolvedSizeRole) * 2
                                                     : 0)
     activeFocusOnTab: true
-    onActiveFocusChanged: {
-        if (root.activeFocus)
-            editor.forceActiveFocus()
-    }
 
     function clear(): void { editor.clear() }
     function select(start: int, end: int): void { editor.select(start, end) }
@@ -82,17 +78,23 @@ FocusScope {
         color: HoloniightPalette.surface
         radius: HnAppearance.roundedRadius(HnSurfaceRole.Control, width, height,
                                             HnAppearance.revision)
-        border.width: (editor.activeFocus || root.hasError)
-                      ? HnMetrics.focusBorderWidth
-                      : HnMetrics.borderWidth
-        border.color: root.hasError ? HoloniightPalette.borderUrgent
-                                    : editor.activeFocus ? HoloniightPalette.borderFocus
-                                                         : HoloniightPalette.borderPassive
+        border.width: root.hasError ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+        border.color: root.hasError ? HoloniightPalette.borderUrgent : HoloniightPalette.borderPassive
+
+        Impl.FocusRing {
+            visible: root.enabled && editor.activeFocus
+                     && (editor.focusReason === Qt.TabFocusReason || editor.focusReason === Qt.BacktabFocusReason
+                         || editor.focusReason === Qt.ShortcutFocusReason)
+            outerStroke: root.hasError ? HnMetrics.focusBorderWidth : 0
+            radius: Math.max(0, parent.radius - anchors.margins)
+        }
+
         opacity: root.enabled ? 1.0 : 0.5
     }
 
     C.ScrollView {
         id: editorScroll
+        focus: true
         palette: root.compositePalette.appearancePalette
 
         anchors.left: parent.left
@@ -111,6 +113,7 @@ FocusScope {
 
         C.TextArea {
             id: editor
+            focus: true
             palette: root.compositePalette.appearancePalette
 
             font.family: HolonightTheme.uiFont

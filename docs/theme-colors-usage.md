@@ -25,7 +25,7 @@ Hex values use `#RRGGBB` for opaque colors and `#RRGGBBAA` for colors with alpha
 | `surfaceElevated` | `#18212D` | Cards, alternate rows, elevated content groups | Primary actions |
 | `surfaceRaised` | `#1E2836` | Buttons, toolbars, panels, menus, popovers | Page background |
 | `surfaceHover` | `#253243` | Opaque hover fill where an overlay is unsuitable | Selected or focused state |
-| `surfaceSelected` | `#5EA2FF24` | Current quiet delegate overlay (legacy for rows) | Filled primary actions |
+| `surfaceSelected` | `#5EA2FF24` | Quiet card and thumbnail selection | Filled primary actions |
 | `surfaceSelectedHover` | `#5EA2FF33` | Hovered state for a quiet selected surface | Unselected hover state |
 | `surfaceInverse` | `#F3F6FA` | Tooltips and deliberately inverse surfaces | General light panels |
 
@@ -54,7 +54,8 @@ Text selection in TextField, TextArea, SpinBox, HnSearchField, and HnTextArea us
 reduce selection opacity. Application or control `QPalette::Highlight` and `QPalette::HighlightedText`
 overrides are preserved with their exact alpha, including transparent highlights and disabled-group colors.
 Composites seed their own appearance palette; override the underlying editor palette when needed.
-Current quiet list delegates still use `surfaceSelected` and `surfaceSelectedHover`.
+List and dropdown rows pair `primary`, `primaryHover` and `primaryPressed` with `onPrimary`.
+Bind custom slot text to the row’s `contentForeground` or `secondaryForeground`.
 
 ### Borders and focus
 
@@ -127,7 +128,7 @@ The palette also exposes a small set of cross-control metrics:
 | Token | Default | Use |
 | --- | ---: | --- |
 | `borderWidth` | `1` | Normal border |
-| `focusBorderWidth` | `2` | Keyboard focus ring |
+| `focusBorderWidth` | `1` | Keyboard focus ring |
 | `separatorWidth` | `1` | Divider or separator |
 | `controlHeight` | `32` | Standard compact control height |
 | `controlPadding` | `6` | Base internal control padding |
@@ -145,9 +146,9 @@ The palette also exposes a small set of cross-control metrics:
 | Icon-only action, idle | Transparent | `textSecondary` | None |
 | Icon-only action, hover / pressed | `surfaceHover` / `surface` | `textSecondary` / `primary` | Focus border when focused |
 | Primary button | `primary` | `onPrimary` | `borderActive` if a border is needed |
-| Legacy quiet row | `surfaceSelected` | `textPrimary` | Optional `selectionIndicator` |
-| Legacy quiet row hover | `surfaceSelectedHover` | `textPrimary` | Optional `selectionIndicator` |
-| Prominent filled selection | `primary` | `onPrimary` | `borderActive` |
+| Card or thumbnail | `surfaceSelected` | `textPrimary` | Optional `selectionIndicator` |
+| Card or thumbnail hover | `surfaceSelectedHover` | `textPrimary` | Optional `selectionIndicator` |
+| Selected list or dropdown row | `primary` | `onPrimary` | Separate `borderFocus` ring with foreground edge |
 | Text field | `surface` | `textPrimary`; placeholder `textMuted` | `borderPassive` |
 | Focused field | `surface` | `textPrimary` | `borderFocus`, `focusBorderWidth` |
 | Invalid field | `surface` | `textPrimary` | `borderUrgent`; message `error` |

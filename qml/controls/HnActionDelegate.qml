@@ -21,6 +21,7 @@ HnListDelegate {
         HnIcon {
             paletteContext: root.palette
             iconState: root.enabled ? HnIcon.Normal : HnIcon.Disabled
+            normalColor: root.selected ? root.contentForeground : root.secondaryForeground
             source: root.iconSource
             size: HnMetrics.iconSize(root.resolvedSizeRole)
         }
@@ -30,7 +31,7 @@ HnListDelegate {
         HnLabel {
             role: HnTypographyRole.Body
             rawText: qsTr("›", "action navigation chevron")
-            color: HoloniightPalette.textMuted
+            color: root.mutedForeground
             Accessible.ignored: true
         }
     }

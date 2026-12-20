@@ -11,12 +11,12 @@ import Holonight.impl as Impl
 
 C.ComboBox {
     id: root
-    palette: compositePalette.appearancePalette
 
     readonly property Impl.ControlPalette compositePalette: Impl.ControlPalette {}
 
     readonly property Impl.ControlPalette frameColors: Impl.ControlPalette {
         palette: root.palette
+        appearanceDefaults: true
         colorGroup: !root.enabled ? Impl.ControlPalette.Disabled
                                  : (root.Window.window && !root.Window.window.active
                                     ? Impl.ControlPalette.Inactive : Impl.ControlPalette.Active)
@@ -115,8 +115,8 @@ C.ComboBox {
         implicitHeight: 32
         radius: semanticRadius
         color: (root.HnInputInteraction.hoverAllowed && root.hovered) ? root.frameColors.colors.surfaceHover : root.frameColors.colors.surface
-        border.color: root.visualFocus || root.popup.visible ? root.frameColors.colors.borderFocus : (root.enabled ? root.frameColors.colors.borderPassive : root.frameColors.colors.borderPassive)
-        border.width: (root.visualFocus || root.popup.visible) ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+        border.color: root.visualFocus && !root.popup.visible ? root.frameColors.colors.borderFocus : root.frameColors.colors.borderPassive
+        border.width: (root.visualFocus && !root.popup.visible) ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
     }
 
     popup: C.Popup {
@@ -203,7 +203,7 @@ C.ComboBox {
             id: delegateRoot
             // Qt uses delegate hover changes to update highlightedIndex.
             hoverEnabled: delegateRoot.HnInputInteraction.hoverAllowed
-            palette: root.compositePalette.appearancePalette
+            palette: root.palette
 
             required property int index
             required property var model
@@ -221,7 +221,9 @@ C.ComboBox {
             width: root.popup.availableWidth
             height: root.delegateHeight
             text: root.textAt(index)
-            highlighted: root.highlightedIndex === index
+            highlighted: index >= 0 && index < root.count && root.currentIndex === index
+            readonly property bool keyboardCandidate: root.popup.visible && root.HnInputInteraction.keyboardInput
+                            && index >= 0 && index < root.count && root.highlightedIndex === index
             readonly property real topLeftRadius: index === 0 ? popupInnerRadius : 0
             readonly property real topRightRadius: index === 0 ? popupInnerRadius : 0
             readonly property real bottomLeftRadius: index === root.count - 1 ? popupInnerRadius : 0
@@ -231,46 +233,35 @@ C.ComboBox {
                             ? delegateIcon.width + HnMetrics.internalSpacing(root.resolvedSizeRole)
                             : 0)
 
-            background: Item {
-                readonly property bool isSelected: delegateRoot.highlighted || delegateRoot.checked || (delegateRoot.ListView ? delegateRoot.ListView.isCurrentItem : false)
+            topPadding: 0
+            bottomPadding: 0
+            font: root.font
+            readonly property color foreground: !enabled ? root.frameColors.colors.textDisabled
+                                              : highlighted ? root.frameColors.colors.onPrimary
+                                              : root.frameColors.colors.textPrimary
 
+            contentItem: Text {
+                objectName: "hnItemDelegateLabel"
+                text: delegateRoot.text
+                font: delegateRoot.font
+                color: delegateRoot.foreground
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+                textFormat: Text.PlainText
+            }
+
+            background: Impl.RowBackground {
                 implicitWidth: 100
                 implicitHeight: 32
-                visible: delegateRoot.down || (delegateRoot.HnInputInteraction.hoverAllowed && delegateRoot.hovered) || isSelected || delegateRoot.visualFocus
-                Rectangle {
-                    objectName: "hnItemDelegateBase"
-                    anchors.fill: parent
-                    color: delegateRoot.down ? HoloniightPalette.surfaceElevated
-                                     : (!parent.isSelected && (delegateRoot.HnInputInteraction.hoverAllowed && delegateRoot.hovered) ? HoloniightPalette.surfaceHover : "transparent")
-                    topLeftRadius: delegateRoot.topLeftRadius
-                    topRightRadius: delegateRoot.topRightRadius
-                    bottomLeftRadius: delegateRoot.bottomLeftRadius
-                    bottomRightRadius: delegateRoot.bottomRightRadius
-                    Accessible.ignored: true
-                }
-                Rectangle {
-                    objectName: "hnItemDelegateSelectedOverlay"
-                    anchors.fill: parent
-                    color: (delegateRoot.HnInputInteraction.hoverAllowed && delegateRoot.hovered) ? HoloniightPalette.surfaceSelectedHover
-                                        : HoloniightPalette.surfaceSelected
-                    topLeftRadius: delegateRoot.topLeftRadius
-                    topRightRadius: delegateRoot.topRightRadius
-                    bottomLeftRadius: delegateRoot.bottomLeftRadius
-                    bottomRightRadius: delegateRoot.bottomRightRadius
-                    visible: parent.isSelected && !delegateRoot.down
-                    Accessible.ignored: true
-                }
-                Rectangle {
-                    anchors.fill: parent
-                    color: "transparent"
-                    topLeftRadius: delegateRoot.topLeftRadius
-                    topRightRadius: delegateRoot.topRightRadius
-                    bottomLeftRadius: delegateRoot.bottomLeftRadius
-                    bottomRightRadius: delegateRoot.bottomRightRadius
-                    border.width: delegateRoot.visualFocus ? HnMetrics.focusBorderWidth : 0
-                    border.color: HoloniightPalette.borderFocus
-                    Accessible.ignored: true
-                }
+                colors: root.frameColors.colors
+                selected: delegateRoot.highlighted
+                hovered: delegateRoot.hovered && delegateRoot.HnInputInteraction.hoverAllowed
+                pressed: delegateRoot.down
+                cursor: delegateRoot.keyboardCandidate
+                topLeftRadius: delegateRoot.topLeftRadius
+                topRightRadius: delegateRoot.topRightRadius
+                bottomLeftRadius: delegateRoot.bottomLeftRadius
+                bottomRightRadius: delegateRoot.bottomRightRadius
             }
 
             HnIcon {
@@ -283,6 +274,8 @@ C.ComboBox {
                 rendering: root.iconRendering
                 size: HnMetrics.iconSize(root.resolvedSizeRole)
                 paletteContext: delegateRoot.palette
+                normalColor: delegateRoot.foreground
+                highlightedTextColor: delegateRoot.foreground
                 iconState: !delegateRoot.enabled ? HnIcon.Disabled : (delegateRoot.highlighted ? HnIcon.Selected : HnIcon.Normal)
                 visible: source.toString().length > 0 && !delegateIcon.hasError
             }

@@ -7,6 +7,7 @@ import QtQuick.Templates as T
 import QtQuick.Controls as C
 import QtQuick.Layouts
 import Holonight.Core
+import Holonight.impl as Impl
 
 T.CheckDelegate {
     id: root
@@ -71,11 +72,13 @@ T.CheckDelegate {
             anchors.fill: parent
             color: "transparent"
             radius: HnAppearance.roundedRadius(HnSurfaceRole.Control, width, height, HnAppearance.revision)
-            border.width: root.visualFocus || root.checked
-                          ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
-            border.color: root.visualFocus ? HoloniightPalette.borderFocus
-                                           : (root.checked ? HoloniightPalette.selectionIndicator
-                                                           : HoloniightPalette.borderPassive)
+            border.width: root.checked ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+            border.color: root.checked ? HoloniightPalette.selectionIndicator : HoloniightPalette.borderPassive
+            Impl.FocusRing {
+                visible: root.enabled && root.visualFocus
+                outerStroke: root.checked ? HnMetrics.focusBorderWidth : 0
+                radius: Math.max(0, parent.radius - anchors.margins)
+            }
             Accessible.ignored: true
         }
     }

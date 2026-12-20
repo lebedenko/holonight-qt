@@ -61,7 +61,11 @@ T.ToolButton {
             if ((root.HnInputInteraction.hoverAllowed && root.hovered)) return colors.colors.buttonHover
             return "transparent"
         }
-        border.color: colors.colors.borderFocus
-        border.width: root.visualFocus ? HnMetrics.focusBorderWidth : 0
+        Impl.FocusRing {
+            visible: root.enabled && root.visualFocus
+            radius: parent.radius
+            onFill: root.highlighted
+            edgeColor: colors.colors.onPrimary
+        }
     }
 }

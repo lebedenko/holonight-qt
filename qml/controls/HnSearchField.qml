@@ -53,11 +53,15 @@ C.TextField {
         color: root.frameColors.colors.surface
         radius: semanticRadius
 
-        border.width: (root.activeFocus || root.hasError) ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
-        border.color: {
-            if (root.hasError)       return root.frameColors.colors.borderUrgent
-            if (root.activeFocus)    return root.frameColors.colors.borderFocus
-            return root.frameColors.colors.borderPassive
+        border.width: root.hasError ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+        border.color: root.hasError ? root.frameColors.colors.borderUrgent : root.frameColors.colors.borderPassive
+
+        Impl.FocusRing {
+            visible: root.enabled && root.activeFocus
+                     && (root.focusReason === Qt.TabFocusReason || root.focusReason === Qt.BacktabFocusReason
+                         || root.focusReason === Qt.ShortcutFocusReason)
+            outerStroke: root.hasError ? HnMetrics.focusBorderWidth : 0
+            radius: Math.max(0, parent.radius - anchors.margins)
         }
 
         opacity: root.enabled ? 1.0 : 0.5

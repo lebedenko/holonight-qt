@@ -37,10 +37,12 @@ class HnWindowInputState : public QObject {
     window->installEventFilter(this);
   }
 
+  [[nodiscard]] bool keyboardInput() const { return keyboard_input_; }
   [[nodiscard]] bool hoverAllowed() const { return hover_allowed_; }
   void suppressHover() { setHoverAllowed(false); }
 
  signals:
+  void keyboardInputChanged();
   void hoverAllowedChanged();
   // moc generates the definition with its own parameter name.
   // NOLINTNEXTLINE(readability-inconsistent-declaration-parameter-name)
@@ -56,6 +58,7 @@ class HnWindowInputState : public QObject {
     switch (event->type()) {
       case QEvent::KeyPress:
         if (!isModifier(static_cast<QKeyEvent*>(event)->key())) {
+          setKeyboardInput(true);
           suppressHover();
         }
         break;
@@ -64,14 +67,19 @@ class HnWindowInputState : public QObject {
         const auto position = mouse->globalPosition();
         if (position != screen_position_) {
           screen_position_ = position;
+          setKeyboardInput(false);
           setHoverAllowed(true);
           emit pointerMoved(window_->mapFromGlobal(position));
         }
         break;
       }
+      case QEvent::TouchBegin:
+        setKeyboardInput(false);
+        break;
       case QEvent::MouseButtonPress:
       case QEvent::MouseButtonRelease:
       case QEvent::MouseButtonDblClick:
+        setKeyboardInput(false);
         screen_position_ = static_cast<QMouseEvent*>(event)->globalPosition();
         break;
       case QEvent::Wheel:
@@ -87,6 +95,13 @@ class HnWindowInputState : public QObject {
   }
 
  private:
+  void setKeyboardInput(bool value) {
+    if (keyboard_input_ != value) {
+      keyboard_input_ = value;
+      emit keyboardInputChanged();
+    }
+  }
+
   void setHoverAllowed(bool value) {
     if (hover_allowed_ == value) {
       return;
@@ -97,6 +112,7 @@ class HnWindowInputState : public QObject {
 
   QQuickWindow* window_;
   QPointF screen_position_;
+  bool keyboard_input_ = false;
   bool hover_allowed_ = true;
 };
 
@@ -112,6 +128,8 @@ HnInputInteraction::HnInputInteraction(QObject* parent) : QObject(parent) {
 HnInputInteraction* HnInputInteraction::qmlAttachedProperties(QObject* object) {
   return new HnInputInteraction(object);
 }
+
+bool HnInputInteraction::keyboardInput() const { return state_ && state_->keyboardInput(); }
 
 bool HnInputInteraction::hoverAllowed() const { return state_ && state_->hoverAllowed(); }
 
@@ -133,6 +151,8 @@ void HnInputInteraction::setWindow(QQuickWindow* window) {
     if (!state_) {
       state_ = new HnWindowInputState(window);
     }
+    connect(state_, &HnWindowInputState::keyboardInputChanged, this, &HnInputInteraction::keyboardInputChanged);
+    connect(state_, &QObject::destroyed, this, &HnInputInteraction::keyboardInputChanged);
     connect(state_, &HnWindowInputState::hoverAllowedChanged, this, &HnInputInteraction::hoverAllowedChanged);
     connect(state_, &HnWindowInputState::pointerMoved, this, &HnInputInteraction::pointerMoved);
     connect(state_, &QObject::destroyed, this, &HnInputInteraction::hoverAllowedChanged);
@@ -141,6 +161,7 @@ void HnInputInteraction::setWindow(QQuickWindow* window) {
       state_->suppressHover();
     }
   }
+  emit keyboardInputChanged();
   emit hoverAllowedChanged();
 }
 

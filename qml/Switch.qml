@@ -101,7 +101,7 @@ T.Switch {
         // Keep the focus border outside the track fill, with a two-pixel gap.
         Rectangle {
             anchors.fill: parent
-            anchors.margins: -(2 + HnMetrics.focusBorderWidth)
+            anchors.margins: -Math.min(root.padding, 2 + HnMetrics.focusBorderWidth)
             radius: height / 2
             color: "transparent"
             border.color: root.controlColors.colors.borderFocus

@@ -70,11 +70,15 @@ T.TextField {
         color: root.controlColors.colors.surface
         radius: semanticRadius
 
-        border.width: (root.activeFocus || root.hasError) ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
-        border.color: {
-            if (root.hasError)       return root.controlColors.colors.borderUrgent
-            if (root.activeFocus)    return root.controlColors.colors.borderFocus
-            return root.controlColors.colors.borderPassive
+        border.width: root.hasError ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+        border.color: root.hasError ? root.controlColors.colors.borderUrgent : root.controlColors.colors.borderPassive
+
+        Impl.FocusRing {
+            visible: root.enabled && root.activeFocus
+                     && (root.focusReason === Qt.TabFocusReason || root.focusReason === Qt.BacktabFocusReason
+                         || root.focusReason === Qt.ShortcutFocusReason)
+            outerStroke: root.hasError ? HnMetrics.focusBorderWidth : 0
+            radius: Math.max(0, parent.radius - anchors.margins)
         }
 
         opacity: root.enabled || !root.controlColors.defaultDisabled ? 1.0 : 0.5

@@ -7,14 +7,14 @@ qt_add_qml_module(holonight_impl_qml
     IMPORT_PATH ${CMAKE_BINARY_DIR}/qml ${QML_IMPORT_PATH}
     PLUGIN_TARGET holonight_impl_qml
     OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/Holonight/impl
-    QML_FILES ComboBoxPopupGeometry.qml
+    QML_FILES ComboBoxPopupGeometry.qml RowBackground.qml FocusRing.qml
     SOURCES windowformat.h controlpalette.h controlpalette.cpp appearancecontext.h appearancecontext.cpp keyhintnames.h
 )
 target_link_libraries(holonight_impl_qml PRIVATE
     holonight_appearance holonight_theme Qt6::Qml Qt6::Quick Qt6::QuickPrivate)
 install(TARGETS holonight_impl_qml LIBRARY DESTINATION ${QT6_INSTALL_QML}/Holonight/impl)
 install(FILES
-    ComboBoxPopupGeometry.qml
+    ComboBoxPopupGeometry.qml RowBackground.qml FocusRing.qml
     ${CMAKE_CURRENT_BINARY_DIR}/Holonight/impl/qmldir
     ${CMAKE_CURRENT_BINARY_DIR}/Holonight/impl/holonight_impl_qml.qmltypes
     DESTINATION ${QT6_INSTALL_QML}/Holonight/impl)

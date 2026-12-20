@@ -45,12 +45,12 @@ T.Slider {
         Rectangle {
             visible: root.visualFocus
             anchors.centerIn: parent
-            width: parent.width + 4
-            height: parent.height + 4
+            width: parent.width + 8
+            height: parent.height + 8
             radius: width / 2
             color: Qt.rgba(0, 0, 0, 0)
             border.color: root.controlColors.colors.borderFocus
-            border.width: HnMetrics.borderWidth
+            border.width: HnMetrics.focusBorderWidth
         }
     }
 

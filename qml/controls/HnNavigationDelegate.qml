@@ -36,14 +36,14 @@ HnSelectableDelegate {
             objectName: "hnNavigationDelegateTitle"
             role: HnTypographyRole.Body
             rawText: root.title
-            color: root.enabled ? HoloniightPalette.textPrimary : HoloniightPalette.textDisabled
+            color: root.contentForeground
             elide: Text.ElideRight
             Layout.fillWidth: true
         }
         HnLabel {
             role: HnTypographyRole.Caption
             rawText: root.badgeText
-            color: HoloniightPalette.textSecondary
+            color: root.secondaryForeground
             visible: text.length > 0
         }
         Loader {

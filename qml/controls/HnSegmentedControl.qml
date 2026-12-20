@@ -133,6 +133,18 @@ T.Control {
                     textFormat: Text.PlainText
                 }
                 background: Item {
+                    Rectangle {
+                        z: 1
+                        anchors.fill: parent
+                        visible: segment.visualFocus && !root.visualFocus
+                        color: "transparent"
+                        border.width: HnMetrics.focusBorderWidth
+                        border.color: HoloniightPalette.borderFocus
+                        topLeftRadius: segment.firstSegment ? segment.outerRadius : 0
+                        bottomLeftRadius: topLeftRadius
+                        topRightRadius: segment.lastSegment ? segment.outerRadius : 0
+                        bottomRightRadius: topRightRadius
+                    }
                     Shape {
                         anchors.fill: parent
                         preferredRendererType: Shape.CurveRenderer
@@ -151,7 +163,7 @@ T.Control {
     background: Rectangle {
         color: HoloniightPalette.surface
         radius: HnAppearance.roundedRadius(HnSurfaceRole.Control, width, height, HnAppearance.revision)
-        border.width: HnMetrics.borderWidth
+        border.width: root.visualFocus ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
         border.color: root.visualFocus ? HoloniightPalette.borderFocus : HoloniightPalette.borderPassive
     }
 }

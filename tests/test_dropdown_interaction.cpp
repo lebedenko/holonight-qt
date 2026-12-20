@@ -307,6 +307,41 @@ TEST_P(DropdownInteraction, HoveredRowsRemainVisibleAndFirstLastCanBeSelected) {
   }
 }
 
+TEST_P(DropdownInteraction, CommittedFillAndKeyboardRingMoveIndependently) {
+  if (qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE") == "Fusion" && QString(GetParam()) == "C.ComboBox") {
+    GTEST_SKIP() << "Fusion owns standard delegate rendering";
+  }
+  ASSERT_NO_FATAL_FAILURE(open());
+  QPointer<QQuickItem> choice = currentItem();
+  ASSERT_TRUE(choice);
+  auto* fill = choice->findChild<QQuickItem*>("hnItemDelegateSelectedOverlay");
+  auto* ring = choice->findChild<QQuickItem*>("hnItemDelegateOutline");
+  ASSERT_TRUE(fill && ring);
+  EXPECT_TRUE(fill->isVisible());
+  EXPECT_TRUE(ring->isVisible());
+  QTest::keyClick(window, Qt::Key_Down);
+  ASSERT_TRUE(choice);
+  auto* candidate = currentItem();
+  ASSERT_TRUE(candidate && candidate != choice);
+  EXPECT_TRUE(fill->isVisible());
+  EXPECT_FALSE(ring->isVisible());
+  auto* cursor = candidate->findChild<QQuickItem*>("hnItemDelegateOutline");
+  ASSERT_TRUE(cursor);
+  EXPECT_TRUE(cursor->isVisible());
+  EXPECT_FALSE(candidate->property("highlighted").toBool());
+  QTest::mouseMove(window, candidate->mapToScene(QPointF(10, 10)).toPoint());
+  EXPECT_FALSE(cursor->isVisible());
+  EXPECT_TRUE(fill->isVisible());
+  QTest::keyClick(window, Qt::Key_Escape);
+  EXPECT_EQ(combo->property("currentIndex").toInt(), 15);
+  ASSERT_TRUE(combo->setProperty("currentIndex", -1));
+  ASSERT_NO_FATAL_FAILURE(open());
+  EXPECT_EQ(combo->property("currentIndex").toInt(), -1);
+  ASSERT_TRUE(root->setProperty("useFonts", true));
+  EXPECT_EQ(list->property("count").toInt(), 0);
+  EXPECT_EQ(currentItem(), nullptr);
+}
+
 TEST_P(DropdownInteraction, StationaryPointerDoesNotCompeteWithKeyboardHighlight) {
   if (qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE") == "Fusion" && QString(GetParam()) == "C.ComboBox") {
     GTEST_SKIP() << "Fusion owns standard delegate rendering";

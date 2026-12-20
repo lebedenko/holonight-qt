@@ -105,7 +105,7 @@ Geometry and color roles are independent. Recommended defaults are:
 | Workspace indicator | `workspaceOccupied` / `workspaceActive` | State-dependent semantic border |
 
 See [Theme Colors Usage](theme-colors-usage.md) for state and foreground pairings. Normal frames use the 1 px
-`borderWidth`; keyboard focus uses the 2 px `focusBorderWidth`.
+`borderWidth`; keyboard focus uses `HnMetrics.focusBorderWidth`.
 
 ## `HnSurfaceFrame` API
 
@@ -181,6 +181,11 @@ HnSurfaceFrame {
 `clip` only when the product behavior requires it.
 
 ### Interactive control frame
+
+Standard and shared controls paint their own keyboard indication. A form or
+settings wrapper forwards focus to its control. Keep the validation stroke
+on invalid fields and the selection stroke on cards. The keyboard ring sits
+inside those strokes with a gap and follows the owning corners.
 
 For a custom background, let the owning control (`control`) supply visual focus.
 Reserve space for the ring independently of validation and selection. Add a

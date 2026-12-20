@@ -22,6 +22,7 @@ class ControlPalette : public QObject, public QQmlParserStatus {
   Q_PROPERTY(int fillRole MEMBER fill_role_ NOTIFY changed)
   Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
   Q_PROPERTY(QQuickPalette* appearancePalette READ qmlAppearancePalette NOTIFY changed)
+  Q_PROPERTY(bool appearanceDefaults MEMBER appearance_defaults_ NOTIFY changed)
   Q_PROPERTY(bool defaultDisabled READ defaultDisabled NOTIFY changed)
  public:
   // Preserve the public enum representation and existing Qt/API compatibility.
@@ -54,6 +55,7 @@ class ControlPalette : public QObject, public QQmlParserStatus {
 
  private:
   void refreshPalette();
+  bool appearance_defaults_ = false;
   bool refreshing_ = false;
   QPointer<QQuickPalette> inherit_from_;
   QQuickPalette appearance_palette_;

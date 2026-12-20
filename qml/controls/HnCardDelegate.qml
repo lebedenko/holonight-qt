@@ -6,6 +6,7 @@ import QtQuick
 import QtQuick.Controls as C
 import QtQuick.Layouts
 import Holonight.Core
+import Holonight.impl as Impl
 
 HnSelectableDelegate {
     id: root
@@ -18,6 +19,7 @@ HnSelectableDelegate {
     readonly property alias leadingItem: leadingLoader.item
     readonly property alias trailingItem: trailingLoader.item
 
+    solidSelection: false
     selectionStyle: HnSelectableDelegate.Outline
     background: Item {
         readonly property real semanticRadius: HnAppearance.roundedRadius(HnSurfaceRole.Card, width, height,
@@ -45,11 +47,13 @@ HnSelectableDelegate {
             anchors.fill: parent
             color: "transparent"
             radius: parent.semanticRadius
-            border.width: root.visualFocus || root.selected
-                          ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
-            border.color: root.visualFocus ? HoloniightPalette.borderFocus
-                                           : (root.selected ? HoloniightPalette.selectionIndicator
-                                                            : HoloniightPalette.borderPassive)
+            border.width: root.selected ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+            border.color: root.selected ? HoloniightPalette.selectionIndicator : HoloniightPalette.borderPassive
+            Impl.FocusRing {
+                visible: root.enabled && (root.visualFocus || root.keyboardCursor)
+                outerStroke: root.selected ? HnMetrics.focusBorderWidth : 0
+                radius: Math.max(0, parent.radius - anchors.margins)
+            }
             Accessible.ignored: true
         }
     }

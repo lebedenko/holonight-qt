@@ -74,9 +74,14 @@ T.Button {
             return root.controlColors.colors.surfaceRaised
         }
 
-        border.color: root.visualFocus ? root.controlColors.colors.borderFocus : root.controlColors.colors.borderPassive
-        border.width: root.visualFocus ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
-
+        border.color: root.controlColors.colors.borderPassive
+        border.width: root.visualFocus ? 0 : HnMetrics.borderWidth
+        Impl.FocusRing {
+            visible: root.enabled && root.visualFocus
+            radius: parent.radius
+            onFill: root.highlighted
+            edgeColor: root.controlColors.colors.onPrimary
+        }
         opacity: root.enabled || !root.controlColors.defaultDisabled ? 1.0 : 0.5
 
         Behavior on color { ColorAnimation { duration: 80 } }

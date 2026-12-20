@@ -99,6 +99,48 @@ HnApplicationWindow {
   }
 };
 
+TEST_F(WindowPalette, OpenDropdownRetainsCandidateScrollAndEditorAcrossAppearanceChanges) {
+  auto root = window();
+  auto* view = qobject_cast<QQuickWindow*>(root.get());
+  ASSERT_TRUE(view && QTest::qWaitForWindowExposed(view));
+  auto* editor = root->findChild<QQuickItem*>("field");
+  ASSERT_TRUE(editor && editor->setProperty("cursorPosition", 2));
+  for (const char* name : {"combo", "sharedCombo"}) {
+    if (qEnvironmentVariable("QT_QUICK_CONTROLS_STYLE") == "Fusion" && QString(name) == "combo") {
+      continue;
+    }
+    SCOPED_TRACE(name);
+    auto* combo = root->findChild<QQuickItem*>(name);
+    ASSERT_TRUE(combo);
+    ASSERT_TRUE(combo->setProperty("model", 40));
+    ASSERT_TRUE(combo->setProperty("currentIndex", 20));
+    auto* popup = combo->property("popup").value<QObject*>();
+    ASSERT_TRUE(popup);
+    auto* list = popup->property("contentItem").value<QQuickItem*>();
+    ASSERT_TRUE(list);
+    combo->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(view, Qt::Key_Space);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return popup->property("opened").toBool(); }));
+    QTest::keyClick(view, Qt::Key_Down);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return list->property("contentY").toReal() > 0; }));
+    const auto offset = list->property("contentY");
+    for (bool light : {true, false}) {
+      transition(root.get(), light);
+      EXPECT_TRUE(popup->property("opened").toBool());
+      EXPECT_EQ(combo->property("currentIndex").toInt(), 20);
+      EXPECT_EQ(combo->property("highlightedIndex").toInt(), 21);
+      EXPECT_EQ(list->property("contentY"), offset);
+      auto* candidate = list->property("currentItem").value<QQuickItem*>();
+      ASSERT_TRUE(candidate);
+      auto* ring = candidate->findChild<QQuickItem*>("hnItemDelegateOutline");
+      ASSERT_TRUE(ring && ring->isVisible());
+      EXPECT_EQ(editor->property("text").toString(), "Text");
+      EXPECT_EQ(editor->property("cursorPosition").toInt(), 2);
+    }
+    QTest::keyClick(view, Qt::Key_Escape);
+  }
+}
+
 TEST_F(WindowPalette, ExistingControlsFollowAppearance) {
   auto root = window();
   ASSERT_TRUE(root);

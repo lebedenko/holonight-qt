@@ -119,7 +119,7 @@ T.MenuItem {
 
         implicitWidth: 180
         implicitHeight: 28
-        visible: root.enabled && (root.down || root.highlighted || (root.HnInputInteraction.hoverAllowed && root.hovered))
+        visible: root.enabled && (root.visualFocus || root.down || root.highlighted || (root.HnInputInteraction.hoverAllowed && root.hovered))
         radius: semanticRadius
         color: {
             if (root.down && root.highlighted)
@@ -131,6 +131,13 @@ T.MenuItem {
             if ((root.HnInputInteraction.hoverAllowed && root.hovered))
                 return root.controlColors.colors.surfaceHover
             return "transparent"
+        }
+
+        Impl.FocusRing {
+            visible: root.visualFocus || (root.highlighted && root.HnInputInteraction.keyboardInput)
+            radius: parent.radius
+            onFill: root.highlighted
+            edgeColor: root.controlColors.colors.onPrimary
         }
 
         Behavior on color {
