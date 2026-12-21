@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.25)
-project(holonight LANGUAGES C CXX)
+project(holonight VERSION 0.1.1 LANGUAGES C CXX)
 
 # Installed QML providers follow the standard CMake prefix search path.
 set(_qml_prefixes ${CMAKE_PREFIX_PATH})
@@ -85,6 +85,27 @@ add_subdirectory(palette)
 add_subdirectory(config)
 add_subdirectory(src)
 add_subdirectory(qml)
+set(HOLONIGHT_SCHEMES
+    holonight-dark
+    holonight-light
+    holonight-mocha
+    holonight-latte
+    holonight-storm
+    holonight-day
+    holonight-ember
+    holonight-sol
+    holonight-cyber-d
+    holonight-cyber-l
+    holonight-dracula
+    holonight-alucard
+    holonight-frost
+    holonight-snow
+    holonight-canopy
+    holonight-glade
+)
+foreach(scheme IN LISTS HOLONIGHT_SCHEMES)
+    install(FILES data/${scheme}.colors DESTINATION share/color-schemes)
+endforeach()
 add_subdirectory(tools)
 
 if(BUILD_TESTS)
@@ -103,26 +124,6 @@ if(BUILD_QT5_PROBES)
   add_subdirectory(qt5)
 endif()
 
-install(FILES
-    data/holonight-dark.colors
-    data/holonight-light.colors
-    data/holonight-mocha.colors
-    data/holonight-latte.colors
-    data/holonight-storm.colors
-    data/holonight-day.colors
-    data/holonight-ember.colors
-    data/holonight-sol.colors
-    data/holonight-cyber-d.colors
-    data/holonight-cyber-l.colors
-    data/holonight-dracula.colors
-    data/holonight-alucard.colors
-    data/holonight-frost.colors
-    data/holonight-snow.colors
-    data/holonight-canopy.colors
-    data/holonight-glade.colors
-    DESTINATION share/color-schemes
-)
-
 install(EXPORT HolonightQtTargets
     NAMESPACE HolonightQt::
     DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/HolonightQt
@@ -136,7 +137,7 @@ configure_package_config_file(
 
 write_basic_package_version_file(
     ${CMAKE_CURRENT_BINARY_DIR}/HolonightQtConfigVersion.cmake
-    VERSION 0.1.1
+    VERSION ${PROJECT_VERSION}
     COMPATIBILITY SameMajorVersion
 )
 

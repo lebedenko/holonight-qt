@@ -1,9 +1,3 @@
-set_source_files_properties(
-    ${CMAKE_SOURCE_DIR}/src/style/holonightstyle.cpp
-    ${CMAKE_SOURCE_DIR}/src/platformtheme/holonighttheme.cpp
-    PROPERTIES SKIP_AUTOMOC OFF
-)
-
 set(HOLONIGHT_TEST_ENV
     "QT_QPA_PLATFORM=offscreen"
     "QT_QPA_PLATFORMTHEME="
@@ -18,18 +12,14 @@ target_link_libraries(holonight_icon_lookup_probe PRIVATE holonight_icons)
 add_executable(holonight_tests
     main.cpp
     test_resolved_appearance.cpp
+    test_catalog.cpp
     test_palette_tokens.cpp
     test_metric_tokens.cpp
     test_palette_qpalette.cpp
     test_palette_contrast.cpp
     test_shape_resolver.cpp
     test_icon_renderer.cpp
-    # Style smoke test: compile holonightstyle.cpp directly into the test binary
-    ${CMAKE_SOURCE_DIR}/src/style/holonightstyle.cpp
     test_style_smoke.cpp
-    # Platform theme smoke test: compile holonighttheme.cpp directly
-    ${CMAKE_SOURCE_DIR}/src/platformtheme/holonighttheme.cpp
-    ${CMAKE_SOURCE_DIR}/src/platformtheme/portalfiledialog.cpp
     test_platformtheme_smoke.cpp
     test_platformtheme_fonts.cpp
     test_platformtheme_icons.cpp
@@ -43,11 +33,12 @@ target_include_directories(holonight_tests PRIVATE
 )
 
 target_link_libraries(holonight_tests PRIVATE
-    holonight_appearance_runtime
+    holonight_style_impl
     holonight_theme
     holonight_appearance
     holonight_theme_catalog
     holonight_quick_icons
+    holonight_platformtheme_impl
     holonight_gtk_icon_cache
     holonight_palette
     holonight_metrics
@@ -60,6 +51,9 @@ target_link_libraries(holonight_tests PRIVATE
     HoloNight::Config
 )
 
+list(JOIN HOLONIGHT_SCHEMES "," scheme_ids)
+set_source_files_properties(test_catalog.cpp PROPERTIES COMPILE_DEFINITIONS
+    "SCHEME_IDS=\"${scheme_ids}\";SCHEME_DIR=\"${CMAKE_SOURCE_DIR}/data\"")
 target_compile_definitions(holonight_tests PRIVATE HOLONIGHT_ICON_FIXTURE_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures/icons")
 
 add_test(NAME holonight_tests COMMAND holonight_tests
@@ -100,7 +94,6 @@ set_property(TEST holonight_platformtheme_bootstrap_test PROPERTY
 
 add_executable(holonight_style_primitive_tests
     main.cpp
-    ${CMAKE_SOURCE_DIR}/src/style/holonightstyle.cpp
     test_style_drawprimitive.cpp
 )
 
@@ -111,7 +104,7 @@ target_include_directories(holonight_style_primitive_tests PRIVATE
 )
 
 target_link_libraries(holonight_style_primitive_tests PRIVATE
-    holonight_appearance_runtime
+    holonight_style_impl
     holonight_theme
     holonight_theme_catalog
     holonight_palette
@@ -132,7 +125,6 @@ set_property(TEST holonight_style_primitive_tests PROPERTY
 
 add_executable(holonight_style_complex_tests
     main.cpp
-    ${CMAKE_SOURCE_DIR}/src/style/holonightstyle.cpp
     test_style_drawcomplexcontrol.cpp
 )
 
@@ -143,7 +135,7 @@ target_include_directories(holonight_style_complex_tests PRIVATE
 )
 
 target_link_libraries(holonight_style_complex_tests PRIVATE
-    holonight_appearance_runtime
+    holonight_style_impl
     holonight_theme
     holonight_theme_catalog
     holonight_palette
@@ -411,10 +403,9 @@ endforeach()
 
 add_executable(holonight_fake_file_portal fake_file_portal.cpp)
 target_link_libraries(holonight_fake_file_portal PRIVATE Qt6::Core Qt6::DBus)
-add_executable(holonight_portal_tests main.cpp test_portal_file_dialog.cpp
-    ${CMAKE_SOURCE_DIR}/src/platformtheme/portalfiledialog.cpp)
+add_executable(holonight_portal_tests main.cpp test_portal_file_dialog.cpp)
 target_include_directories(holonight_portal_tests PRIVATE ${CMAKE_SOURCE_DIR}/src/platformtheme)
-target_link_libraries(holonight_portal_tests PRIVATE Qt6::GuiPrivate Qt6::DBus Qt6::Widgets Qt6::Test GTest::gtest)
+target_link_libraries(holonight_portal_tests PRIVATE holonight_platformtheme_impl Qt6::GuiPrivate Qt6::DBus Qt6::Widgets Qt6::Test GTest::gtest)
 target_compile_definitions(holonight_portal_tests PRIVATE PORTAL_FAKE="$<TARGET_FILE:holonight_fake_file_portal>")
 add_dependencies(holonight_portal_tests holonight_fake_file_portal)
 add_test(NAME holonight_portal_tests COMMAND ${Python3_EXECUTABLE}

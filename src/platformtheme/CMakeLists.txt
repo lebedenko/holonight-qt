@@ -5,11 +5,15 @@ qt_add_plugin(qholonight
     PLUGIN_TYPE platformthemes
 )
 
-target_sources(qholonight PRIVATE
+add_library(holonight_platformtheme_impl STATIC
     portalfiledialog.h
     portalfiledialog.cpp
     holonighttheme.h
     holonighttheme.cpp
+)
+set_target_properties(holonight_platformtheme_impl PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+target_sources(qholonight PRIVATE
     holonightthemeplugin.h
     holonightthemeplugin.cpp
 )
@@ -20,22 +24,22 @@ qt_add_resources(qholonight "platformtheme_pixmaps"
     FILES icons/application-x-executable.svg
 )
 
-set(gtk_cache_plugin_dir "${QT6_INSTALL_PLUGINS}/platformthemes")
-cmake_path(ABSOLUTE_PATH gtk_cache_plugin_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
+set(platformtheme_dir "${QT6_INSTALL_PLUGINS}/platformthemes")
+cmake_path(ABSOLUTE_PATH platformtheme_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
 set(qml_install_dir "${QT6_INSTALL_QML}")
 cmake_path(ABSOLUTE_PATH qml_install_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
-file(RELATIVE_PATH platformtheme_qml_relative_path "${gtk_cache_plugin_dir}" "${qml_install_dir}")
+file(RELATIVE_PATH platformtheme_qml_relative_path "${platformtheme_dir}" "${qml_install_dir}")
 target_compile_definitions(qholonight PRIVATE
     HOLONIGHT_PLATFORMTHEME_QML_PATH="${platformtheme_qml_relative_path}"
 )
-file(RELATIVE_PATH gtk_cache_relative_path "${gtk_cache_plugin_dir}" "${CMAKE_INSTALL_FULL_LIBDIR}")
-set_property(TARGET qholonight APPEND PROPERTY INSTALL_RPATH "$ORIGIN/${gtk_cache_relative_path}")
+holonight_runtime_path(qholonight "${platformtheme_dir}")
 
 set_target_properties(qholonight PROPERTIES
     LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/lib/qt6/plugins/platformthemes"
 )
 
-target_link_libraries(qholonight PRIVATE
+target_link_libraries(qholonight PRIVATE holonight_platformtheme_impl Qt6::Qml Qt6::QuickControls2Private ${CMAKE_DL_LIBS})
+target_link_libraries(holonight_platformtheme_impl PUBLIC
     holonight_appearance_runtime
     holonight_appearance
     holonight_theme
@@ -44,9 +48,6 @@ target_link_libraries(qholonight PRIVATE
     holonight_icons
     Qt6::Gui
     Qt6::DBus
-    Qt6::Qml
-    Qt6::QuickControls2Private
-    ${CMAKE_DL_LIBS}
     Qt6::GuiPrivate
 )
 
