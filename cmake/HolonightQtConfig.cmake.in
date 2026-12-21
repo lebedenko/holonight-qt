@@ -1,7 +1,11 @@
 @PACKAGE_INIT@
 
 include(CMakeFindDependencyMacro)
-find_dependency(Qt6 6.11 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg)
+if(HolonightQt_FIND_COMPONENTS STREQUAL "Icons")
+  find_dependency(Qt6 6.11 REQUIRED COMPONENTS Core Gui Svg)
+else()
+  find_dependency(Qt6 6.11 REQUIRED COMPONENTS Core Gui Qml Quick QuickControls2 Svg)
+endif()
 find_dependency(HoloNightConfig CONFIG REQUIRED)
 
 include("${CMAKE_CURRENT_LIST_DIR}/HolonightQtTargets.cmake")

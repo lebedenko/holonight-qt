@@ -123,7 +123,7 @@ target_link_libraries(holonight_core_qml PRIVATE
     holonight_metrics
     holonight_theme
     holonight_theme_catalog
-    holonight_icons
+    holonight_quick_icons
     holonight_palette
     Qt6::Qml
     Qt6::Quick

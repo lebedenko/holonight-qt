@@ -47,7 +47,7 @@ target_link_libraries(holonight_tests PRIVATE
     holonight_theme
     holonight_appearance
     holonight_theme_catalog
-    holonight_icons
+    holonight_quick_icons
     holonight_gtk_icon_cache
     holonight_palette
     holonight_metrics

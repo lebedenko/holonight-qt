@@ -7,8 +7,6 @@ add_library(holonight_icons STATIC
     iconlookuptrace.h
     iconthemeresolver.cpp
     iconthemeresolver.h
-    hniconimageprovider.cpp
-    hniconimageprovider.h
 )
 
 set_target_properties(holonight_icons PROPERTIES
@@ -33,10 +31,12 @@ target_link_libraries(holonight_icons PRIVATE holonight_appearance_runtime holon
     holonight_palette
     Qt6::Core
     Qt6::Gui
-    Qt6::Qml
-    Qt6::Quick
     Qt6::Svg
 )
+
+add_library(holonight_quick_icons STATIC hniconimageprovider.cpp hniconimageprovider.h)
+set_target_properties(holonight_quick_icons PROPERTIES POSITION_INDEPENDENT_CODE ON)
+target_link_libraries(holonight_quick_icons PUBLIC holonight_icons Qt6::Quick)
 
 install(TARGETS holonight_icons EXPORT HolonightQtTargets ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR})
 install(FILES hniconengine.h iconlookuptrace.h DESTINATION include/holonight/icons)
