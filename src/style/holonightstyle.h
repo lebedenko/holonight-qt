@@ -82,7 +82,7 @@ class HoloniightStyle : public QProxyStyle {
   void drawGroupBoxImpl(const QStyleOption* option, QPainter* painter, const QWidget* widget) const;
 
 #ifndef HOLONIGHT_QT5_PROBE
-  Holonight::AppearanceReader appearance_reader_;
+  Holonight::AppearanceReader* appearance_reader_;
 #endif
   Holonight::ResolvedAppearance config_;
   Holonight::ColorTokens tokens_;

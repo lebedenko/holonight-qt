@@ -51,6 +51,8 @@ with tempfile.TemporaryDirectory(prefix="uqc-isolated-") as temporary:
         cache_lib = fixture / gtk_cache_lib.relative_to(staged_prefix)
         cache_lib.parent.mkdir(parents=True, exist_ok=True)
         shutil.copy2(gtk_cache_lib, cache_lib)
+        runtime = gtk_cache_lib.with_name("libholonight_appearance_runtime.so")
+        shutil.copy2(runtime, cache_lib.parent)
 
         def omit(directory, names):
             excluded = set()

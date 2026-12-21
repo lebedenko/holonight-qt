@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
 #include "../style/holonightstyle.h"
+#include "appearance_runtime.h"
 #include "holonight/palette.h"
 #include "palette_p.h"
 #include "themeresolver.h"
@@ -807,6 +808,7 @@ TEST(DrawSelection, SubtleSelectionIsPaintedOnceAndKeepsLabelsReadable) {
     file.write(light ? "version = 2\n[theme]\nscheme = \"holonight-light\"\naccent = \"blue\"\n"
                      : "version = 2\n[theme]\nscheme = \"holonight-dark\"\naccent = \"blue\"\n");
     file.close();
+    ASSERT_TRUE(Holonight::sharedAppearanceReader()->reload());
     HoloniightStyle style;
     Holonight::ResolvedAppearance appearance;
     appearance.theme_scheme = scheme;

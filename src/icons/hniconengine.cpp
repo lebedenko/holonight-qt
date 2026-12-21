@@ -3,7 +3,7 @@
 
 #include "hniconengine.h"
 
-#include "holonight/appearance_reader.h"
+#include "appearance_runtime.h"
 #include "iconrenderer.h"
 #include "iconthemeresolver.h"
 #include "themeresolver.h"
@@ -19,14 +19,10 @@
 namespace Holonight {
 namespace {
 
-AppearanceReader& iconAppearanceReader() {
-  static AppearanceReader reader;
-  return reader;
-}
-
 [[nodiscard]] IconSemanticColors colorsForMode(QIcon::Mode mode) {
-  const auto& reader = iconAppearanceReader();
-  const auto tokens = ThemeResolver::resolve(reader.appearance());
+  const auto* reader = sharedAppearanceReader();
+  const auto tokens =
+      reader != nullptr ? ThemeResolver::resolve(reader->appearance()) : ThemeResolver::resolve(bootstrapAppearance());
   const QPalette palette = QGuiApplication::palette().resolve(buildPalette(tokens));
   auto colors = [&](QPalette::ColorGroup group) -> IconSemanticColors {
     const auto background = palette.color(group, QPalette::Window);
@@ -59,7 +55,11 @@ AppearanceReader& iconAppearanceReader() {
 
 }  // namespace
 
-void HnIconEngine::refreshAppearance() { iconAppearanceReader().reload(); }
+void HnIconEngine::refreshAppearance() {
+  if (auto* reader = sharedAppearanceReader()) {
+    reader->reload();
+  }
+}
 
 HnIconEngine::HnIconEngine(QString name) : name_{std::move(name)} {}
 

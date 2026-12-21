@@ -1655,9 +1655,6 @@ TEST_F(QmlSmoke, Switch_KnobRemainsVisibleAcrossThemesAndHoverStates) {
   EnvGuard config_guard{"HOLONIGHT_APPEARANCE_FILE"};
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());
-  const QString path = dir.filePath(QStringLiteral("appearance.toml"));
-  qputenv("HOLONIGHT_APPEARANCE_FILE", path.toLocal8Bit());
-
   for (const auto* scheme : {
            "holonight-dark",
            "holonight-light",
@@ -1677,6 +1674,8 @@ TEST_F(QmlSmoke, Switch_KnobRemainsVisibleAcrossThemesAndHoverStates) {
            "holonight-glade",
        }) {
     SCOPED_TRACE(scheme);
+    const auto path = dir.filePath(QString::fromLatin1(scheme) + ".toml");
+    qputenv("HOLONIGHT_APPEARANCE_FILE", path.toLocal8Bit());
     writeAppearance(path, scheme);
     QQmlEngine engine;
     engine.addImportPath(qEnvironmentVariable("UQC_IMPORT_PATH", QStringLiteral(HOLONIGHT_QML_IMPORT_PATH)));

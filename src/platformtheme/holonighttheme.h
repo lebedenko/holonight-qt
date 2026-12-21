@@ -26,7 +26,8 @@ class HoloniightTheme : public QPlatformTheme {
  private:
   void refreshPalette();
 
-  Holonight::AppearanceReader appearance_reader_;
+  QObject subscription_;
+  Holonight::AppearanceReader* appearance_reader_;
   Holonight::ResolvedAppearance config_;
   Holonight::ColorMode color_mode_;
   QPalette palette_;

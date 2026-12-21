@@ -26,7 +26,7 @@ add_library(holonight_gtk_icon_cache SHARED gtkiconcache.cpp gtkiconcache.h)
 target_link_libraries(holonight_gtk_icon_cache PRIVATE Qt6::Core)
 install(TARGETS holonight_gtk_icon_cache EXPORT HolonightQtTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
 
-target_link_libraries(holonight_icons PRIVATE holonight_gtk_icon_cache PUBLIC
+target_link_libraries(holonight_icons PRIVATE holonight_appearance_runtime holonight_gtk_icon_cache PUBLIC
     holonight_theme
     holonight_appearance
     holonight_theme_catalog

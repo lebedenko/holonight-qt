@@ -64,3 +64,8 @@ install(FILES
     holonight/document_watcher.h
     DESTINATION include/holonight
 )
+
+add_library(holonight_appearance_runtime SHARED appearance_runtime.cpp)
+target_link_libraries(holonight_appearance_runtime PRIVATE holonight_appearance)
+set_target_properties(holonight_appearance_runtime PROPERTIES INSTALL_RPATH "$ORIGIN")
+install(TARGETS holonight_appearance_runtime EXPORT HolonightQtTargets LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})

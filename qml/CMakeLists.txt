@@ -11,7 +11,7 @@ qt_add_qml_module(holonight_impl_qml
     SOURCES windowformat.h controlpalette.h controlpalette.cpp appearancecontext.h appearancecontext.cpp keyhintnames.h
 )
 target_link_libraries(holonight_impl_qml PRIVATE
-    holonight_appearance holonight_theme Qt6::Qml Qt6::Quick Qt6::QuickPrivate)
+    holonight_appearance_runtime holonight_theme Qt6::Qml Qt6::Quick Qt6::QuickPrivate)
 install(TARGETS holonight_impl_qml LIBRARY DESTINATION ${QT6_INSTALL_QML}/Holonight/impl)
 install(FILES
     ComboBoxPopupGeometry.qml RowBackground.qml FocusRing.qml
@@ -119,7 +119,7 @@ set_target_properties(holonight_core_qml PROPERTIES
 )
 
 target_link_libraries(holonight_core_qml PRIVATE
-    holonight_appearance
+    holonight_appearance_runtime
     holonight_metrics
     holonight_theme
     holonight_theme_catalog
@@ -272,7 +272,7 @@ set(HOLONIGHT_QML_FILES
 
 target_link_libraries(holonight_qml PRIVATE
     HoloNight::Config
-    holonight_appearance
+    holonight_appearance_runtime
     holonight_theme
     Qt6::QuickPrivate
     Qt6::QuickControls2Private
@@ -302,10 +302,9 @@ install(FILES ${CMAKE_CURRENT_BINARY_DIR}/Holonight/holonight_qml.qmltypes
 install(FILES ${HOLONIGHT_QML_FILES}
     DESTINATION ${QT6_INSTALL_QML}/Holonight
 )
-set(gtk_cache_plugin_dir "${QT6_INSTALL_QML}/Holonight/Core")
-cmake_path(ABSOLUTE_PATH gtk_cache_plugin_dir BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
-file(RELATIVE_PATH gtk_cache_relative_path "${gtk_cache_plugin_dir}" "${CMAKE_INSTALL_FULL_LIBDIR}")
-set_property(TARGET holonight_core_qml APPEND PROPERTY INSTALL_RPATH "$ORIGIN/${gtk_cache_relative_path}")
+holonight_runtime_path(holonight_core_qml "${QT6_INSTALL_QML}/Holonight/Core")
+holonight_runtime_path(holonight_impl_qml "${QT6_INSTALL_QML}/Holonight/impl")
+holonight_runtime_path(holonight_qml "${QT6_INSTALL_QML}/Holonight")
 
 install(TARGETS holonight_core_qml
     LIBRARY DESTINATION ${QT6_INSTALL_QML}/Holonight/Core
@@ -313,11 +312,7 @@ install(TARGETS holonight_core_qml
 install(FILES
     ${CMAKE_CURRENT_BINARY_DIR}/Holonight/Core/qmldir
     ${CMAKE_CURRENT_BINARY_DIR}/Holonight/Core/holonight_core_qml.qmltypes
-    core/HnControlSize.qml
-    core/HnTypographyRole.qml
-    core/HnLabel.qml
-    core/HnButtonSurface.qml
-    HnIcon.qml
+    core/HnControlSize.qml core/HnTypographyRole.qml core/HnLabel.qml core/HnButtonSurface.qml HnIcon.qml
     DESTINATION ${QT6_INSTALL_QML}/Holonight/Core
 )
 
@@ -332,17 +327,7 @@ install(FILES
     DESTINATION ${QT6_INSTALL_QML}/Holonight/Controls
 )
 install(FILES
-    controls/assets/close.svg
-    controls/assets/search.svg
-    controls/assets/clear.svg
-    controls/assets/more-vertical.svg
-    controls/assets/edit.svg
-    controls/assets/delete.svg
-    controls/assets/folder.svg
-    controls/assets/generic-file.svg
-    controls/assets/paperclip.svg
-    controls/assets/wrench.svg
-    controls/assets/send.svg
+    controls/assets/close.svg controls/assets/search.svg controls/assets/clear.svg controls/assets/more-vertical.svg controls/assets/edit.svg controls/assets/delete.svg controls/assets/folder.svg controls/assets/generic-file.svg controls/assets/paperclip.svg controls/assets/wrench.svg controls/assets/send.svg
     DESTINATION ${QT6_INSTALL_QML}/Holonight/Controls/assets
 )
 

@@ -36,6 +36,7 @@ set_target_properties(qholonight PROPERTIES
 )
 
 target_link_libraries(qholonight PRIVATE
+    holonight_appearance_runtime
     holonight_appearance
     holonight_theme
     holonight_theme_catalog

@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
 #include "../style/holonightstyle.h"
+#include "appearance_runtime.h"
 #include "holonight/palette.h"
 #include "themeresolver.h"
 
@@ -248,7 +249,7 @@ TEST(StyleSmoke, ReloadPreservesApplicationPaletteRolesAndResolveMask) {
   const QString savedStyle = QApplication::style()->name();
   auto* style = new HoloniightStyle;
   QApplication::setStyle(style);
-  auto* reader = style->findChild<Holonight::AppearanceReader*>();
+  auto* reader = Holonight::sharedAppearanceReader();
   // QApplication owns the installed style, including this assertion's early return path.
   // NOLINTNEXTLINE(clang-analyzer-cplusplus.NewDeleteLeaks)
   ASSERT_TRUE(reader);
@@ -284,5 +285,6 @@ TEST(StyleSmoke, ReloadPreservesApplicationPaletteRolesAndResolveMask) {
               style->standardPalette().color(QPalette::Active, QPalette::Window));
   }
   QApplication::setStyle(savedStyle);
+  EXPECT_EQ(reader, Holonight::sharedAppearanceReader());
   QApplication::setPalette(saved);
 }

@@ -15,12 +15,15 @@ set_target_properties(holonight PROPERTIES
 )
 
 target_link_libraries(holonight PRIVATE
+    holonight_appearance_runtime
     holonight_appearance
     holonight_theme
     holonight_theme_catalog
     holonight_palette
     Qt6::Widgets
 )
+
+holonight_runtime_path(holonight "${QT6_INSTALL_PLUGINS}/styles")
 
 install(TARGETS holonight
     LIBRARY DESTINATION ${QT6_INSTALL_PLUGINS}/styles

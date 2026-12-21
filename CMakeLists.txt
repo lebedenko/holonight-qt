@@ -75,6 +75,12 @@ if(BUILD_TESTS)
   enable_testing()
 endif()
 
+function(holonight_runtime_path target directory)
+  cmake_path(ABSOLUTE_PATH directory BASE_DIRECTORY "${CMAKE_INSTALL_PREFIX}")
+  file(RELATIVE_PATH relative "${directory}" "${CMAKE_INSTALL_FULL_LIBDIR}")
+  set_property(TARGET ${target} APPEND PROPERTY INSTALL_RPATH "$ORIGIN/${relative}")
+endfunction()
+
 add_subdirectory(palette)
 add_subdirectory(config)
 add_subdirectory(src)

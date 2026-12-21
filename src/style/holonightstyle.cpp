@@ -3,6 +3,10 @@
 
 #include "holonightstyle.h"
 
+#ifndef HOLONIGHT_QT5_PROBE
+#include "appearance_runtime.h"
+#endif
+
 #include "palette_p.h"
 #include "shaperesolver.h"
 #include "themeresolver.h"
@@ -320,11 +324,11 @@ HoloniightStyle::HoloniightStyle()
 #else
 HoloniightStyle::HoloniightStyle()
     : QProxyStyle(QStringLiteral("fusion")),
-      appearance_reader_{this},
-      config_{appearance_reader_.appearance()},
+      appearance_reader_{Holonight::sharedAppearanceReader()},
+      config_{appearance_reader_->appearance()},
       tokens_{Holonight::ThemeResolver::resolve(config_)},
       palette_{Holonight::buildPalette(tokens_)} {
-  connect(&appearance_reader_, &Holonight::AppearanceReader::appearanceChanged, this, &HoloniightStyle::reloadTheme);
+  connect(appearance_reader_, &Holonight::AppearanceReader::appearanceChanged, this, &HoloniightStyle::reloadTheme);
 }
 #endif
 
@@ -857,7 +861,7 @@ void HoloniightStyle::reloadTheme() {
 #ifdef HOLONIGHT_QT5_PROBE
   const Holonight::ResolvedAppearance newConfig = Holonight::qt5ProbeAppearance();
 #else
-  const Holonight::ResolvedAppearance newConfig = appearance_reader_.appearance();
+  const Holonight::ResolvedAppearance newConfig = appearance_reader_->appearance();
 #endif
   const Holonight::ColorTokens newTokens = Holonight::ThemeResolver::resolve(newConfig);
   if (newTokens == tokens_ && newConfig.color_mode == config_.color_mode &&
@@ -951,7 +955,7 @@ void HoloniightStyle::drawPanelButtonImpl(const QStyleOption* option, QPainter* 
     return option->palette.isBrushSet(group, key) ? option->palette.color(group, key) : fallback;
   };
   QColor fill = effective(role, isDefault ? tok.primary : tok.surfaceRaised);
-  if ((option->state & State_Enabled) && (pressed || hovered)) {
+  if (option->state.testFlag(State_Enabled) && (pressed || hovered)) {
     const auto text = effective(textRole, isDefault ? tok.onPrimary : tok.textPrimary);
     fill = Holonight::detail::interactionFill(fill, text, pressed);
   }

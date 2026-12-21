@@ -3,6 +3,7 @@
 
 #include "holonighttheme.h"
 
+#include "appearance_runtime.h"
 #include "hniconengine.h"
 #include "holonight/palette.h"
 #include "portalfiledialog.h"
@@ -16,7 +17,8 @@
 #include <qpa/qwindowsysteminterface.h>
 
 HoloniightTheme::HoloniightTheme()
-    : config_{appearance_reader_.appearance()},
+    : appearance_reader_{Holonight::sharedAppearanceReader()},
+      config_{appearance_reader_->appearance()},
       color_mode_{config_.color_mode},
       palette_{Holonight::buildPalette(Holonight::ThemeResolver::resolve(config_))},
       font_system_{config_.ui_font, config_.bodySize()},
@@ -25,12 +27,12 @@ HoloniightTheme::HoloniightTheme()
       font_small_{config_.ui_font, config_.captionSize()},
       font_mini_{config_.ui_font, (std::max)(6, config_.bodySize() - 2)} {
   QIcon::setFallbackThemeName(config_.fallback_icon_theme);
-  QObject::connect(&appearance_reader_, &Holonight::AppearanceReader::appearanceChanged, &appearance_reader_,
+  QObject::connect(appearance_reader_, &Holonight::AppearanceReader::appearanceChanged, &subscription_,
                    [this] { refreshPalette(); });
 }
 
 void HoloniightTheme::refreshPalette() {
-  const auto& appearance = appearance_reader_.appearance();
+  const auto& appearance = appearance_reader_->appearance();
   const QPalette palette = Holonight::buildPalette(Holonight::ThemeResolver::resolve(appearance));
   const bool icons_changed =
       config_.icon_theme != appearance.icon_theme || config_.fallback_icon_theme != appearance.fallback_icon_theme;
@@ -51,9 +53,7 @@ void HoloniightTheme::refreshPalette() {
   font_fixed_ = QFont(appearance.monospace_font, appearance.monospace_font_size);
   font_small_ = QFont(appearance.ui_font, appearance.captionSize());
   font_mini_ = QFont(appearance.ui_font, (std::max)(6, appearance.bodySize() - 2));
-  // Synchronize the engine's separate reader before notifying icon consumers.
   if (palette != palette_ || icons_changed) {
-    Holonight::HnIconEngine::refreshAppearance();
     QPixmapCache::clear();
   }
   config_ = appearance;

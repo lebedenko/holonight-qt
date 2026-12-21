@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
-#include "holonight/appearance_reader.h"
+#include "appearance_runtime.h"
 #include "themeresolver.h"
 
 #include <QGuiApplication>
@@ -9,8 +9,6 @@
 #include <QQuickWindow>
 #include <QtQuickControls2/private/qquickstyleplugin_p.h>
 #include <QtQuickTemplates2/private/qquicktheme_p_p.h>
-
-#include <holonight/config/config.h>
 
 // Qt generates this registration symbol from the module URI.
 // NOLINTNEXTLINE(readability-identifier-naming)
@@ -25,46 +23,28 @@ class HolonightStylePlugin : public QQuickStylePlugin {
     Q_UNUSED(registration);
   }
   Q_DISABLE_COPY_MOVE(HolonightStylePlugin)
-  ~HolonightStylePlugin() override {
-    if (reader_) {
-      reader_->disconnect();
-      reader_->deleteLater();
-    }
-  }
+  ~HolonightStylePlugin() override { QObject::disconnect(subscription_); }
   [[nodiscard]] QString name() const override { return QStringLiteral("Holonight"); }
   void initializeTheme(QQuickTheme* theme) override {
     active_ = true;
-    // The loader blocks the GUI thread here. Read synchronously without constructing watchers.
-    auto appearance = HoloNight::Config::defaults();
-    const auto path = HoloNight::Config::resolveAppearancePath();
-    if (path) {
-      const auto loaded = HoloNight::Config::load(*path.value);
-      if (loaded) {
-        appearance = loaded.value->appearance;
-      }
-    }
-    auto resolved = Holonight::resolveAppearance(appearance);
-    if (!resolved) {
-      resolved = Holonight::resolveAppearance(HoloNight::Config::defaults());
-    }
     theme->setUsePlatformPalette(false);
-    tokens_ = Holonight::ThemeResolver::resolve(*resolved.value);
+    tokens_ = Holonight::ThemeResolver::resolve(Holonight::bootstrapAppearance());
     applyPalette(theme);
-    QMetaObject::invokeMethod(qGuiApp, [guard = QPointer<HolonightStylePlugin>(this)] {
-      if (!guard || !guard->active_) {
-        return;
-      }
-      auto* self = guard.data();
-      self->startWatcher();
-    });
+    QMetaObject::invokeMethod(
+        qGuiApp,
+        [guard = QPointer<HolonightStylePlugin>(this)] {
+          if (!guard || !guard->active_) {
+            return;
+          }
+          auto* self = guard.data();
+          self->startWatcher();
+        },
+        Qt::QueuedConnection);
   }
   void unregisterTypes() override {
     active_ = false;
-    if (reader_) {
-      reader_->disconnect();
-      reader_->deleteLater();
-      reader_ = nullptr;
-    }
+    QObject::disconnect(subscription_);
+    reader_ = nullptr;
     QQuickStylePlugin::unregisterTypes();
   }
   void updateTheme() override {
@@ -91,8 +71,11 @@ class HolonightStylePlugin : public QQuickStylePlugin {
     if (reader_) {
       return;
     }
-    reader_ = new Holonight::AppearanceReader(qGuiApp);
-    connect(reader_, &Holonight::AppearanceReader::paletteChanged, reader_, [this] {
+    reader_ = Holonight::sharedAppearanceReader();
+    if (!reader_) {
+      return;
+    }
+    subscription_ = connect(reader_, &Holonight::AppearanceReader::paletteChanged, reader_, [this] {
       if (!QQuickTheme::instance()) {
         return;
       }
@@ -106,6 +89,7 @@ class HolonightStylePlugin : public QQuickStylePlugin {
       updateTheme();
     }
   }
+  QMetaObject::Connection subscription_;
   bool active_ = false;
   QPointer<Holonight::AppearanceReader> reader_;
   Holonight::ColorTokens tokens_;

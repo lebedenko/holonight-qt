@@ -43,6 +43,7 @@ target_include_directories(holonight_tests PRIVATE
 )
 
 target_link_libraries(holonight_tests PRIVATE
+    holonight_appearance_runtime
     holonight_theme
     holonight_appearance
     holonight_theme_catalog
@@ -110,6 +111,7 @@ target_include_directories(holonight_style_primitive_tests PRIVATE
 )
 
 target_link_libraries(holonight_style_primitive_tests PRIVATE
+    holonight_appearance_runtime
     holonight_theme
     holonight_theme_catalog
     holonight_palette
@@ -141,6 +143,7 @@ target_include_directories(holonight_style_complex_tests PRIVATE
 )
 
 target_link_libraries(holonight_style_complex_tests PRIVATE
+    holonight_appearance_runtime
     holonight_theme
     holonight_theme_catalog
     holonight_palette
