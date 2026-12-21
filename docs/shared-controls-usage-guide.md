@@ -23,6 +23,14 @@ Use `Controls.Type` for standard controls, attached properties and enums; use `H
 `Holonight.Controls` for their public APIs. Composites keep their HoloNight appearance while their standard-control
 bases follow runtime selection. See [style selection and deployment](automatic-quick-controls-style-selection.md).
 
+`HolonightQt::Core` and `HolonightQt::Controls` are interface targets. Deploy the installed QML tree and
+its sibling runtime libraries together and put the QML root on the engine import path. Shared composites
+use `QtQuick.Controls as C` so explicit choices such as Fusion continue to work.
+
+GUI engines own their singleton objects and share the application’s appearance reader for each resolved
+configuration path. A reload through one singleton updates the other subscribers. A C++ caller constructing
+`Holonight::AppearanceReader` directly gets an independent watcher and revision history.
+
 ## Sizing and composition
 
 Controls with `sizeRole` accept `HnControlSize.Compact`, `Normal`, `Large`, or

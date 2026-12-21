@@ -537,3 +537,58 @@ TEST_F(QmlSmoke, HolonightTheme_CatalogPropertiesAreReadable) {
   EXPECT_EQ(object->property("firstAccentId").toString(), QStringLiteral("cyan"));
   EXPECT_TRUE(object->property("firstAccentColor").value<QColor>().isValid());
 }
+
+TEST_F(QmlSmoke, HoloniightPalette_SharedUpdatesSurviveEngineDestruction) {
+  EnvGuard guard{"HOLONIGHT_APPEARANCE_FILE"};
+  QTemporaryDir directory;
+  ASSERT_TRUE(directory.isValid());
+  const QString path = directory.filePath("appearance.toml");
+  writeAppearance(path);
+  qputenv("HOLONIGHT_APPEARANCE_FILE", path.toUtf8());
+
+  const auto paletteFor = [](QQmlEngine& engine) {
+    QQmlComponent component(&engine);
+    component.setData("import QtQuick; import Holonight.Core; QtObject { property QtObject colors: HoloniightPalette }",
+                      {});
+    std::unique_ptr<QObject> object(component.create());
+    return object ? object->property("colors").value<QObject*>() : nullptr;
+  };
+  auto* palette = paletteFor(engine_);
+  ASSERT_NE(palette, nullptr);
+  const auto* meta = palette->metaObject();
+  for (int i = meta->propertyOffset(); i < meta->propertyCount(); ++i) {
+    const auto property = meta->property(i);
+    EXPECT_EQ(property.notifySignal().name(), "paletteChanged") << property.name();
+  }
+  QSignalSpy changes(palette, SIGNAL(paletteChanged()));
+  QPointer<QObject> other;
+  {
+    QQmlEngine second;
+    second.setImportPathList(engine_.importPathList());
+    other = paletteFor(second);
+    ASSERT_TRUE(other);
+    EXPECT_NE(other.data(), palette);
+    writeAppearance(path, "holonight-light", "violet");
+    ASSERT_TRUE(QMetaObject::invokeMethod(other, "reload"));
+    EXPECT_EQ(changes.size(), 1);
+    EXPECT_EQ(other->property("primary"), palette->property("primary"));
+    auto config = HoloNight::Config::defaults();
+    config.theme.scheme = "holonight-light";
+    config.theme.accent = "violet";
+    const auto tokens = Holonight::ThemeResolver::resolve(*Holonight::resolveAppearance(config).value);
+    EXPECT_EQ(palette->property("primary").value<QColor>(), tokens.primary);
+    EXPECT_EQ(palette->property("onPrimary").value<QColor>(), tokens.onPrimary);
+    EXPECT_EQ(palette->property("surfaceSelectedHover").value<QColor>(), tokens.surfaceSelectedHover);
+    EXPECT_EQ(palette->property("borderUrgent").value<QColor>(), tokens.borderUrgent);
+    EXPECT_EQ(palette->property("selectionIndicator").value<QColor>(), tokens.selectionIndicator);
+    EXPECT_EQ(palette->property("workspaceActive").value<QColor>(), tokens.workspaceActive);
+    EXPECT_EQ(palette->property("pressedOverlay").value<QColor>(), tokens.pressedOverlay);
+  }
+  EXPECT_TRUE(other.isNull());
+  ASSERT_TRUE(QMetaObject::invokeMethod(palette, "reload"));
+  EXPECT_EQ(changes.size(), 1);
+  writeAppearance(path);
+  ASSERT_TRUE(QMetaObject::invokeMethod(palette, "reload"));
+  EXPECT_EQ(changes.size(), 2);
+  EXPECT_EQ(palette->property("primary").value<QColor>(), canonicalDefaultTokens().primary);
+}
