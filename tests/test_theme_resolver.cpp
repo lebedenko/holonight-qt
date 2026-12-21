@@ -61,29 +61,12 @@ Holonight::ResolvedAppearance makeConfig(Holonight::ColorMode mode, const QStrin
   return cfg;
 }
 
-struct Lab {
-  double lightness;
-  double a;
-  double b;
-};
-
-Lab lab(const QColor& color) {
-  const double r = linearize(color.redF());
-  const double g = linearize(color.greenF());
-  const double b = linearize(color.blueF());
-  const double l = std::cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const double m = std::cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const double s = std::cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return {100 * (0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s),
-          1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s, 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s};
-}
-
 void expectInteraction(const QColor& base, const QColor& fill, double points) {
-  const auto from = lab(base);
-  const auto to = lab(fill);
-  EXPECT_NEAR(std::abs(to.lightness - from.lightness), points, 0.3);
+  const auto from = oklab(base);
+  const auto target = oklab(fill);
+  EXPECT_NEAR(std::abs(target.lightness - from.lightness), points, 0.3);
   // Angular difference, allowing for 8-bit rounding in low-chroma colors.
-  const double angle = std::atan2(from.a * to.b - from.b * to.a, from.a * to.a + from.b * to.b);
+  const double angle = std::atan2((from.a * target.b) - (from.b * target.a), (from.a * target.a) + (from.b * target.b));
   EXPECT_LT(std::abs(angle), 0.08);
 }
 
@@ -250,7 +233,7 @@ TEST(ThemeResolver, EveryCatalogAccentPreservesFocusAndReadableSelection) {
     for (const bool pressed : {false, true}) {
       const auto fill = Holonight::detail::interactionFill(base.surfaceRaised, base.textPrimary, pressed);
       EXPECT_GE(contrastRatio(base.textPrimary, fill), 4.5) << variant.id.toStdString();
-      EXPECT_NEAR(std::abs(lab(fill).lightness - lab(base.surfaceRaised).lightness), pressed ? 5 : 2.5, 0.3);
+      EXPECT_NEAR(std::abs(oklab(fill).lightness - oklab(base.surfaceRaised).lightness), pressed ? 5 : 2.5, 0.3);
     }
     auto accents = Holonight::accentOptionsForScheme(variant.id);
     accents.append({.id = Holonight::defaultAccentId(), .name = {}, .color = base.primary});

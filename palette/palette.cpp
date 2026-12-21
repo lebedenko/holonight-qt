@@ -15,12 +15,12 @@ namespace Holonight {
 namespace {
 
 double linear(int channel) {
-  const double c = channel / 255.0;
-  return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+  const double normalized = channel / 255.0;
+  return normalized <= 0.04045 ? normalized / 12.92 : std::pow((normalized + 0.055) / 1.055, 2.4);
 }
 
 double luminance(const QColor& color) {
-  return 0.2126 * linear(color.red()) + 0.7152 * linear(color.green()) + 0.0722 * linear(color.blue());
+  return (0.2126 * linear(color.red())) + (0.7152 * linear(color.green())) + (0.0722 * linear(color.blue()));
 }
 
 double contrast(double first, double second) {
@@ -32,35 +32,47 @@ constexpr double kTextContrast = 4.5;
 // Moving L while scaling both OKLab opponent channels by the same factor
 // preserves OKLCH hue. Reduce chroma only when the target leaves sRGB.
 QColor shifted(const QColor& base, double delta) {
-  const double r = linear(base.red()), g = linear(base.green()), b = linear(base.blue());
-  const double l = std::cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const double m = std::cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const double s = std::cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  const double lightness = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const double linearRed = linear(base.red());
+  const double linearGreen = linear(base.green());
+  const double linearBlue = linear(base.blue());
+  const double cubeRootL =
+      std::cbrt((0.4122214708 * linearRed) + (0.5363325363 * linearGreen) + (0.0514459929 * linearBlue));
+  const double cubeRootM =
+      std::cbrt((0.2119034982 * linearRed) + (0.6806995451 * linearGreen) + (0.1073969566 * linearBlue));
+  const double cubeRootS =
+      std::cbrt((0.0883024619 * linearRed) + (0.2817188376 * linearGreen) + (0.6299787005 * linearBlue));
+  const double lightness = (0.2104542553 * cubeRootL) + (0.793617785 * cubeRootM) - (0.0040720468 * cubeRootS);
   const double target = lightness + delta;
-  if (target <= 0 || target >= 1) return {};
+  if (target <= 0 || target >= 1) {
+    return {};
+  }
 
-  double low = 0, high = 1;
+  double low = 0;
+  double high = 1;
   QColor result;
   for (int i = 0; i < 13; ++i) {
     const double scale = i == 0 ? 1 : (low + high) / 2;
     auto channel = [&](double component) {
-      const double value = target + scale * (component - lightness);
+      const double value = target + (scale * (component - lightness));
       return value * value * value;
     };
-    const double x = channel(l), y = channel(m), z = channel(s);
-    const double red = 4.0767416621 * x - 3.3077115913 * y + 0.2309699292 * z;
-    const double green = -1.2684380046 * x + 2.6097574011 * y - 0.3413193965 * z;
-    const double blue = -0.0041960863 * x - 0.7034186147 * y + 1.707614701 * z;
+    const double shiftedL = channel(cubeRootL);
+    const double shiftedM = channel(cubeRootM);
+    const double shiftedS = channel(cubeRootS);
+    const double red = (4.0767416621 * shiftedL) - (3.3077115913 * shiftedM) + (0.2309699292 * shiftedS);
+    const double green = (-1.2684380046 * shiftedL) + (2.6097574011 * shiftedM) - (0.3413193965 * shiftedS);
+    const double blue = (-0.0041960863 * shiftedL) - (0.7034186147 * shiftedM) + (1.707614701 * shiftedS);
     if (std::min({red, green, blue}) < 0 || std::max({red, green, blue}) > 1) {
       high = scale;
       continue;
     }
     auto encode = [](double value) {
-      return qRound(255 * (value <= 0.0031308 ? 12.92 * value : 1.055 * std::pow(value, 1 / 2.4) - 0.055));
+      return qRound(255 * (value <= 0.0031308 ? 12.92 * value : (1.055 * std::pow(value, 1 / 2.4)) - 0.055));
     };
     result = QColor(encode(red), encode(green), encode(blue), base.alpha());
-    if (i == 0) break;
+    if (i == 0) {
+      break;
+    }
     low = scale;
   }
   return result;
@@ -1088,11 +1100,11 @@ ColorTokens everforestGladeTokens() {
 QColor detail::interactionFill(const QColor& base, const QColor& text, bool pressed) {
   const double delta = pressed ? -0.05 : 0.025;
   const double foreground = luminance(text);
-  const auto preferred = shifted(base, delta);
+  auto preferred = shifted(base, delta);
   if (preferred.isValid() && contrast(foreground, luminance(preferred)) >= kTextContrast) {
     return preferred;
   }
-  const auto reverse = shifted(base, -delta);
+  auto reverse = shifted(base, -delta);
   if (reverse.isValid() && contrast(foreground, luminance(reverse)) >= kTextContrast) {
     return reverse;
   }

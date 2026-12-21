@@ -14,18 +14,6 @@ class ContrastTest : public ::testing::Test {
   Holonight::ColorTokens tok_ = Holonight::tokensForScheme(Holonight::ThemeSchemeKind::HoloNightDark);
 };
 
-namespace {
-double oklabLightness(const QColor& color) {
-  const double r = linearize(color.redF());
-  const double g = linearize(color.greenF());
-  const double b = linearize(color.blueF());
-  const double l = std::cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
-  const double m = std::cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
-  const double s = std::cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
-  return 100 * (0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s);
-}
-}  // namespace
-
 TEST(SurfaceContrast, EveryBuiltInSchemePreservesElevationAndBrandContrast) {
   const std::array schemes{
       Holonight::ThemeSchemeKind::HoloNightDark,    Holonight::ThemeSchemeKind::HoloNightLight,
@@ -47,9 +35,9 @@ TEST(SurfaceContrast, EveryBuiltInSchemePreservesElevationAndBrandContrast) {
     const std::array levels{tok.background, tok.surface, tok.surfaceElevated, tok.surfaceRaised};
     std::array<double, 3> steps{};
     for (size_t i = 0; i < steps.size(); ++i) {
-      steps[i] = (darkens ? -1 : 1) * (oklabLightness(levels[i + 1]) - oklabLightness(levels[i]));
-      EXPECT_GE(steps[i], 1.4);
-      EXPECT_LE(steps[i], 4.3);
+      steps.at(i) = (darkens ? -1 : 1) * (oklab(levels.at(i + 1)).lightness - oklab(levels.at(i)).lightness);
+      EXPECT_GE(steps.at(i), 1.4);
+      EXPECT_LE(steps.at(i), 4.3);
     }
     EXPECT_LE(std::ranges::max(steps), 1.5 * std::ranges::min(steps));
     EXPECT_NE(tok.surfaceRaised, tok.surfaceHover);

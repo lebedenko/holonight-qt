@@ -259,19 +259,17 @@ bool everforestAccent(const QString& accent, ThemeSchemeKind scheme, QColor* out
 }
 
 bool tokenAccent(const QString& accent, const ColorTokens& tok, QColor* out) {
-  QColor primary;
   if (accent == QStringLiteral("cyan")) {
-    primary = tok.accentCyan;
+    *out = tok.accentCyan;
   } else if (accent == QStringLiteral("blue")) {
-    primary = tok.accentBlue;
+    *out = tok.accentBlue;
   } else if (accent == QStringLiteral("violet")) {
-    primary = tok.accentViolet;
+    *out = tok.accentViolet;
   } else if (accent == QStringLiteral("yellow")) {
-    primary = tok.accentYellow;
+    *out = tok.accentYellow;
   } else {
     return false;
   }
-  *out = primary;
   return true;
 }
 
