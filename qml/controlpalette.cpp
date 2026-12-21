@@ -48,6 +48,43 @@ void ControlPalette::setInheritFrom(QQuickPalette* palette) {
   }
   refreshPalette();
 }
+void ControlPalette::setColorGroup(int value) {
+  if (group_ == value) {
+    return;
+  }
+  group_ = value;
+  invalidateColors();
+}
+
+void ControlPalette::setTextRole(int value) {
+  if (text_role_ == value) {
+    return;
+  }
+  text_role_ = value;
+  invalidateColors();
+}
+
+void ControlPalette::setFillRole(int value) {
+  if (fill_role_ == value) {
+    return;
+  }
+  fill_role_ = value;
+  invalidateColors();
+}
+
+void ControlPalette::setAppearanceDefaults(bool value) {
+  if (appearance_defaults_ == value) {
+    return;
+  }
+  appearance_defaults_ = value;
+  invalidateColors();
+}
+
+void ControlPalette::invalidateColors() {
+  colors_.clear();
+  emit changed();
+}
+
 void ControlPalette::refreshPalette() {
   if (refreshing_) {
     return;
@@ -60,20 +97,29 @@ void ControlPalette::refreshPalette() {
   }
   palette_ = source_ ? source_->toQPalette() : QPalette{};
   refreshing_ = false;
-  emit changed();
+  invalidateColors();
+}
+
+QPalette ControlPalette::appearancePalette() const {
+  if (!defaults_) {
+    defaults_ = Holonight::buildPalette(tokens_);
+  }
+  return *defaults_;
 }
 
 void ControlPalette::componentComplete() {
   auto* reader = Holonight::appearanceReaderForEngine(qmlEngine(this));
-  tokens_ = Holonight::ThemeResolver::resolve(reader->appearance());
-  appearance_palette_.fromQPalette(appearancePalette());
-  connect(reader, &Holonight::AppearanceReader::paletteChanged, this, [this, reader] {
+  const auto updateAppearance = [this, reader] {
     tokens_ = Holonight::ThemeResolver::resolve(reader->appearance());
+    defaults_.reset();
+    colors_.clear();
     appearance_palette_.fromQPalette(appearancePalette());
     emit changed();
-  });
-  emit changed();
+  };
+  connect(reader, &Holonight::AppearanceReader::paletteChanged, this, updateAppearance);
+  updateAppearance();
 }
+
 bool ControlPalette::defaultDisabled() const {
   const auto defaults = appearancePalette();
   const std::array roles{static_cast<QPalette::ColorRole>(fill_role_), QPalette::Mid};
@@ -84,14 +130,27 @@ bool ControlPalette::defaultDisabled() const {
   });
 }
 QVariantMap ControlPalette::colors() const {
+  if (appearance_defaults_) {
+    // Shared rows also run under Fusion. Application overrides can change
+    // without changing the source palette, including just its resolve mask.
+    const auto application = QGuiApplication::palette();
+    if (colors_.isEmpty() || application_key_ != application.cacheKey() ||
+        application_mask_ != application.resolveMask()) {
+      application_key_ = application.cacheKey();
+      application_mask_ = application.resolveMask();
+      colors_ = computeColors(palette_.resolve(application.resolve(appearancePalette())));
+    }
+  } else if (colors_.isEmpty()) {
+    colors_ = computeColors(palette_);
+  }
+  return colors_;
+}
+
+QVariantMap ControlPalette::computeColors(const QPalette& effective) const {
   const auto group = static_cast<QPalette::ColorGroup>(group_);
   const auto defaults = appearancePalette();
   const auto text = static_cast<QPalette::ColorRole>(text_role_);
   const auto fill = static_cast<QPalette::ColorRole>(fill_role_);
-  // Shared rows also run under Fusion. Apply only explicitly resolved roles
-  // over the live appearance without assigning a palette to the control.
-  const auto effective =
-      appearance_defaults_ ? palette_.resolve(QGuiApplication::palette().resolve(defaults)) : palette_;
   auto color = [&](QPalette::ColorRole role) { return effective.color(group, role); };
   auto matches = [&](std::initializer_list<QPalette::ColorRole> roles) {
     return std::ranges::all_of(roles, [&](auto role) { return color(role) == defaults.color(group, role); });

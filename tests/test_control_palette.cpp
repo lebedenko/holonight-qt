@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
 #include <QColor>
+#include <QGuiApplication>
+#include <QPalette>
 #include <QQmlComponent>
 #include <QQmlEngine>
 
@@ -50,4 +52,109 @@ ControlPalette {
   EXPECT_EQ(colors.value("link").value<QColor>(), QColor("#40556677"));
   near(colors.value("modalOverlay").value<QColor>(), QColor::fromRgbF(0.4, 0.2, 0.6, 128.0 / 255 * 0.5));
   near(colors.value("modelessOverlay").value<QColor>(), QColor::fromRgbF(0.4, 0.2, 0.6, 128.0 / 255 * 0.12));
+}
+
+namespace {
+std::unique_ptr<QObject> createPalette(QQmlEngine& engine) {
+  engine.addImportPath(QStringLiteral(HOLONIGHT_QML_IMPORT_PATH));
+  QQmlComponent component(&engine);
+  component.setData(R"(
+import QtQuick
+import Holonight.impl
+ControlPalette {
+    property Palette first: Palette {
+        windowText: "#123456"
+        text: "#654321"
+        base: "#00000000"
+        button: "#40887766"
+        inactive.windowText: "#80775533"
+        disabled.windowText: "#00000000"
+    }
+    property Palette second: Palette { windowText: "#112233" }
+    property Palette parentColors: Palette { highlight: "#80554433" }
+    property color observed
+    property int notifications: 0
+    palette: first
+    onChanged: {
+        observed = colors.textPrimary
+        notifications++
+    }
+})",
+                    QUrl());
+  auto result = std::unique_ptr<QObject>(component.create());
+  EXPECT_TRUE(result) << component.errorString().toStdString();
+  return result;
+}
+}  // namespace
+
+TEST(ControlPalette, SharesUnchangedColorsAndDetachesCallerWritesAcrossEngines) {
+  QQmlEngine engine;
+  QQmlEngine other_engine;
+  auto object = createPalette(engine);
+  auto other = createPalette(other_engine);
+  ASSERT_TRUE(object && other);
+  auto colors = object->property("colors").toMap();
+  const auto original = object->property("colors").toMap();
+  EXPECT_EQ(colors, original);
+  EXPECT_TRUE(colors.isSharedWith(original));
+  EXPECT_FALSE(colors.isSharedWith(other->property("colors").toMap()));
+  colors.insert("textPrimary", QColor(Qt::red));
+  EXPECT_EQ(object->property("colors").toMap(), original);
+  const auto count = object->property("notifications");
+  object->setProperty("colorGroup", QPalette::Active);
+  EXPECT_EQ(object->property("notifications"), count);
+  EXPECT_TRUE(original.isSharedWith(object->property("colors").toMap()));
+  object->setProperty("colorGroup", QPalette::Inactive);
+  EXPECT_EQ(object->property("observed").value<QColor>(), QColor("#80775533"));
+  object->setProperty("colorGroup", QPalette::Disabled);
+  EXPECT_EQ(object->property("observed").value<QColor>(), QColor(Qt::transparent));
+  object->setProperty("colorGroup", QPalette::Active);
+  object->setProperty("textRole", QPalette::Text);
+  EXPECT_EQ(object->property("observed").value<QColor>(), QColor("#654321"));
+  const auto hover = object->property("colors").toMap().value("surfaceHover");
+  object->setProperty("fillRole", QPalette::Button);
+  EXPECT_NE(object->property("colors").toMap().value("surfaceHover"), hover);
+  EXPECT_EQ(other->property("colors").toMap(), original);
+}
+
+TEST(ControlPalette, SourceAndInheritedChangesPreserveLocalOverrides) {
+  QQmlEngine engine;
+  auto object = createPalette(engine);
+  ASSERT_TRUE(object);
+  auto* source = object->property("first").value<QObject*>();
+  auto* parent = object->property("parentColors").value<QObject*>();
+  ASSERT_TRUE(source && parent);
+  object->setProperty("inheritFrom", object->property("parentColors"));
+  auto primary = [&] { return object->property("colors").toMap().value("primary").value<QColor>(); };
+  EXPECT_EQ(primary(), QColor("#80554433"));
+  parent->setProperty("highlight", QColor("#40665544"));
+  EXPECT_EQ(primary(), QColor("#40665544"));
+  EXPECT_EQ(object->property("observed").value<QColor>(), QColor("#123456"));
+  source->setProperty("windowText", QColor("#40112233"));
+  EXPECT_EQ(object->property("observed").value<QColor>(), QColor("#40112233"));
+  object->setProperty("palette", object->property("second"));
+  EXPECT_EQ(object->property("observed").value<QColor>(), QColor("#112233"));
+  EXPECT_EQ(primary(), QColor("#40665544"));
+}
+
+TEST(ControlPalette, AppearanceDefaultsRevalidateApplicationOverridesOnRead) {
+  QQmlEngine engine;
+  auto object = createPalette(engine);
+  ASSERT_TRUE(object);
+  const auto saved = QGuiApplication::palette();
+  auto application = saved;
+  application.setColor(QPalette::Highlight, QColor("#40112233"));
+  application.setColor(QPalette::WindowText, QColor(Qt::red));
+  QGuiApplication::setPalette(application);
+  object->setProperty("appearanceDefaults", true);
+  const auto first = object->property("colors").toMap();
+  EXPECT_EQ(first.value("primary").value<QColor>(), QColor("#40112233"));
+  EXPECT_EQ(first.value("textPrimary").value<QColor>(), QColor("#123456"));
+  EXPECT_TRUE(first.isSharedWith(object->property("colors").toMap()));
+  application.setColor(QPalette::Highlight, QColor(Qt::transparent));
+  QGuiApplication::setPalette(application);
+  EXPECT_EQ(object->property("colors").toMap().value("primary").value<QColor>(), QColor(Qt::transparent));
+  object->setProperty("appearanceDefaults", false);
+  EXPECT_NE(object->property("colors").toMap().value("primary").value<QColor>(), QColor(Qt::transparent));
+  QGuiApplication::setPalette(saved);
 }

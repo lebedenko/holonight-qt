@@ -11,18 +11,20 @@
 #include <QtQml/qqml.h>
 #include <QtQuick/private/qquickpalette_p.h>
 
+#include <optional>
+
 class ControlPalette : public QObject, public QQmlParserStatus {
   Q_OBJECT
   QML_ELEMENT
   Q_INTERFACES(QQmlParserStatus)
   Q_PROPERTY(QQuickPalette* palette READ palette WRITE setPalette NOTIFY changed)
   Q_PROPERTY(QQuickPalette* inheritFrom READ inheritFrom WRITE setInheritFrom NOTIFY changed)
-  Q_PROPERTY(int colorGroup MEMBER group_ NOTIFY changed)
-  Q_PROPERTY(int textRole MEMBER text_role_ NOTIFY changed)
-  Q_PROPERTY(int fillRole MEMBER fill_role_ NOTIFY changed)
+  Q_PROPERTY(int colorGroup READ colorGroup WRITE setColorGroup NOTIFY changed)
+  Q_PROPERTY(int textRole READ textRole WRITE setTextRole NOTIFY changed)
+  Q_PROPERTY(int fillRole READ fillRole WRITE setFillRole NOTIFY changed)
   Q_PROPERTY(QVariantMap colors READ colors NOTIFY changed)
   Q_PROPERTY(QQuickPalette* appearancePalette READ qmlAppearancePalette NOTIFY changed)
-  Q_PROPERTY(bool appearanceDefaults MEMBER appearance_defaults_ NOTIFY changed)
+  Q_PROPERTY(bool appearanceDefaults READ appearanceDefaults WRITE setAppearanceDefaults NOTIFY changed)
   Q_PROPERTY(bool defaultDisabled READ defaultDisabled NOTIFY changed)
  public:
   // Preserve the public enum representation and existing Qt/API compatibility.
@@ -44,23 +46,37 @@ class ControlPalette : public QObject, public QQmlParserStatus {
   void setPalette(QQuickPalette* palette);
   [[nodiscard]] QQuickPalette* inheritFrom() const { return inherit_from_; }
   void setInheritFrom(QQuickPalette* palette);
+  [[nodiscard]] int colorGroup() const { return group_; }
+  void setColorGroup(int value);
+  [[nodiscard]] int textRole() const { return text_role_; }
+  void setTextRole(int value);
+  [[nodiscard]] int fillRole() const { return fill_role_; }
+  void setFillRole(int value);
+  [[nodiscard]] bool appearanceDefaults() const { return appearance_defaults_; }
+  void setAppearanceDefaults(bool value);
   void classBegin() override {}
   void componentComplete() override;
   [[nodiscard]] QVariantMap colors() const;
   QQuickPalette* qmlAppearancePalette() { return &appearance_palette_; }
-  [[nodiscard]] QPalette appearancePalette() const { return Holonight::buildPalette(tokens_); }
+  [[nodiscard]] QPalette appearancePalette() const;
   [[nodiscard]] bool defaultDisabled() const;
  signals:
   void changed();
 
  private:
   void refreshPalette();
+  void invalidateColors();
+  [[nodiscard]] QVariantMap computeColors(const QPalette& effective) const;
+  mutable QVariantMap colors_;
+  mutable qint64 application_key_ = 0;
+  mutable QPalette::ResolveMask application_mask_ = 0;
   bool appearance_defaults_ = false;
   bool refreshing_ = false;
   QPointer<QQuickPalette> inherit_from_;
   QQuickPalette appearance_palette_;
   QPointer<QQuickPalette> source_;
   QPalette palette_;
+  mutable std::optional<QPalette> defaults_;
   int group_ = QPalette::Active;
   int text_role_ = QPalette::WindowText;
   int fill_role_ = QPalette::Base;
