@@ -3,6 +3,7 @@
 
 #include "appearance_runtime.h"
 
+#include "appearance_loader.h"
 
 #include <QCoreApplication>
 #include <QHash>
@@ -53,14 +54,7 @@ ResolvedAppearance bootstrapAppearance() {
     return reader->appearance();
   }
   const auto path = HoloNight::Config::resolveAppearancePath();
-  if (path) {
-    const auto document = HoloNight::Config::load(*path.value);
-    if (document) {
-      if (auto resolved = resolveAppearance(document.value->appearance)) {
-        return *resolved.value;
-      }
-    }
-  }
-  return *resolveAppearance(HoloNight::Config::defaults()).value;
+  return startupAppearance(path ? loadAppearance(HoloNight::Config::readDocument(*path.value))
+                                : AppearanceResolution{});
 }
 }  // namespace Holonight

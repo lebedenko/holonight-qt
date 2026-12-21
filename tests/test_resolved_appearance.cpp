@@ -11,6 +11,7 @@
 #include <QTemporaryDir>
 #include <QTest>
 
+#include <array>
 #include <gtest/gtest.h>
 #include <holonight/config/config.h>
 
@@ -148,7 +149,7 @@ TEST(AppearanceReader, SemanticallyUnchangedReplacementDoesNotPublishRevision) {
   QSignalSpy appearance_spy{&reader, &Holonight::AppearanceReader::appearanceChanged};
 
   ASSERT_TRUE(HoloNight::Config::writeAtomically(appearance, path(file_path)));
-  QTest::qWait(100);
+  QTest::qWait(100);  // Observe the absence of a revision after replacement.
   EXPECT_EQ(reader.revision(), 0);
   EXPECT_EQ(appearance_spy.count(), 0);
 }
@@ -263,3 +264,78 @@ TEST(AppearanceReader, InitiallyDanglingSymlinkRecoversAfterTargetCreation) {
       QTest::qWaitFor([&reader] { return reader.appearance().scheme == QStringLiteral("holonight-light"); }, 2000));
   EXPECT_TRUE(reader.diagnostics().isEmpty());
 }
+
+namespace {
+struct FieldChange {
+  const char* name;
+  void (*apply)(HoloNight::Config::Appearance&);
+  bool palette = false;
+  bool shape = false;
+};
+
+class AppearanceField : public testing::TestWithParam<FieldChange> {};
+
+TEST_P(AppearanceField, ClassifiesOnlyEffectiveChanges) {
+  QTemporaryDir directory;
+  ASSERT_TRUE(directory.isValid());
+  const auto file = directory.filePath("appearance.toml");
+  auto appearance = HoloNight::Config::defaults();
+  ASSERT_TRUE(HoloNight::Config::writeAtomically(appearance, path(file)));
+  Holonight::AppearanceReader reader(file);
+  QSignalSpy all(&reader, &Holonight::AppearanceReader::appearanceChanged);
+  QSignalSpy palette(&reader, &Holonight::AppearanceReader::paletteChanged);
+  QSignalSpy theme(&reader, &Holonight::AppearanceReader::themeChanged);
+  QSignalSpy shape(&reader, &Holonight::AppearanceReader::shapeChanged);
+  QSignalSpy diagnostics(&reader, &Holonight::AppearanceReader::diagnosticsChanged);
+  const auto& field = GetParam();
+  field.apply(appearance);
+  ASSERT_TRUE(HoloNight::Config::writeAtomically(appearance, path(file)));
+  ASSERT_TRUE(reader.reload());
+  const auto valid = reader.appearance();
+  ASSERT_TRUE(reader.reload());
+  EXPECT_EQ(diagnostics.size(), 0);
+  writeInvalid(file);
+  EXPECT_FALSE(reader.reload());
+  EXPECT_FALSE(reader.reload());
+  EXPECT_EQ(diagnostics.size(), 1);
+  EXPECT_EQ(reader.appearance(), valid);
+  ASSERT_TRUE(HoloNight::Config::writeAtomically(appearance, path(file)));
+  EXPECT_TRUE(reader.reload());
+  EXPECT_EQ(diagnostics.size(), 2);
+  EXPECT_EQ(reader.revision(), 1);
+  EXPECT_EQ(all.size(), 1);
+  EXPECT_EQ(palette.size(), int(field.palette));
+  EXPECT_EQ(theme.size(), int(!field.shape));
+  EXPECT_EQ(shape.size(), int(field.shape));
+}
+
+const auto kChanges = std::to_array<FieldChange>({
+    {.name = "theme_scheme", .apply = [](auto& value) { value.theme.scheme = "holonight-light"; }, .palette = true},
+    {.name = "theme_accent", .apply = [](auto& value) { value.theme.accent = "violet"; }, .palette = true},
+    {.name = "typography_ui_family", .apply = [](auto& value) { value.typography.ui_family = "Test Sans"; }},
+    {.name = "typography_ui_size", .apply = [](auto& value) { value.typography.ui_size = 17; }},
+    {.name = "typography_title_family", .apply = [](auto& value) { value.typography.title_family = "Test Sans"; }},
+    {.name = "typography_title_size", .apply = [](auto& value) { value.typography.title_size = 17; }},
+    {
+        .name = "typography_monospace_family",
+        .apply = [](auto& value) { value.typography.monospace_family = "Test Sans"; },
+    },
+    {.name = "typography_monospace_size", .apply = [](auto& value) { value.typography.monospace_size = 17; }},
+    {.name = "typography_display_family", .apply = [](auto& value) { value.typography.display_family = "Test Sans"; }},
+    {.name = "typography_display_size", .apply = [](auto& value) { value.typography.display_size = 17; }},
+    {.name = "icons_theme", .apply = [](auto& value) { value.icons.theme = "TestIcons"; }},
+    {.name = "icons_fallback", .apply = [](auto& value) { value.icons.fallback = "TestIcons"; }},
+    {.name = "icons_cursor", .apply = [](auto& value) { value.icons.cursor = "TestIcons"; }},
+    {.name = "layout_scale", .apply = [](auto& value) { value.layout.scale = 1.25; }},
+    {.name = "shape_scale", .apply = [](auto& value) { value.shape.scale = 1.5; }, .shape = true},
+    {
+        .name = "shape_style",
+        .apply = [](auto& value) { value.shape.style = HoloNight::Config::ShapeStyle::Rounded; },
+        .shape = true,
+    },
+    {.name = "shape_base_radius", .apply = [](auto& value) { value.shape.base_radius = 7.0; }, .shape = true},
+    {.name = "shape_base_chamfer", .apply = [](auto& value) { value.shape.base_chamfer = 9.0; }, .shape = true},
+});
+INSTANTIATE_TEST_SUITE_P(Configuration, AppearanceField, testing::ValuesIn(kChanges),
+                         [](const auto& info) { return info.param.name; });
+}  // namespace

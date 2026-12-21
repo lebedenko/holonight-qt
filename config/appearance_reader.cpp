@@ -3,11 +3,13 @@
 
 #include "holonight/appearance_reader.h"
 
+#include "appearance_loader.h"
 #include "holonight/document_watcher.h"
 
 #include <QDebug>
 
 #include <holonight/config/config.h>
+#include <tuple>
 
 namespace Holonight {
 namespace {
@@ -26,26 +28,38 @@ namespace {
   return result;
 }
 
-[[nodiscard]] bool paletteDiffers(const ResolvedAppearance& lhs, const ResolvedAppearance& rhs) {
-  return lhs.scheme != rhs.scheme || lhs.accent != rhs.accent;
+auto palette(const ResolvedAppearance& value) { return std::tie(value.scheme, value.accent); }
+auto typography(const ResolvedAppearance& value) {
+  return std::tie(value.ui_font, value.ui_font_size, value.monospace_font, value.monospace_font_size, value.title_font,
+                  value.title_font_size, value.display_font, value.display_font_size);
 }
-
-[[nodiscard]] bool themeDiffers(const ResolvedAppearance& lhs, const ResolvedAppearance& rhs) {
-  return lhs.scheme != rhs.scheme || lhs.accent != rhs.accent || lhs.ui_font != rhs.ui_font ||
-         lhs.ui_font_size != rhs.ui_font_size || lhs.monospace_font != rhs.monospace_font ||
-         lhs.monospace_font_size != rhs.monospace_font_size || lhs.title_font != rhs.title_font ||
-         lhs.title_font_size != rhs.title_font_size || lhs.display_font != rhs.display_font ||
-         lhs.display_font_size != rhs.display_font_size || lhs.icon_theme != rhs.icon_theme ||
-         lhs.fallback_icon_theme != rhs.fallback_icon_theme || lhs.cursor_theme != rhs.cursor_theme ||
-         lhs.layout_scale != rhs.layout_scale;
+auto icons(const ResolvedAppearance& value) {
+  return std::tie(value.icon_theme, value.fallback_icon_theme, value.cursor_theme);
 }
-
-[[nodiscard]] bool shapeDiffers(const ResolvedAppearance& lhs, const ResolvedAppearance& rhs) {
-  return lhs.shape_style != rhs.shape_style || lhs.shape_scale != rhs.shape_scale ||
-         lhs.base_radius != rhs.base_radius || lhs.base_chamfer != rhs.base_chamfer;
+auto layout(const ResolvedAppearance& value) { return value.layout_scale; }
+auto shape(const ResolvedAppearance& value) {
+  return std::tie(value.shape_style, value.shape_scale, value.base_radius, value.base_chamfer);
 }
 
 }  // namespace
+
+AppearanceResolution loadAppearance(const HoloNight::Config::Result<HoloNight::Config::DocumentSnapshot>& snapshot) {
+  if (!snapshot) {
+    return {.value = std::nullopt, .diagnostics = qtDiagnostics(snapshot.diagnostics)};
+  }
+  const auto loaded = HoloNight::Config::decodeAppearanceDocument(*snapshot.value);
+  auto diagnostics = qtDiagnostics(loaded.diagnostics);
+  if (!loaded) {
+    return {.value = std::nullopt, .diagnostics = std::move(diagnostics)};
+  }
+  auto resolved = resolveAppearance(loaded.value->appearance);
+  diagnostics.append(resolved.diagnostics);
+  return {.value = std::move(resolved.value), .diagnostics = std::move(diagnostics)};
+}
+
+ResolvedAppearance startupAppearance(const AppearanceResolution& loaded) {
+  return loaded ? *loaded.value : *resolveAppearance(HoloNight::Config::defaults()).value;
+}
 
 AppearanceReader::AppearanceReader(QObject* parent) : AppearanceReader{canonicalConfigPath(), parent} {}
 
@@ -59,49 +73,27 @@ AppearanceReader::AppearanceReader(QString config_file, QObject* parent)
 AppearanceReader::~AppearanceReader() = default;
 
 void AppearanceReader::initialize() {
-  const auto snapshot = watcher_->read();
-  const auto loaded =
-      snapshot ? HoloNight::Config::decodeAppearanceDocument(*snapshot.value)
-               : HoloNight::Config::Result<HoloNight::Config::AppearanceDocument>::failure(snapshot.diagnostics);
-  QVector<AppearanceDiagnostic> diagnostics = qtDiagnostics(loaded.diagnostics);
-  HoloNight::Config::Appearance candidate = HoloNight::Config::defaults();
-  if (loaded) {
-    candidate = loaded.value->appearance;
-  }
-  AppearanceResolution resolution = resolveAppearance(candidate);
-  diagnostics.append(resolution.diagnostics);
-  if (resolution) {
-    appearance_ = std::move(*resolution.value);
-  }
-  publishDiagnostics(std::move(diagnostics));
+  auto loaded = loadAppearance(watcher_->read());
+  appearance_ = startupAppearance(loaded);
+  publishDiagnostics(std::move(loaded.diagnostics));
 }
 
 bool AppearanceReader::reload() {
-  const auto snapshot = watcher_->read();
-  const auto loaded =
-      snapshot ? HoloNight::Config::decodeAppearanceDocument(*snapshot.value)
-               : HoloNight::Config::Result<HoloNight::Config::AppearanceDocument>::failure(snapshot.diagnostics);
+  auto loaded = loadAppearance(watcher_->read());
   watcher_->refresh();
+  publishDiagnostics(std::move(loaded.diagnostics));
   if (!loaded) {
-    publishDiagnostics(qtDiagnostics(loaded.diagnostics));
     return false;
   }
-
-  AppearanceResolution resolution = resolveAppearance(loaded.value->appearance);
-  if (!resolution) {
-    publishDiagnostics(std::move(resolution.diagnostics));
-    return false;
-  }
-
-  publishDiagnostics(qtDiagnostics(loaded.diagnostics));
-  const ResolvedAppearance candidate = std::move(*resolution.value);
+  const auto& candidate = *loaded.value;
   if (candidate == appearance_) {
     return true;
   }
 
-  const bool palette_changed = paletteDiffers(candidate, appearance_);
-  const bool theme_changed = themeDiffers(candidate, appearance_);
-  const bool shape_changed = shapeDiffers(candidate, appearance_);
+  const bool palette_changed = palette(candidate) != palette(appearance_);
+  const bool theme_changed = palette_changed || typography(candidate) != typography(appearance_) ||
+                             icons(candidate) != icons(appearance_) || layout(candidate) != layout(appearance_);
+  const bool shape_changed = shape(candidate) != shape(appearance_);
   appearance_ = candidate;
   ++revision_;
   Q_EMIT appearanceChanged();
