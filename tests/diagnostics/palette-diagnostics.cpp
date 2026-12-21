@@ -19,9 +19,11 @@
 #include <QtQuick/private/qquickpalette_p.h>
 #include <QtQuick/private/qquickwindow_p.h>
 
+#include <bit>
+
 namespace {
 QString identity(QObject* object) {
-  return QString::number(reinterpret_cast<quintptr>(object), 16) + ":" + object->metaObject()->className();
+  return QString::number(std::bit_cast<quintptr>(object), 16) + ":" + object->metaObject()->className();
 }
 QJsonObject paletteState(const QPalette& palette) {
   QJsonObject result{{"resolveMask", QString::number(palette.resolveMask(), 16)}};
@@ -58,11 +60,13 @@ class PaletteObserver : public QObject {
       case QEvent::ApplicationActivate:
       case QEvent::ApplicationDeactivate:
 
-        emitRecord({{"id", identity(object)},
-                    {"event", int(event->type())},
-                    {"name", object->objectName()},
-                    {"beforeDelivery", true},
-                    {"applicationPalette", paletteState(QGuiApplication::palette())}});
+        emitRecord({
+            {"id", identity(object)},
+            {"event", static_cast<int>(event->type())},
+            {"name", object->objectName()},
+            {"beforeDelivery", true},
+            {"applicationPalette", paletteState(QGuiApplication::palette())},
+        });
         break;
       default:
         break;
@@ -79,16 +83,13 @@ class PaletteObserver : public QObject {
   void report(const QJsonObject& state) {
     const auto key = state["id"].toString();
     const auto bytes = QJsonDocument(state).toJson(QJsonDocument::Compact);
-    if (previous_.value(key) == bytes) return;
+    if (previous_.value(key) == bytes) {
+      return;
+    }
     previous_[key] = bytes;
     emitRecord(state);
   }
-  void walk(QObject* object, QSet<QObject*>& visited) {
-    if (visited.contains(object)) return;
-    visited.insert(object);
-    QJsonObject state{{"id", identity(object)}};
-    if (object->parent()) state["parent"] = identity(object->parent());
-    if (auto* context = qmlContext(object)) state["origin"] = context->baseUrl().toString();
+  static void describePalette(QObject* object, QJsonObject& state) {
     if (auto* widget = qobject_cast<QWidget*>(object)) {
       state["palette"] = paletteState(widget->palette());
       state["widgetPaletteExplicit"] = widget->testAttribute(Qt::WA_SetPalette);
@@ -100,14 +101,34 @@ class PaletteObserver : public QObject {
       if (auto* item = qobject_cast<QQuickItem*>(object)) {
         auto* data = QQuickItemPrivate::get(item);
         state["paletteAllocated"] = data->providesPalette();
-        if (data->providesPalette()) palette = data->palette();
+        if (data->providesPalette()) {
+          palette = data->palette();
+        }
       } else if (auto* window = qobject_cast<QQuickWindow*>(object)) {
         auto* data = QQuickWindowPrivate::get(window);
         state["paletteAllocated"] = data->providesPalette();
-        if (data->providesPalette()) palette = data->palette();
+        if (data->providesPalette()) {
+          palette = data->palette();
+        }
       }
-      if (palette) state["palette"] = paletteState(palette->toQPalette());
+      if (palette != nullptr) {
+        state["palette"] = paletteState(palette->toQPalette());
+      }
     }
+  }
+  void walk(QObject* object, QSet<QObject*>& visited) {
+    if (visited.contains(object)) {
+      return;
+    }
+    visited.insert(object);
+    QJsonObject state{{"id", identity(object)}};
+    if (object->parent() != nullptr) {
+      state["parent"] = identity(object->parent());
+    }
+    if (auto* context = qmlContext(object)) {
+      state["origin"] = context->baseUrl().toString();
+    }
+    describePalette(object, state);
     state["name"] = object->objectName();
     for (const auto* name :
          {"visible", "enabled", "color", "currentIndex", "active", "activeFocus", "focus", "hovered"}) {
@@ -118,24 +139,39 @@ class PaletteObserver : public QObject {
                           : QJsonValue::fromVariant(value);
       }
     }
-    if (auto* window = qobject_cast<QWindow*>(object)) state["dpr"] = window->devicePixelRatio();
+    if (auto* window = qobject_cast<QWindow*>(object)) {
+      state["dpr"] = window->devicePixelRatio();
+    }
     if (state.contains("paletteAllocated") || state.contains("palette") || state.contains("color") ||
-        QByteArray(object->metaObject()->className()).contains("Dialog"))
+        QByteArray(object->metaObject()->className()).contains("Dialog")) {
       report(state);
-    for (auto* child : object->children()) walk(child, visited);
-    if (auto* item = qobject_cast<QQuickItem*>(object))
-      for (auto* child : item->childItems()) walk(child, visited);
+    }
+    for (auto* child : object->children()) {
+      walk(child, visited);
+    }
+    if (auto* item = qobject_cast<QQuickItem*>(object)) {
+      for (auto* child : item->childItems()) {
+        walk(child, visited);
+      }
+    }
   }
   void sample() {
     report({{"id", "application"}, {"palette", paletteState(QGuiApplication::palette())}});
     QSet<QObject*> visited;
-    for (auto* window : QGuiApplication::allWindows()) walk(window, visited);
-    if (qobject_cast<QApplication*>(QCoreApplication::instance()))
-      for (auto* widget : QApplication::topLevelWidgets()) walk(widget, visited);
+    for (auto* window : QGuiApplication::allWindows()) {
+      walk(window, visited);
+    }
+    if (qobject_cast<QApplication*>(QCoreApplication::instance()) != nullptr) {
+      for (auto* widget : QApplication::topLevelWidgets()) {
+        walk(widget, visited);
+      }
+    }
   }
 };
 void startPaletteObserver() {
-  if (!qEnvironmentVariableIsSet("HOLONIGHT_PALETTE_DIAGNOSTICS")) return;
+  if (!qEnvironmentVariableIsSet("HOLONIGHT_PALETTE_DIAGNOSTICS")) {
+    return;
+  }
   QMetaObject::invokeMethod(qApp, [] { new PaletteObserver(qApp); }, Qt::QueuedConnection);
 }
 Q_COREAPP_STARTUP_FUNCTION(startPaletteObserver)

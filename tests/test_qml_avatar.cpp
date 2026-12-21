@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
+#include "frame_wait.h"
+
 #include <QDir>
 #include <QImage>
 #include <QQmlComponent>
@@ -130,7 +132,7 @@ TEST_F(QmlAvatar, ShaderMaskCropRingAndTransparencyAtBothSizes) {
     for (const char* shape : {"square", "wide", "tall", "transparent"}) {
       load(shape);
       ASSERT_TRUE(QTest::qWaitFor([&] { return image->property("status").toInt() == 1; }));
-      QTest::qWait(80);
+      ASSERT_TRUE(waitForFrame(window.get()));
       const QImage rendered = window->grabWindow();
       ASSERT_FALSE(rendered.isNull());
       const QString capture_dir = qEnvironmentVariable("HOLONIGHT_AVATAR_CAPTURE_DIR");

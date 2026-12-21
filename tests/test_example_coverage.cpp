@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "frame_wait.h"
+
 #include <QDir>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -47,7 +49,7 @@ void saveGalleryScreenshots(QObject* gallery, QQuickWindow* window, const QStrin
   window->resize(1000, 760);
   for (int page = 0; page < 6; ++page) {
     gallery->setProperty("currentPageIndex", page);
-    QTest::qWait(50);
+    ASSERT_TRUE(waitForFrame(window));
     const QStringList pages = {
         "SurfacesPage", "TypographyPage", "InputsPage", "ButtonsPage", "DelegatesPage", "SettingsPage",
     };
@@ -61,7 +63,7 @@ void saveGalleryScreenshots(QObject* gallery, QQuickWindow* window, const QStrin
     for (int section = 0; (static_cast<double>(section) * height * 0.8) < contentHeight; ++section) {
       const double row = static_cast<double>(section) * height * 0.8;
       flickable->setProperty("contentY", std::min(row, std::max(0.0, contentHeight - height)));
-      QTest::qWait(50);
+      ASSERT_TRUE(waitForFrame(window));
       EXPECT_TRUE(window->grabWindow().save(artifactDir + QString("/gallery-%1-%2.png").arg(page).arg(section)));
       if (row + height >= contentHeight) {
         break;
@@ -96,7 +98,7 @@ TEST_F(ExampleCoverage, GalleryInteractionsAndTypographyBounds) {
   auto* window = qobject_cast<QQuickWindow*>(gallery.get());
   ASSERT_NE(window, nullptr);
   gallery->setProperty("currentPageIndex", 4);
-  QTest::qWait(30);
+  ASSERT_TRUE(waitForFrame(window));
   const auto breadcrumbs = namedItems(window->contentItem(), "galleryBreadcrumbBar");
   ASSERT_EQ(breadcrumbs.size(), 2);
   for (auto* bar : breadcrumbs) {
@@ -192,7 +194,7 @@ TEST_F(ExampleCoverage, GalleryInteractionsAndTypographyBounds) {
   gallery->setProperty("currentPageIndex", 1);
   for (const QSize size : {QSize(1000, 760), QSize(840, 700)}) {
     window->resize(size);
-    QTest::qWait(50);
+    ASSERT_TRUE(waitForFrame(window));
     auto* flow = gallery->findChild<QQuickItem*>("typographyPresets");
     ASSERT_NE(flow, nullptr);
     EXPECT_GT(flow->width(), 0);
@@ -244,7 +246,7 @@ TEST_F(ExampleCoverage, SecondaryWindowAndPopupReopen) {
       ASSERT_TRUE(QMetaObject::invokeMethod(popup, "open"));
       EXPECT_TRUE(popup->property("visible").toBool());
       ASSERT_TRUE(QMetaObject::invokeMethod(popup, "close"));
-      QTest::qWait(250);
+      ASSERT_TRUE(QTest::qWaitFor([&] { return !popup->property("visible").toBool(); }));
       EXPECT_FALSE(popup->property("visible").toBool());
     }
     ASSERT_TRUE(QMetaObject::invokeMethod(secondary, "close"));

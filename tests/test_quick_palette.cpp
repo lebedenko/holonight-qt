@@ -115,13 +115,16 @@ TEST_F(QuickPalette, FallbackPickerFooterUsesAppearanceAndPreservesLightOverride
     )");
     ASSERT_TRUE(object);
     ASSERT_TRUE(QMetaObject::invokeMethod(object.get(), "openPicker"));
-    QTest::qWait(100);
     QObject* implementation = nullptr;
-    for (auto* child : object->findChildren<QObject*>()) {
-      if (child->inherits((QByteArray("QQuick") + type + "Impl").constData())) {
-        implementation = child;
+    ASSERT_TRUE(QTest::qWaitFor([&] {
+      for (auto* child : object->findChildren<QObject*>()) {
+        if (child->inherits((QByteArray("QQuick") + type + "Impl").constData())) {
+          implementation = child;
+          return child->property("visible").toBool();
+        }
       }
-    }
+      return false;
+    }));
     ASSERT_TRUE(implementation) << "Expected the actual Qt Quick fallback dialog implementation";
     auto* footer = implementation->property("footer").value<QQuickItem*>();
     ASSERT_TRUE(footer);
@@ -152,7 +155,7 @@ TEST_F(QuickPalette, FallbackPickerFooterUsesAppearanceAndPreservesLightOverride
       EXPECT_EQ(footer->property("color").value<QColor>(), QColor("#80445566"));
     }
     ASSERT_TRUE(QMetaObject::invokeMethod(picker, "close"));
-    QTest::qWait(250);
+    ASSERT_TRUE(QTest::qWaitFor([&] { return !picker->property("visible").toBool(); }));
     QGuiApplication::setPalette(saved);
     QCoreApplication::processEvents();
   }
@@ -430,12 +433,12 @@ Window {
     ASSERT_TRUE(ring->isVisible());
     EXPECT_EQ(control->size(), size);
     const auto rendered = window->grabWindow();
-    const int y = qRound(control->y());
-    EXPECT_EQ(logicalPixel(rendered, window, 80, y),
+    const int controlY = qRound(control->y());
+    EXPECT_EQ(logicalPixel(rendered, window, 80, controlY),
               control->property("hasError").toBool() ? tokens.borderUrgent : tokens.selectionIndicator);
-    EXPECT_EQ(logicalPixel(rendered, window, 80, y + qRound(ring->y())), tokens.borderFocus);
+    EXPECT_EQ(logicalPixel(rendered, window, 80, controlY + qRound(ring->y())), tokens.borderFocus);
     standard->forceActiveFocus(Qt::TabFocusReason);
-    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(80, y + 12));
+    QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(80, controlY + 12));
     EXPECT_FALSE(ring->isVisible());
   }
 }
@@ -1160,10 +1163,12 @@ TEST_F(QuickPalette, SharedWindowsRenderExactCanvas) {
     window->show();
     ASSERT_TRUE(QTest::qWaitForWindowExposed(window));
     QImage image;
-    for (int attempt = 0; attempt < 30 && image.isNull(); ++attempt) {
-      QTest::qWait(20);
-      image = window->grabWindow();
-    }
+    ASSERT_TRUE(QTest::qWaitFor(
+        [&] {
+          image = window->grabWindow();
+          return !image.isNull();
+        },
+        600));
     ASSERT_FALSE(image.isNull());
     EXPECT_EQ(logicalPixel(image, window, 200, 120), window->color());
   }

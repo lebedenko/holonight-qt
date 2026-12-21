@@ -147,7 +147,7 @@ int main(int argc, char** argv) {
     QGuiApplication::setPalette(explicit_palette);
   }
   const auto mask = QGuiApplication::palette().resolveMask();
-  QTest::qWait(200);  // Allow the deferred watcher to attach before the first replacement.
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);  // Attach the deferred watcher.
   // These accents differ semantically but produce the same effective QPalette.
   QPixmap sentinel(1, 1);
   sentinel.fill(Qt::red);
@@ -157,7 +157,7 @@ int main(int argc, char** argv) {
     if (!replace(path, document("holonight-dark", accent))) {
       return 12;
     }
-    QTest::qWait(300);
+    QTest::qWait(300);  // Observe absence of effective palette changes.
     if (events.changes != unchanged_events || !schemes.isEmpty() ||
         !QPixmapCache::find("holonight-noop-probe", &sentinel)) {
       qCritical("Effective palette did not change but the platform notified Qt");
@@ -198,8 +198,14 @@ int main(int argc, char** argv) {
       qCritical() << "Palette did not converge" << mode << selection << colors(QGuiApplication::palette()) << expected;
       return 6;
     }
-    QTest::qWait(200);
-    if (!iconMatches() || QPixmapCache::find("holonight-stale-icon-probe", &sentinel)) {
+    if (!QTest::qWaitFor(
+            [&] {
+              return events.changes > before && iconMatches() &&
+                     object->property("observedAccent").value<QColor>() ==
+                         QGuiApplication::palette().color(QPalette::Highlight);
+            },
+            200) ||
+        QPixmapCache::find("holonight-stale-icon-probe", &sentinel)) {
       return 16;
     }
     if (events.changes <= before ||
@@ -224,7 +230,7 @@ int main(int argc, char** argv) {
     if (!replace(path, bytes)) {
       return 8;
     }
-    QTest::qWait(400);
+    QTest::qWait(400);  // Observe absence of further notifications.
     if (colors(QGuiApplication::palette()) != stable || events.changes != count) {
       return 9;
     }

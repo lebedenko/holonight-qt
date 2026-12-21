@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
+#include "frame_wait.h"
+
 #include <QFile>
 #include <QIcon>
 #include <QQmlApplicationEngine>
@@ -404,7 +406,7 @@ TEST_F(SharedRendering, ClosedComboBoxChevronRenders) {
   window = root->findChild<QQuickWindow*>("settings");
   ASSERT_TRUE(window);
   ASSERT_TRUE(QTest::qWaitForWindowExposed(window));
-  QTest::qWait(200);
+  ASSERT_TRUE(waitForFrame(window));
   auto* combo = root->property("combo").value<QQuickItem*>();
   ASSERT_TRUE(combo);
   auto* indicator = combo->property("indicator").value<QQuickItem*>();
@@ -530,7 +532,7 @@ TEST_F(SharedRendering, ComboPopupBackgroundTracksLateLayout) {
     auto* popup = combo->property("popup").value<QObject*>();
     ASSERT_TRUE(popup);
     ASSERT_TRUE(QTest::qWaitFor([&] { return popup->property("opened").toBool(); }));
-    QTest::qWait(200);
+    ASSERT_TRUE(waitForFrame(combo->window()));
     auto* background = popup->property("background").value<QQuickItem*>();
     ASSERT_TRUE(background);
     EXPECT_DOUBLE_EQ(background->width(), popup->property("width").toDouble());
@@ -584,10 +586,10 @@ TEST_F(SharedRendering, ScrollViewSurvivesPageTeardown) {
   ASSERT_TRUE(root);
   for (int i = 0; i < 3; ++i) {
     ASSERT_TRUE(QMetaObject::invokeMethod(root.get(), "createPage"));
-    QTest::qWait(30);
+    QTest::qWait(30);  // Exercise delayed animation callbacks across page teardown.
     ASSERT_TRUE(QMetaObject::invokeMethod(root.get(), "destroyPage"));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
-    QTest::qWait(150);
+    QTest::qWait(150);  // Exercise delayed animation callbacks across page teardown.
   }
 }
 
@@ -627,7 +629,7 @@ TEST_F(SharedRendering, InstalledFormCardPageSurvivesTeardown) {
   ASSERT_TRUE(QTest::qWaitForWindowExposed(window));
   for (int i = 0; i < 3; ++i) {
     ASSERT_TRUE(QMetaObject::invokeMethod(root.get(), "createPage"));
-    QTest::qWait(150);
+    QTest::qWait(150);  // Exercise delayed animation callbacks across page teardown.
     ASSERT_TRUE(QMetaObject::invokeMethod(root.get(), "destroyPage"));
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     QCoreApplication::processEvents();
@@ -640,7 +642,7 @@ TEST_F(SharedRendering, ScrollBarSurvivesWindowTeardown) {
     C.ScrollBar { orientation: Qt.Horizontal; width: 240; size: 0.7; active: true }
   )");
   ASSERT_TRUE(root);
-  QTest::qWait(300);
+  QTest::qWait(300);  // Let scroll bar animations run before destroying the window.
   root.reset();
   QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }
@@ -697,7 +699,7 @@ TEST_F(SharedRendering, AsyncSettingsDelegatesKeepGuiThreadAffinity) {
       for (int index : {0, 80, 10}) {
         ASSERT_TRUE(list->setProperty("currentIndex", index));
         ASSERT_TRUE(QMetaObject::invokeMethod(list, "positionViewAtIndex", Q_ARG(int, index), Q_ARG(int, 0)));
-        QTest::qWait(30);  // Permit delegate reuse and scene-graph synchronization.
+        ASSERT_TRUE(waitForFrame(list->window()));
         for (auto* child : settings->findChildren<QObject*>()) {
           EXPECT_EQ(child->thread(), engine.thread()) << child->metaObject()->className();
         }

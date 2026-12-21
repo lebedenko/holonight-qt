@@ -1,7 +1,7 @@
 # Separate processes keep Qt's process-wide style cache out of override acceptance.
 string(JOIN "," composite_types ${HOLONIGHT_CONTROLS_PUBLIC_TYPES})
 add_executable(holonight_runtime_composite_tests
-    quick_palette_main.cpp test_window_palette.cpp test_shared_rendering.cpp test_runtime_composites.cpp test_form_focus.cpp test_dropdown_interaction.cpp test_input_interaction.cpp test_qml_smoke.cpp)
+    quick_palette_main.cpp test_window_palette.cpp test_shared_rendering.cpp test_runtime_composites.cpp test_form_focus.cpp test_dropdown_interaction.cpp test_input_interaction.cpp ${smoke_sources})
 target_compile_definitions(holonight_runtime_composite_tests PRIVATE
     HOLONIGHT_QML_IMPORT_PATH="${CMAKE_BINARY_DIR}/qml"
     HOLONIGHT_COMPOSITE_TYPES="${composite_types}")
@@ -60,7 +60,7 @@ foreach(style IN ITEMS Holonight Fusion)
       "${HOLONIGHT_TEST_ENV};QT_QUICK_BACKEND=software;QT_QUICK_CONTROLS_STYLE=${style};QT_SCALE_FACTOR=1;QT_LOGGING_RULES=qt.quick.viewport.debug=true")
 endforeach()
 
-set(render_audit "${CMAKE_SOURCE_DIR}/docs/sdd/unified-qtquick-controls/audit")
+set(render_audit "${CMAKE_CURRENT_SOURCE_DIR}/diagnostics")
 add_library(holonight_palette_diagnostics MODULE "${render_audit}/palette-diagnostics.cpp")
 set_target_properties(holonight_palette_diagnostics PROPERTIES PREFIX "" OUTPUT_NAME "palette-diagnostics")
 target_link_libraries(holonight_palette_diagnostics PRIVATE Qt6::QuickPrivate Qt6::Qml Qt6::Widgets)

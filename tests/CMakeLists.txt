@@ -2,7 +2,7 @@ set(HOLONIGHT_TEST_ENV
     "QT_QPA_PLATFORM=offscreen"
     "QT_QPA_PLATFORMTHEME="
     "QT_STYLE_OVERRIDE="
-    "HOLONIGHT_APPEARANCE_FILE=/tmp/holonight-tests-missing-appearance.toml"
+    "HOLONIGHT_APPEARANCE_FILE=${CMAKE_CURRENT_BINARY_DIR}/missing/appearance.toml"
 )
 
 # Opt-in probe for scripts/measure-icon-lookups.py.
@@ -89,7 +89,7 @@ set_property(TEST holonight_platformtheme_bootstrap_test PROPERTY
         "QT_QPA_PLATFORMTHEME=holonight"
         "QT_PLUGIN_PATH=${CMAKE_BINARY_DIR}/lib/qt6/plugins"
         "QT_FATAL_WARNINGS=1"
-        "HOLONIGHT_APPEARANCE_FILE=/tmp/holonight-tests-missing-appearance.toml"
+        "HOLONIGHT_APPEARANCE_FILE=${CMAKE_CURRENT_BINARY_DIR}/missing/appearance.toml"
 )
 
 add_executable(holonight_style_primitive_tests
@@ -185,9 +185,18 @@ set_property(TEST holonight_theme_resolver_tests PROPERTY
 
 # ── QML smoke tests ───────────────────────────────────────────────────────────
 
+set(smoke_sources
+    test_qml_style.cpp
+    test_qml_core.cpp
+    test_qml_controls.cpp
+    test_qml_popup.cpp
+    test_qml_rendering.cpp
+    test_qml_appearance.cpp
+)
+
 add_executable(holonight_qml_smoke_tests
     main.cpp
-    test_qml_smoke.cpp
+    ${smoke_sources}
     test_qml_avatar.cpp
     test_example_coverage.cpp
 )
@@ -253,7 +262,7 @@ add_test(NAME holonight_qml_smoke_tests COMMAND holonight_qml_smoke_tests
 set_tests_properties(holonight_qml_smoke_tests PROPERTIES TIMEOUT 60)
 
 set_property(TEST holonight_qml_smoke_tests PROPERTY
-    ENVIRONMENT "${HOLONIGHT_TEST_ENV};QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml"
+    ENVIRONMENT "${HOLONIGHT_TEST_ENV};QML_IMPORT_PATH=${CMAKE_BINARY_DIR}/qml;QT_QUICK_CONTROLS_STYLE=Holonight"
 )
 
 if(BUILD_WAYLAND)

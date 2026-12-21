@@ -45,7 +45,7 @@ TEST(Navigation, SequencesAndCancellation) {
   keys.route(" ", true);
   EXPECT_EQ(keys.route("j", true).count, 1);
   EXPECT_EQ(keys.route("g", true).command, C::Pending);
-  QTest::qWait(610);
+  QTest::qWait(610);  // Expire the pending key chord.
   EXPECT_EQ(keys.route("g", true).command, C::Pending);
   keys.route("g", false);
   EXPECT_EQ(keys.route("g", true).command, C::Pending);

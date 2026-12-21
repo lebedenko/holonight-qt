@@ -69,23 +69,23 @@ TEST(WaylandCoordinates, LogicalGeometryAcrossProtocolBoundary) {
   ASSERT_TRUE(host->setExclusiveZone(0));
   ASSERT_TRUE(host->setExclusiveZone(80));
   ASSERT_TRUE(host->setSize(0, 80));
-  QTest::qWait(100);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view->height() == 80; }));
   ASSERT_TRUE(host->setInputRegion(InputRegionPolicy::Region, QRegion(QRect(3, 5, 101, 41))));
-  QTest::qWait(50);
+  QCoreApplication::processEvents();  // Flush queued protocol updates before changing scale.
   // Exercise scale refresh deterministically without moving a window or changing
   // any desktop output. The event is the notification Qt sends after DPR updates.
   QHighDpiScaling::setGlobalFactor(1.5);
   QEvent scale_change(QEvent::DevicePixelRatioChange);
   QCoreApplication::sendEvent(view, &scale_change);
-  QTest::qWait(100);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view->height() == 80; }));
   EXPECT_EQ(view->height(), 80);
   for (int iteration = 0; iteration < 10; ++iteration) {
     QCoreApplication::sendEvent(view, &scale_change);
   }
-  QTest::qWait(50);
+  QCoreApplication::processEvents();  // Flush queued protocol updates before changing scale.
   QHighDpiScaling::setGlobalFactor(scale);
   QCoreApplication::sendEvent(view, &scale_change);
-  QTest::qWait(100);
+  ASSERT_TRUE(QTest::qWaitFor([&] { return view->height() == 80; }));
   EXPECT_EQ(view->height(), 80);
   host->close();
   QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
