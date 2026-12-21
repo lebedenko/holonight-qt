@@ -12,6 +12,15 @@
 #endif
 #include <iostream>
 
+#ifdef HOLONIGHT_PROFILE
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QScreen>
+#ifdef QT_QUICK_LIB
+void profileScene(QJsonObject& result, QElapsedTimer& timer);
+#endif
+#endif
+
 int main(int argc, char** argv) {
   QElapsedTimer timer;
   timer.start();
@@ -20,6 +29,19 @@ int main(int argc, char** argv) {
 #else
   QGuiApplication app(argc, argv);
 #endif
+#ifdef HOLONIGHT_PROFILE
+  QJsonObject result{{"app_us", timer.nsecsElapsed() / 1000},
+                     {"qt", qVersion()},
+                     {"hz", app.primaryScreen()->refreshRate()},
+                     {"scale", app.devicePixelRatio()},
+                     {"platform", app.platformName()}};
+#ifdef QT_QUICK_LIB
+  profileScene(result, timer);
+  return 0;
+#endif
+  QCoreApplication::processEvents();
+  std::cout << QJsonDocument(result).toJson(QJsonDocument::Compact).constData() << std::endl;
+#else
 #ifdef QT_QUICK_LIB
   QQmlEngine engine;
   QQmlComponent component(&engine);
@@ -32,5 +54,6 @@ int main(int argc, char** argv) {
 #endif
   QCoreApplication::processEvents();
   std::cout << timer.nsecsElapsed() / 1000 << std::endl;
+#endif
   std::cin.get();
 }

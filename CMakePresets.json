@@ -29,6 +29,24 @@
         "CMAKE_INSTALL_LIBDIR": "lib",
         "BUILD_TESTS": "OFF"
       }
+    },
+    {
+      "name": "profile",
+      "inherits": "dev",
+      "binaryDir": "${sourceDir}/build/profile",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
+        "BUILD_BENCHMARKS": "ON",
+        "BUILD_QT5_PROBES": "OFF"
+      }
+    },
+    {
+      "name": "profile-qml",
+      "inherits": "profile",
+      "binaryDir": "${sourceDir}/build/profile-qml",
+      "cacheVariables": {
+        "PROFILE_QML_DEBUG": "ON"
+      }
     }
   ],
   "buildPresets": [
@@ -39,6 +57,14 @@
     {
       "name": "release",
       "configurePreset": "release"
+    },
+    {
+      "name": "profile",
+      "configurePreset": "profile"
+    },
+    {
+      "name": "profile-qml",
+      "configurePreset": "profile-qml"
     }
   ],
   "testPresets": [

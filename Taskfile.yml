@@ -135,3 +135,39 @@ tasks:
         PRESET: dev
     - cmake --install build/dev --prefix "$HOME/.local"
     - QT_QPA_PLATFORMTHEME=holonight "$HOME/.local/bin/holonight_demo" {{.CLI_ARGS}}
+  perf:build:
+    cmds:
+    - cmake --preset profile
+    - cmake --build --preset profile
+    - cmake --install build/profile --prefix "$PWD/build/perf/prefix"
+  perf:
+    cmds:
+    - task: perf:build
+    - python3 benchmarks/run.py all {{.CLI_ARGS}}
+  perf:startup:
+    cmds:
+    - python3 benchmarks/run.py startup {{.CLI_ARGS}}
+  perf:idle:
+    cmds:
+    - python3 benchmarks/run.py idle {{.CLI_ARGS}}
+  perf:controls:
+    cmds:
+    - python3 benchmarks/run.py controls {{.CLI_ARGS}}
+  perf:rendering:
+    cmds:
+    - python3 benchmarks/run.py rendering {{.CLI_ARGS}}
+  perf:memory:
+    cmds:
+    - python3 benchmarks/run.py memory {{.CLI_ARGS}}
+  perf:icons:
+    cmds:
+    - python3 benchmarks/run.py icons {{.CLI_ARGS}}
+  perf:appearance:
+    cmds:
+    - python3 benchmarks/run.py appearance {{.CLI_ARGS}}
+  perf:report:
+    cmds:
+    - python3 benchmarks/run.py report {{.CLI_ARGS}}
+  perf:compare:
+    cmds:
+    - python3 benchmarks/run.py compare {{.CLI_ARGS}}

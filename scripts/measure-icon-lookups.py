@@ -88,7 +88,7 @@ def write_theme(directory, sizes):
     (directory / "index.theme").write_text(metadata)
 
 
-def measure_fixture(binary, directory, added):
+def create_fixture(directory):
     root = directory / "icons"
     write_theme(root / "main", (24, 32, 48, 64))
     write_theme(root / "control", (24,))
@@ -96,6 +96,11 @@ def measure_fixture(binary, directory, added):
         (root / "main" / str(number % 4) / f"icon{number}.svg").write_text("fixture")
     (root / "control/0/control.svg").write_text("control")
 
+    return root
+
+
+def measure_fixture(binary, directory, added):
+    root = create_fixture(directory)
     output, events, trace, _ = run_probe(binary, ["--fixture", str(root), str(added)], directory)
     counts = filesystem_counts(trace, (str(root),), phased=True)
     expected = {

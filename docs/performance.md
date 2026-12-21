@@ -1,0 +1,100 @@
+# Profiling HoloNight Qt on Linux
+
+Run from the component root with the normal development dependencies, Python 3,
+Task and Linux procfs. See the [design](sdd/performance-audit/README.md) and
+[first audit](performance-audit.md). Keep the machine quiet and power settings
+constant. A desktop run opens many windows. Leave the tested monitor visible
+and avoid moving the pointer, changing focus or resizing other windows.
+
+```sh
+task perf:build
+task perf -- --smoke
+task perf
+task perf:idle -- --desktop
+task perf:rendering -- --desktop
+task perf:report -- RUN
+task perf:compare -- BEFORE AFTER
+```
+
+`perf` builds, stages and runs every group sequentially. Individual tasks use
+the last `perf:build` stage. Rebuild after source edits. No system install is
+needed. Run IDs are the directory names printed under `build/perf/`. Each run
+has metadata, JSON Lines samples and a Markdown report. Report and compare
+default to the latest one or two sampled runs. Supply IDs explicitly when
+switching workloads. Compare uses common metrics and rejects different display
+modes, scale, refresh, backend and smoke settings. Check CPU, GPU and Qt
+versions before interpreting changes. The comparison file goes in AFTER.
+
+| Task | Workload and interpretation |
+|---|---|
+| `perf:startup` | 30 rotating rounds of 18 fresh processes. GUI and Widgets stop at construction and event processing. Quick and hybrid add a button window. Empty and gallery use automatic integration. |
+| `perf:idle` | Five 30-second samples per window after five seconds settling. Empty, 100 shared frames with icons and the gallery landing page have no intended ongoing animation or focused editor. |
+| `perf:controls` | Five fresh processes per case. Includes 100 and 1,000 buttons, 100 frames or icons, and 60 popup open/close pairs with transitions disabled. |
+| `perf:rendering` | Five sequences of 120 steps. Scroll 24 logical pixels per step or request widths 800 through 918 in two-pixel increments twice. A tiling compositor can override requests. |
+| `perf:memory` | Five processes per scene. Recreate engine, window and buttons or popup 25 times. Drain deferred deletes and compare cycle 25 with cycle 5. Inspect all cycles for a trend. |
+| `perf:icons` | Time resolver phases without tracing, including sizes, DPR and additions. Separately verify cache and filesystem counts with strace. Compare 100 synchronous and deferred SVG buttons through an extra swap after loading. |
+| `perf:appearance` | Compare unchanged reload with a dark-to-light and scale change. Check one reader, no duplicate file watches, effective signals and 100 palette bindings. File writes are outside the timer. |
+
+`--smoke` shortens samples and repetitions for driver checks only. Default
+rendering is offscreen software. `--desktop` uses Wayland or XCB. Backend 1
+is software, 3 OpenGL and 5 Vulkan. Check the actual renderer with the timing
+trace. Offscreen refresh is synthetic. `--trace` adds a separate strace pass
+to startup and idle, counting file operations until the result write, after
+the idle marker where applicable. Inspect trace logs for repeated paths.
+Unavailable tracing is recorded explicitly. Traces may include local paths.
+
+## Reading results
+
+* `none` uses Fusion without the HoloNight platform theme. `Fusion` adds the
+  platform theme. `explicit` selects Holonight Quick Controls. `auto` lets the
+  platform theme discover it. The last two use the platform's widget default.
+  Compare within one executable. The gallery loads its real Main.qml from source
+  without the executable's embedded QML cache or startup configuration.
+* Times ending in `_us` are microseconds. Application timing begins immediately
+  before construction, excluding exec and initial dynamic linking. Compilation
+  includes imports. Creation includes initial bindings. First frame is cumulative
+  through delivery of frameSwapped. Startup first/repeat distinguishes the
+  first observation from subsequent fresh processes. OS caches are never flushed.
+* `step_us` measures the synchronous call. `frame_us` covers that call through
+  the next swap notification, including forced updates. First and warm separate
+  the initial action from later steps. Neither measures physical display latency.
+  p99 requires at least 100 observations. Investigate repeatable median increases
+  above 10%. Frame budgets are 16.67, 8.33 and 6.94 ms at 60, 120 and 144 Hz.
+* Standard buttons use identical QML under both styles. Grids extend below
+  the viewport at 1,000 items. Rectangle omits semantic shape resolution,
+  ToolButton omits semantic icon state handling and ItemDelegate omits the
+  extra slots and layout of HnListDelegate. These are cost references.
+  Width and resolved shape changes count selected binding outputs only.
+* Idle thread tuples contain CPU milliseconds, scheduler timeslices and name
+  for threads present at both endpoints. CPU percent uses one logical core.
+  Timeslices approximate context switches. Dispatcher wakes include the
+  measurement timer. Kernel wakeup attribution requires scheduler tracing.
+  Shared memory accounting can vary with other processes. Object deltas count
+  QObject descendants and can include lazy caches.
+* The icon trace tables contain instrumented milliseconds. Use untraced
+  `batch_ms` and request counts for timing. The original startup and icon
+  scripts retain their existing command lines.
+
+## Targeted diagnostics
+
+Each command prints its own directory. Inspect diagnostic.log there. The
+optional tools require local tracing permissions or a local debugger connection.
+
+```sh
+python3 benchmarks/trace.py perf buttons1000
+perf report -i build/perf/RUN/perf.data
+python3 benchmarks/trace.py callgrind button --kind gui --style auto
+python3 benchmarks/trace.py callgrind button --kind gui --style explicit
+callgrind_annotate --inclusive=yes build/perf/RUN/callgrind.out
+python3 benchmarks/trace.py massif popup
+ms_print build/perf/RUN/massif.out
+python3 benchmarks/trace.py timing surface --desktop
+python3 benchmarks/trace.py overdraw surface --desktop
+cmake --preset profile-qml
+cmake --build --preset profile-qml --target profile_quick
+python3 benchmarks/trace.py qml buttons100
+python3 benchmarks/trace.py qml buttons100 --style Fusion
+```
+
+Open profile.qtd in Qt Creator's QML Profiler to examine bindings, creation
+and JavaScript. Use the debug preset only in a trusted local session.

@@ -177,3 +177,8 @@ add_custom_target(tidy
   WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
   VERBATIM
 )
+
+option(BUILD_BENCHMARKS "Build local Linux profiling probes" OFF)
+if(BUILD_BENCHMARKS)
+  add_subdirectory(benchmarks)
+endif()
