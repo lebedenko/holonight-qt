@@ -7,7 +7,7 @@ import math
 import statistics
 from collections import defaultdict
 
-from probe import BASE
+from probe import BASE, PLATFORM_CASES
 
 
 def summarize(values):
@@ -26,11 +26,27 @@ def summarize(values):
     ]
 
 
+PAIRS = [
+    ("core", "none"),
+    ("linked", "core"),
+    ("engine", "linked"),
+    ("productionFusion", "linked"),
+    ("productionAuto", "productionExplicit"),
+]
+
+
 def read(path):
     meta = json.loads((path / "metadata.json").read_text())
     metrics = defaultdict(list)
+    rounds = defaultdict(dict)
     for line in (path / "samples.jsonl").read_text().splitlines():
         row = json.loads(line)
+        if row["key"].startswith("platform/"):
+            group, case = row["key"].rsplit("/", 1)
+            cases = rounds[group, row["iteration"]]
+            if case in cases:
+                raise ValueError(f"Duplicate platform sample {case}")
+            cases[case] = row
         for name, value in row.items():
             if name in ("iteration", "backend", "hz", "scale"):
                 continue
@@ -49,13 +65,31 @@ def read(path):
             else:
                 continue
             metrics[row["key"], name].extend(values)
-            if row["key"].startswith("startup/") and name.endswith("_us"):
+            if row["key"].startswith(("startup/", "platform/")) and name.endswith(
+                "_us"
+            ):
                 phase = "initial_process_" if row["iteration"] == 0 else "repeat_"
                 metrics[row["key"], phase + name].extend(values)
         if "platform" in row:
             meta.update({k: row[k] for k in ["platform", "hz", "scale"]})
         if "backend" in row:
             meta["backend"] = row["backend"]
+    for (group, iteration), cases in rounds.items():
+        missing = PLATFORM_CASES.keys() - cases.keys()
+        if missing:
+            raise ValueError(
+                f"Incomplete {group} round {iteration}, missing {sorted(missing)}"
+            )
+        timings = ["app_us"]
+        if group.split("/")[1] in ("quick", "hybrid"):
+            timings.append("first_frame_us")
+        for left, right in PAIRS:
+            key = f"{group}/{left}-{right}"
+            for name in timings:
+                delta = cases[left][name] - cases[right][name]
+                metrics[key, name].append(delta)
+                phase = "initial_process_" if iteration == 0 else "repeat_"
+                metrics[key, phase + name].append(delta)
     if not metrics:
         raise ValueError(f"No samples in {path}")
     return meta, {key: summarize(values) for key, values in metrics.items()}

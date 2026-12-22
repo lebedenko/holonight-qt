@@ -147,6 +147,9 @@ tasks:
   perf:startup:
     cmds:
     - python3 benchmarks/run.py startup {{.CLI_ARGS}}
+  perf:platform:
+    cmds:
+    - python3 benchmarks/run.py platform {{.CLI_ARGS}}
   perf:idle:
     cmds:
     - python3 benchmarks/run.py idle {{.CLI_ARGS}}

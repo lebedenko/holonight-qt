@@ -12,7 +12,7 @@ from pathlib import Path
 import surfaces
 from diagnostics import filesystem, icons
 from fixtures import fixtures
-from probe import BASE, BUILD, SCENES, probe
+from probe import BASE, BUILD, PLATFORM_CASES, SCENES, probe, verify_dependencies
 
 
 def capture(*cmd):
@@ -30,6 +30,10 @@ def cases(group):
                 yield kind, "button", style
         for scene in ["empty", "gallery"]:
             yield "quick", scene, "auto"
+    elif group == "platform":
+        for kind in ("gui", "widgets", "quick", "hybrid"):
+            for variant in PLATFORM_CASES:
+                yield kind, "button", variant
     elif group == "idle":
         for scene in SCENES:
             yield "quick", scene, "auto"
@@ -139,13 +143,17 @@ def main():
         for group in groups:
             items = list(cases(group))
             print(group, flush=True)
+            if group == "platform":
+                verify_dependencies(directory)
             if group == "surfaces":
                 surfaces.generate(directory)
                 surfaces.verify_geometry(directory)
                 surfaces.verify_counts(directory, args.smoke, args.desktop)
             if group == "icons":
                 icons(directory, 1 if args.smoke else 5, out)
-            for i in range(1 if args.smoke else 30 if group == "startup" else 5):
+            for i in range(
+                1 if args.smoke else 30 if group in ("startup", "platform") else 5
+            ):
                 for kind, scene, style in (
                     items[i % len(items) :] + items[: i % len(items)]
                 ):
@@ -165,7 +173,7 @@ def main():
                         file=out,
                         flush=True,
                     )
-            if args.trace and group in ("startup", "idle"):
+            if args.trace and group in ("startup", "platform", "idle"):
                 filesystem(directory, group, items, args)
     import report
 

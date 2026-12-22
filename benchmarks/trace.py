@@ -9,17 +9,20 @@ from pathlib import Path
 
 import surfaces
 from fixtures import fixtures
-from probe import BASE, BUILD, prepare
+from probe import BASE, BUILD, PLATFORM_CASES, prepare
 from run import metadata
 
 parser = argparse.ArgumentParser()
 parser.add_argument(
-    "tool", choices=["perf", "qml", "callgrind", "massif", "timing", "overdraw"]
+    "tool",
+    choices=["loader", "perf", "qml", "callgrind", "massif", "timing", "overdraw"],
 )
 parser.add_argument("scene")
 parser.add_argument("--desktop", action="store_true")
 parser.add_argument(
-    "--style", choices=["explicit", "auto", "Fusion", "none"], default="explicit"
+    "--style",
+    choices=["explicit", "auto", "Fusion", *PLATFORM_CASES],
+    default="explicit",
 )
 parser.add_argument(
     "--kind", choices=["gui", "widgets", "quick", "hybrid"], default="quick"
@@ -32,7 +35,9 @@ fixtures(directory)
 if args.scene in surfaces.SCENES:
     surfaces.generate(directory)
 mode = (
-    "rendering"
+    "platform"
+    if args.style in PLATFORM_CASES and args.scene == "button"
+    else "rendering"
     if args.scene in surfaces.SCENES
     or args.scene in ("buttonsFocus", "surface", "list", "resize", "delegate")
     else "memory"
@@ -51,7 +56,9 @@ metadata(
     False,
 )
 env["PERF_DIAGNOSTIC"] = "1"
-if tool == "perf":
+if tool == "loader":
+    env["LD_DEBUG"] = "statistics"
+elif tool == "perf":
     command = [
         "perf",
         "record",
@@ -87,6 +94,7 @@ elif tool == "timing":
 else:
     env.update(QSG_VISUALIZE="overdraw")
 with (directory / "diagnostic.log").open("w") as log:
+    print(f"{args.kind} {args.style} {tool}", file=log)
     print(*command, file=log, flush=True)
     subprocess.run(
         command,

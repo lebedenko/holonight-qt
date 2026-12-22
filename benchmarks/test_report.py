@@ -5,6 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from probe import PLATFORM_CASES, check_quick, prepare, theme_plugin, validate_plugins
 from report import generate, read, summarize
 
 
@@ -52,6 +53,74 @@ class ReportTests(unittest.TestCase):
         row["frame_us"] = row["frame_us"][:6]
         (path / "samples.jsonl").write_text(json.dumps(row))
         self.assertNotIn((key, "repeat_traversal_frame_us"), read(path)[1])
+
+    def test_platform_pairs_match_rounds(self):
+        path = self.sample("pairs")
+        key = "platform/quick/button/"
+        rows = []
+        for i, delta in enumerate([100, -3, 5]):
+            for case in PLATFORM_CASES:
+                value = 500 + i * 100 + (delta if case == "engine" else 0)
+                rows.append(
+                    json.dumps(
+                        {
+                            "key": key + case,
+                            "iteration": i,
+                            "app_us": value,
+                            "first_frame_us": value * 2,
+                        }
+                    )
+                )
+        (path / "samples.jsonl").write_text("\n".join(reversed(rows)))
+        _, metrics = read(path)
+        pair = key + "engine-linked"
+        self.assertEqual(metrics[pair, "initial_process_app_us"][:2], [1, 100])
+        self.assertEqual(metrics[pair, "repeat_app_us"][:2], [2, 1])
+        self.assertEqual(metrics[pair, "first_frame_us"][:2], [3, 10])
+
+        (path / "samples.jsonl").write_text("\n".join(rows[:-1]))
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            read(path)
+
+    def test_platform_variants(self):
+        for case in PLATFORM_CASES:
+            _, env, _ = prepare(
+                self.root, "platform", "button", case, "quick", False, False
+            )
+            expected = {"productionAuto": "", "productionExplicit": "Holonight"}.get(
+                case, "Fusion"
+            )
+            self.assertEqual(env["QT_QUICK_CONTROLS_STYLE"], expected)
+            self.assertEqual(
+                env["QT_QPA_PLATFORMTHEME"], "" if case == "none" else "holonight"
+            )
+
+    def test_desktop_baseline_disables_desktop_name_fallback(self):
+        for case in PLATFORM_CASES:
+            _, env, _ = prepare(
+                self.root, "platform", "button", case, "gui", False, True
+            )
+            self.assertEqual(env["XDG_CURRENT_DESKTOP"], "generic")
+
+    def test_platform_rejects_fallback_and_wrong_style(self):
+        (self.root / "maps").write_text(str(theme_plugin("productionAuto")))
+        for case in (
+            "core",
+            "linked",
+            "engine",
+            "productionAuto",
+            "productionExplicit",
+        ):
+            with self.assertRaises(RuntimeError):
+                validate_plugins(
+                    self.root, {"style": "Fusion"}, case, "quick", "button"
+                )
+
+    def test_platform_rejects_wrong_libraries(self):
+        with self.assertRaises(RuntimeError):
+            check_quick("gui", ["libQt6Qml.so.6"], False)
+        with self.assertRaises(RuntimeError):
+            check_quick("linked", ["libQt6Quick.so.6"], True)
 
     def test_tails(self):
         self.assertIsNone(summarize(range(99))[3])

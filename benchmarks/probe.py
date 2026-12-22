@@ -2,6 +2,7 @@
 # SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 import json
 import os
+import re
 import runpy
 import select
 import subprocess
@@ -17,6 +18,55 @@ SCENES = {
     "shared": "benchmarks/Shared.qml",
     "gallery": "examples/controls-gallery/Main.qml",
 }
+
+
+EXPERIMENTS = ("core", "linked", "engine")
+PLATFORM_CASES = {
+    "none": "none",
+    **dict.fromkeys(EXPERIMENTS, "Fusion"),
+    "productionFusion": "Fusion",
+    "productionExplicit": "explicit",
+    "productionAuto": "auto",
+}
+
+
+def plugin_root(case):
+    if case in EXPERIMENTS:
+        return BUILD / "benchmarks" / case / "lib/qt6/plugins"
+    return PREFIX / "qt6/plugins"
+
+
+def theme_plugin(case):
+    return plugin_root(case) / "platformthemes/libqholonight.so"
+
+
+def verify_dependencies(directory):
+    def needed(path):
+        elf = subprocess.check_output(
+            ["readelf", "-d", path], text=True, env=dict(os.environ, LC_ALL="C")
+        )
+        return sorted(re.findall(r"\(NEEDED\).*?\[(.*?)\]", elf))
+
+    deps = {case: needed(theme_plugin(case)) for case in (*EXPERIMENTS, "production")}
+    for kind in ("gui", "widgets", "quick", "hybrid"):
+        deps[kind] = needed(BUILD / "benchmarks" / ("profile_" + kind))
+    (directory / "dependencies.json").write_text(json.dumps(deps, indent=2))
+    for name, libs in deps.items():
+        check_quick(name, libs, name not in ("gui", "widgets", "core"))
+    for case in ("linked", "engine"):
+        if deps[case] != deps["production"]:
+            raise RuntimeError(f"{case} dependencies differ from production")
+
+
+def check_quick(name, libs, expected):
+    quick = {
+        lib.split(".so")[0]
+        for lib in libs
+        if lib.startswith(("libQt6Qml", "libQt6Quick"))
+    }
+    required = {"libQt6Quick", "libQt6Qml", "libQt6QuickControls2"}
+    if not libs or (expected and not required <= quick) or (not expected and quick):
+        raise RuntimeError(f"Unexpected Qt libraries for {name}: {libs}")
 
 
 def memory(root):
@@ -75,13 +125,17 @@ def observe(proc, root):
 
 
 def prepare(directory, mode, scene, case, kind, smoke, desktop):
+    plugins = str(plugin_root(case))
+    if case in EXPERIMENTS:
+        plugins += os.pathsep + str(plugin_root("production"))
+    case = PLATFORM_CASES.get(case, case)
     config = directory / "appearance.toml"
     config.write_text(
         "version = 2\n[theme]\nscheme='holonight-dark'\n[shape]\nscale=1.0\n"
     )
     env = dict(
         os.environ,
-        QT_PLUGIN_PATH=str(PREFIX / "qt6/plugins"),
+        QT_PLUGIN_PATH=plugins,
         QML_IMPORT_PATH=str(PREFIX / "qt6/qml"),
         LD_LIBRARY_PATH=str(PREFIX),
         HOLONIGHT_APPEARANCE_FILE=str(config),
@@ -108,6 +162,9 @@ def prepare(directory, mode, scene, case, kind, smoke, desktop):
         env.update(QT_QPA_PLATFORM="offscreen", QT_QUICK_BACKEND="software")
     else:
         env["QT_QPA_PLATFORM"] = "wayland" if env.get("WAYLAND_DISPLAY") else "xcb"
+        if mode == "platform":
+            # Prevent desktop-name fallback from selecting HoloNight in the baseline.
+            env["XDG_CURRENT_DESKTOP"] = "generic"
     if mode == "appearance":
         scene = "shared"
     path = Path(SCENES.get(scene, directory / (scene + ".qml"))).resolve()
@@ -124,11 +181,15 @@ def validate_plugins(root, result, case, kind, scene):
         }
     )
     result["plugins"] = plugins
+    themes = [p for p in plugins if "/platformthemes/" in p]
+    if themes != ([] if case == "none" else [str(theme_plugin(case))]):
+        raise RuntimeError(f"Unexpected platform theme for {case}: {themes}")
+    case = PLATFORM_CASES.get(case, case)
     if any(
         not p.startswith(str(PREFIX) + "/")
         for p in plugins
-        if not Path(p).name.startswith("libholonight_config.so")
-    ) or (any("/platformthemes/" in p for p in plugins) != (case != "none")):
+        if p not in themes and not Path(p).name.startswith("libholonight_config.so")
+    ):
         raise RuntimeError(plugins)
     loaded = {Path(p).name for p in plugins}
     if case == "none" and loaded:
@@ -185,6 +246,12 @@ def probe(directory, mode, scene, case, kind, smoke, desktop, scale=None):
             result.update(process_stats(root, config))
             result.update(memory(root))
             validate_plugins(root, result, case, kind, scene)
+            if mode == "platform":
+                check_quick(
+                    case,
+                    result["libs"],
+                    kind in ("quick", "hybrid") or case not in ("none", "core"),
+                )
             if mode == "appearance":
                 expected = int(scene == "changed")
                 if (
