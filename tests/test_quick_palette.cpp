@@ -7,6 +7,7 @@
 #include <QFile>
 #include <QGuiApplication>
 #include <QPalette>
+#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -16,6 +17,7 @@
 #include <QTest>
 #include <QtQuickTemplates2/private/qquickcontrol_p.h>
 
+#include <algorithm>
 #include <gtest/gtest.h>
 #include <holonight/config/config.h>
 #include <memory>
@@ -440,6 +442,119 @@ Window {
     standard->forceActiveFocus(Qt::TabFocusReason);
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(80, controlY + 12));
     EXPECT_FALSE(ring->isVisible());
+  }
+}
+
+TEST_F(QuickPalette, OffscreenRenderingButtonFocusLifecycle) {
+  auto root = create(R"(
+import QtQuick
+import Holonight
+Window {
+    width: 240; height: 100; visible: true
+    property Item decoration
+    readonly property bool ignored: decoration ? decoration.Accessible.ignored : false
+    Button { objectName: "normal"; width: 100; height: 40; text: "Run" }
+    Button {
+        objectName: "primary"; x: 120; width: 100; height: 41; highlighted: true
+        palette.highlightedText: "#123456"
+    }
+    Button { objectName: "custom"; y: 52; background: Rectangle { color: "red" } }
+    Button { objectName: "empty"; x: 120; y: 52; background: null }
+})");
+  auto* window = qobject_cast<QQuickWindow*>(root.get());
+  ASSERT_TRUE(window && QTest::qWaitForWindowActive(window));
+  auto* normal = window->findChild<QQuickControl*>("normal");
+  auto* primary = window->findChild<QQuickControl*>("primary");
+  ASSERT_TRUE(normal && primary);
+  const auto implicitSize = [](QQuickItem* item) { return QSizeF(item->implicitWidth(), item->implicitHeight()); };
+  const auto initial = implicitSize(normal);
+  const auto visibleRings = [window] {
+    return std::ranges::count_if(window->findChildren<QQuickItem*>("hnFocusRing"),
+                                 [](QQuickItem* ring) { return ring->isVisible(); });
+  };
+  EXPECT_EQ(visibleRings(), 0);
+  QTest::mouseMove(window, QPoint(50, 20));
+  EXPECT_TRUE(normal->isHovered());
+  EXPECT_EQ(visibleRings(), 0);
+  QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(50, 20));
+  EXPECT_EQ(visibleRings(), 0);
+
+  for (int i = 0; i < 12; ++i) {
+    const bool forward = i % 2 == 0;
+    auto* button = forward ? primary : normal;
+    QTest::keyClick(window, forward ? Qt::Key_Tab : Qt::Key_Backtab);
+    ASSERT_EQ(window->activeFocusItem(), button);
+    auto* background = button->background();
+    ASSERT_TRUE(background);
+    auto* ring = background->findChild<QQuickItem*>("hnFocusRing");
+    ASSERT_TRUE(ring && ring->isVisible());
+    const auto frame = window->grabWindow();
+    EXPECT_EQ(logicalPixel(frame, window, qRound(button->x()) + 50, 0), appearanceTokens().borderFocus);
+    // The bottom inner stroke ends at logical y=40, a physical pixel boundary at both 1x and 1.25x.
+    if (forward) {
+      EXPECT_EQ(logicalPixel(frame, window, 170, 39), QColor("#123456"));
+    }
+    EXPECT_EQ(implicitSize(normal), initial);
+    EXPECT_FALSE(ring->activeFocusOnTab());
+    window->setProperty("decoration", QVariant::fromValue(ring));
+    EXPECT_TRUE(window->property("ignored").toBool());
+    button->setWidth(104 + i);
+    EXPECT_EQ(ring->size(), background->size());
+    EXPECT_EQ(ring->mapToItem(background, QPointF()), QPointF());
+    EXPECT_EQ(ring->property("radius"), background->property("semanticRadius"));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    EXPECT_EQ(visibleRings(), 1);
+  }
+  normal->setEnabled(false);
+  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+  EXPECT_EQ(visibleRings(), 0);
+  EXPECT_EQ(implicitSize(normal), initial);
+  for (const auto* name : {"custom", "empty"}) {
+    auto* button = window->findChild<QQuickControl*>(name);
+    ASSERT_TRUE(button);
+    button->forceActiveFocus(Qt::TabFocusReason);
+    EXPECT_EQ(window->activeFocusItem(), button);
+    EXPECT_EQ(visibleRings(), 0);
+  }
+}
+
+TEST_F(QuickPalette, OffscreenRenderingFocusedButtonAppearance) {
+  const auto path = *HoloNight::Config::resolveAppearancePath().value;
+  const auto original = HoloNight::Config::load(path).value->appearance;
+  auto root = create(R"(
+import QtQuick
+import Holonight
+Window {
+    width: 120; height: 41; visible: true
+    Button { objectName: "button"; highlighted: true; anchors.fill: parent }
+})");
+  auto* window = qobject_cast<QQuickWindow*>(root.get());
+  ASSERT_TRUE(window && QTest::qWaitForWindowActive(window));
+  auto* button = window->findChild<QQuickControl*>("button");
+  ASSERT_TRUE(button);
+  button->forceActiveFocus(Qt::TabFocusReason);
+  QPointer<QQuickItem> ring = button->findChild<QQuickItem*>("hnFocusRing");
+  ASSERT_TRUE(ring);
+  const auto radius = ring->property("radius");
+  auto changed = original;
+  changed.theme.scheme = original.theme.scheme == "holonight-light" ? "holonight-dark" : "holonight-light";
+  changed.theme.accent = "yellow";
+  changed.shape.style = HoloNight::Config::ShapeStyle::Rounded;
+  changed.shape.base_radius = 12;
+  for (const auto& appearance : {changed, original}) {
+    const auto tokens = Holonight::ThemeResolver::resolve(*Holonight::resolveAppearance(appearance).value);
+    EXPECT_TRUE(HoloNight::Config::writeAtomically(appearance, path));
+    EXPECT_TRUE(QTest::qWaitFor([&] {
+      return ring && ring->property("edgeColor").value<QColor>() == tokens.onPrimary &&
+             (ring->property("radius") == radius) == (appearance.theme.scheme == original.theme.scheme);
+    }));
+    EXPECT_EQ(window->activeFocusItem(), button);
+    if (ring) {
+      EXPECT_EQ(ring->property("radius"), button->background()->property("semanticRadius"));
+    }
+    const auto frame = window->grabWindow();
+    EXPECT_EQ(logicalPixel(frame, window, 60, 0), tokens.borderFocus);
+    EXPECT_EQ(logicalPixel(frame, window, 60, 39), tokens.onPrimary);
   }
 }
 

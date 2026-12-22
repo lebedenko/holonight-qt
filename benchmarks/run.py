@@ -49,7 +49,14 @@ def cases(group):
                 "tool",
                 "popup",
             ],
-            "rendering": ["list", "delegate", "resize", "surface", "rectangle"],
+            "rendering": [
+                "buttonsFocus",
+                "list",
+                "delegate",
+                "resize",
+                "surface",
+                "rectangle",
+            ],
             "icons": ["icon", "async"],
         }
         for scene in scenes[group]:

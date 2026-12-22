@@ -73,6 +73,7 @@ void interact(QQuickWindow* window, QJsonObject& result, int count) {
     loop.exec();
     intervals.append(timer.nsecsElapsed() / 1000);
   }
+  result["steps"] = count;
   QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
   result["object_delta"] = window->findChildren<QObject*>().size() - before;
   result["frame_us"] = intervals;
@@ -111,7 +112,10 @@ void measure(QJsonObject& result, QElapsedTimer& timer) {
       spies[QString(signal + 1).split("(").first()] = std::make_unique<QSignalSpy>(readers.first(), signal);
   if (window->property("changes").isValid()) window->setProperty("changes", 0);
   if (mode == "idle") idle(window, result);
-  if (mode == "rendering" || url.fileName() == "popup.qml")
+  if (mode == "rendering" && url.fileName() == "buttonsFocus.qml") {
+    interact(window, result, qEnvironmentVariableIsSet("PERF_SMOKE") ? 6 : 199);
+    if (window->property("changes").toInt() != result["steps"].toInt()) qFatal("Missing visual focus transition");
+  } else if (mode == "rendering" || url.fileName() == "popup.qml")
     interact(window, result, mode == "memory" ? 2 : qEnvironmentVariableIsSet("PERF_SMOKE") ? 6 : 120);
   if (mode == "icons") {
     QList<QQuickItem*> images;

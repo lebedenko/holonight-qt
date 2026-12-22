@@ -26,6 +26,26 @@ WINDOW = """Window {
     property int created: 0
     property int destroyed: 0
 """
+FOCUS = """
+    function step(i: int): void {
+        const forward = i < buttons.count
+        const button = buttons.itemAt(forward ? i : 2 * buttons.count - 2 - i)
+        button.forceActiveFocus(forward ? Qt.TabFocusReason : Qt.BacktabFocusReason)
+        if (button.activeFocus && button.visualFocus) root.changes++
+    }
+    Grid {
+        columns: 10
+        Repeater {
+            id: buttons
+            model: 100
+            C.Button {
+                text: "Run"
+                width: 80
+                height: 60
+            }
+        }
+    }
+"""
 LIST = """
     function step(i: int): void { view.contentY = i * 24 }
     ListView {
@@ -62,6 +82,7 @@ def fixtures(directory):
     (directory / "button.qml").write_text(
         HEADER + WINDOW + '    C.Button { text: "Run" }\n}\n'
     )
+    (directory / "buttonsFocus.qml").write_text(HEADER + WINDOW + FOCUS + "}\n")
     (directory / "popup.qml").write_text(HEADER + WINDOW + POPUP + "}\n")
     for name, delegate in (("list", "HnListDelegate"), ("delegate", "C.ItemDelegate")):
         (directory / (name + ".qml")).write_text(

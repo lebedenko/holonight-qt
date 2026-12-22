@@ -30,7 +30,7 @@ print(directory, flush=True)
 fixtures(directory)
 mode = (
     "rendering"
-    if args.scene in ("surface", "list", "resize", "delegate")
+    if args.scene in ("buttonsFocus", "surface", "list", "resize", "delegate")
     else "memory"
     if args.tool == "massif"
     else "controls"
