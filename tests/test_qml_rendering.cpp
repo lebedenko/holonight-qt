@@ -674,8 +674,8 @@ Size=24
 Scale=2
 Type=Fixed
 )");
-  const QByteArray standard = R"(<svg xmlns="http://www.w3.org/2000/svg"/>)";
-  const QByteArray high_dpi = R"(<svg xmlns="http://www.w3.org/2000/svg" width="48" height="48"/>)";
+  const QByteArray standard = R"(<svg xmlns="http://www.w3.org/2000/svg"><rect width="24" height="24"/></svg>)";
+  const QByteArray high_dpi = R"(<svg xmlns="http://www.w3.org/2000/svg"><rect width="48" height="48"/></svg>)";
   write("24x24/revision-test-icon.svg", standard);
   write("24x24@2/revision-test-icon.svg", high_dpi);
 

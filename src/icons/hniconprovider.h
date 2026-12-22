@@ -28,17 +28,22 @@ class HnIconProvider : public QObject {
 
   Q_INVOKABLE QString sourceUrlWithOptions(const QUrl& source, int size, const QVariantMap& options);
 
+  Q_INVOKABLE static QString resolve(const QString& name, int size = 24, qreal dpr = 1);
+  Q_INVOKABLE static QString resolve(const QStringList& names, int size = 24, qreal dpr = 1);
+  Q_INVOKABLE QVariantMap request(const QUrl& source, int size, const QVariantMap& options);
  Q_SIGNALS:
+  void resolved(const QString& request, const QString& name);
   void themeRevisionChanged();
 
  protected:
   bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
+  quint64 next_request_ = 0;
   int theme_revision_ = 0;
   bool theme_change_pending_ = false;
   QString buildSourceUrl(const QUrl& source, int size, qreal dpr, const QColor& color, const QColor& highlight,
                          const QColor& positive, const QColor& neutral, const QColor& negative, int palette_revision,
-                         bool semantic, bool asynchronous = false);
+                         bool semantic, bool asynchronous = false, const QStringList& names = {});
   void ensureProviderRegistered();
 };

@@ -35,6 +35,8 @@ enum class IconState { Normal = 0, Muted = 1, Disabled = 2, Active = 3, Selected
 
 class IconRenderer {
  public:
+  [[nodiscard]] static QImage renderImage(const QString& path, const QByteArray& source_bytes, QSize logical_size,
+                                          const IconSemanticColors& colors, bool semantic, bool symbolic);
   [[nodiscard]] static QImage renderSvg(const QByteArray& svg_bytes, QSize target_size,
                                         const IconSemanticColors& colors, bool symbolic = false);
   [[nodiscard]] static QByteArray applySemanticColors(const QByteArray& svg_bytes, const IconSemanticColors& colors);

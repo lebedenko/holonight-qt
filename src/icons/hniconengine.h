@@ -7,6 +7,8 @@
 
 namespace Holonight {
 
+struct ResolvedIcon;
+
 class HnIconEngine final : public QIconEngine {
  public:
   explicit HnIconEngine(QString name);
@@ -22,6 +24,7 @@ class HnIconEngine final : public QIconEngine {
   [[nodiscard]] bool isNull() override;
 
  private:
+  [[nodiscard]] ResolvedIcon resolve(QSize size, qreal scale) const;
   QString name_;
   int logical_extent_ = 0;
 };

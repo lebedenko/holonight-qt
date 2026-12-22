@@ -5,14 +5,13 @@
 
 #include "appearance_runtime.h"
 #include "iconrenderer.h"
-#include "iconthemeresolver.h"
+#include "iconthemeresolver_p.h"
 #include "themeresolver.h"
 
 #include <QGuiApplication>
 #include <QPainter>
 #include <QPalette>
 #include <QPixmap>
-#include <QSvgRenderer>
 
 #include <algorithm>
 
@@ -85,26 +84,12 @@ QPixmap HnIconEngine::scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::S
   if (pixels.width() > 4096 || pixels.height() > 4096) {
     return {};
   }
-  const auto asset = logical_extent_ > 0
-                         ? IconThemeResolver::resolveAssetForLogicalExtent(name_, pixels, logical_extent_)
-                         : IconThemeResolver::resolveAsset(name_, size, scale);
+  const auto asset = resolve(size, scale);
   if (asset.path.isEmpty()) {
     return {};
   }
-  QImage image;
-  if (asset.path.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)) {
-    image =
-        IconRenderer::renderSvg(asset.bytes, pixels, colorsForMode(mode), name_.endsWith(QStringLiteral("-symbolic")));
-  } else {
-    // Keep large raster icons usable when their bytes exceed the cache's read limit.
-    const QImage decoded = asset.bytes.isEmpty() ? QImage{asset.path} : QImage::fromData(asset.bytes);
-    image = decoded.scaled(pixels, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    if (!image.isNull() && name_.endsWith(QStringLiteral("-symbolic"))) {
-      QPainter painter{&image};
-      painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-      painter.fillRect(image.rect(), colorsForMode(mode).text);
-    }
-  }
+  QImage image = IconRenderer::renderImage(asset.path, asset.bytes, pixels, colorsForMode(mode), true,
+                                           asset.name.endsWith(QStringLiteral("-symbolic")));
   if (image.isNull()) {
     return {};
   }
@@ -112,8 +97,18 @@ QPixmap HnIconEngine::scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::S
   return QPixmap::fromImage(image);
 }
 
-QString HnIconEngine::iconName() { return name_; }
+ResolvedIcon HnIconEngine::resolve(QSize size, qreal scale) const {
+  if (name_.contains(QLatin1Char('/')) || name_.contains(QLatin1Char(':'))) {
+    return sourceAsset(name_);
+  }
+  if (logical_extent_ > 0) {
+    return IconThemeContext::current().resolve(name_, size * scale, 1, logical_extent_);
+  }
+  return IconThemeResolver::resolve(name_, size, scale);
+}
 
-bool HnIconEngine::isNull() { return IconThemeResolver::resolveIconPath(name_).isEmpty(); }
+QString HnIconEngine::iconName() { return resolve({24, 24}, 1).name; }
+
+bool HnIconEngine::isNull() { return !resolve({24, 24}, 1).isValid(); }
 
 }  // namespace Holonight

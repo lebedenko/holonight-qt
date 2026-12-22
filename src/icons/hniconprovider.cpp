@@ -5,7 +5,7 @@
 
 #include "hniconimageprovider.h"
 #include "iconrenderer.h"
-#include "iconthemeresolver.h"
+#include "iconthemeresolver_p.h"
 
 #include <QCoreApplication>
 #include <QDebug>
@@ -33,6 +33,22 @@ constexpr int kMaximumIconExtent = 1024;
 }  // namespace
 
 HnIconProvider::HnIconProvider(QObject* parent) : QObject{parent} {
+  // QIcon has no change signal for fallback names or search paths. Sample only
+  // the context and existing inotify stream, never probe candidates here.
+  using Holonight::IconThemeContext;
+  auto* timer = new QTimer(this);
+  connect(timer, &QTimer::timeout, this,
+          [this, context = IconThemeContext::current(), revision = Holonight::artworkRevision()] mutable {
+            const auto next = IconThemeContext::current();
+            const auto artwork = Holonight::artworkRevision();
+            if (next != context || artwork != revision) {
+              context = next;
+              revision = artwork;
+              ++theme_revision_;
+              Q_EMIT themeRevisionChanged();
+            }
+          });
+  timer->start(200);
   if (auto* app = QCoreApplication::instance()) {
     app->installEventFilter(this);
   }
@@ -57,7 +73,9 @@ void HnIconProvider::ensureProviderRegistered() {
     return;
   }
 
-  engine->addImageProvider(QStringLiteral("hnicons"), new Holonight::HnIconImageProvider{});
+  auto* provider = new Holonight::HnIconImageProvider{};
+  connect(provider, &Holonight::HnIconImageProvider::resolved, this, &HnIconProvider::resolved, Qt::QueuedConnection);
+  engine->addImageProvider(QStringLiteral("hnicons"), provider);
   engine->setProperty(kProviderRegistrationProperty, true);
 }
 
@@ -69,8 +87,9 @@ QString HnIconProvider::sourceUrl(const QUrl& source, int size, const QColor& co
 
 QString HnIconProvider::buildSourceUrl(const QUrl& source, int size, qreal dpr, const QColor& color,
                                        const QColor& highlight, const QColor& positive, const QColor& neutral,
-                                       const QColor& negative, int palette_revision, bool semantic, bool asynchronous) {
-  const QString source_string = source.toString();
+                                       const QColor& negative, int palette_revision, bool semantic, bool asynchronous,
+                                       const QStringList& names) {
+  const QString source_string = names.empty() ? source.toString() : QStringLiteral("candidates");
   if (source_string.isEmpty() || source_string.startsWith(QStringLiteral("image://"))) {
     return {};
   }
@@ -79,7 +98,11 @@ QString HnIconProvider::buildSourceUrl(const QUrl& source, int size, qreal dpr, 
   const int extent = std::clamp(size, 1, kMaximumIconExtent);
   QUrlQuery query;
   if (asynchronous) {
-    const auto context = Holonight::IconThemeResolver::themeContext();
+    query.addQueryItem(QStringLiteral("request"), QString::number(++next_request_));
+    for (const auto& name : names) {
+      query.addQueryItem(QStringLiteral("candidate"), QString::fromLatin1(QUrl::toPercentEncoding(name)));
+    }
+    const auto context = Holonight::IconThemeContext::current();
     query.addQueryItem(QStringLiteral("deferred"), QString::number(themeRevision()));
     for (const auto& theme : context.themes) {
       query.addQueryItem(QStringLiteral("theme"), theme);
@@ -91,12 +114,20 @@ QString HnIconProvider::buildSourceUrl(const QUrl& source, int size, qreal dpr, 
       query.addQueryItem(QStringLiteral("fallbackRoot"), QString::fromLatin1(QUrl::toPercentEncoding(root)));
     }
   } else {
-    const auto asset = Holonight::IconThemeResolver::resolveAsset(source_string, QSize{extent, extent}, dpr);
+    Holonight::ResolvedIcon asset;
+    if (!names.isEmpty()) {
+      asset = Holonight::IconThemeResolver::resolve(names, QSize{extent, extent}, dpr);
+    } else if (source_string.contains(QLatin1Char('/'))) {
+      asset = Holonight::sourceAsset(source_string);
+    } else {
+      asset = Holonight::IconThemeResolver::resolve(source_string, QSize{extent, extent}, dpr);
+    }
     if (qEnvironmentVariableIsSet("HOLONIGHT_RENDER_DIAGNOSTICS")) {
       qInfo() << "HN_ICON" << source_string << "theme" << QIcon::themeName() << "fallback" << QIcon::fallbackThemeName()
               << "paths" << QIcon::themeSearchPaths() << "qtFound" << QIcon::hasThemeIcon(source_string)
               << "providerPath" << asset.path;
     }
+    query.addQueryItem(QStringLiteral("matched"), asset.name);
     query.addQueryItem(QStringLiteral("sourceRevision"), QString::fromLatin1(asset.revision));
     query.addQueryItem(QStringLiteral("resolvedAsset"), QString::fromLatin1(QUrl::toPercentEncoding(asset.path)));
   }
@@ -150,7 +181,8 @@ QString HnIconProvider::sourceUrlWithOptions(const QUrl& source, int size, const
   QString url = buildSourceUrl(
       source, size, dpr, resolved.text, resolved.highlight, resolved.positive, resolved.neutral, resolved.negative,
       options.value(QStringLiteral("revision"), 0).toInt(), options.value(QStringLiteral("semantic"), true).toBool(),
-      options.value(QStringLiteral("asynchronous"), false).toBool());
+      options.value(QStringLiteral("asynchronous"), false).toBool(),
+      options.value(QStringLiteral("names")).toStringList());
   if (url.isEmpty()) {
     return url;
   }
@@ -169,4 +201,21 @@ QString HnIconProvider::sourceUrlWithOptions(const QUrl& source, int size, const
   query.addQueryItem(QStringLiteral("dpr"), QString::number(dpr));
   parsed.setQuery(query);
   return parsed.toString(QUrl::FullyEncoded);
+}
+
+QString HnIconProvider::resolve(const QString& name, int size, qreal dpr) {
+  return Holonight::IconThemeResolver::resolve(name, {size, size}, dpr).name;
+}
+QString HnIconProvider::resolve(const QStringList& names, int size, qreal dpr) {
+  return Holonight::IconThemeResolver::resolve(names, {size, size}, dpr).name;
+}
+
+QVariantMap HnIconProvider::request(const QUrl& source, int size, const QVariantMap& options) {
+  const QUrl url(sourceUrlWithOptions(source, size, options));
+  const QUrlQuery query(url);
+  return {
+      {QStringLiteral("url"), url},
+      {QStringLiteral("id"), query.queryItemValue(QStringLiteral("request"))},
+      {QStringLiteral("name"), query.queryItemValue(QStringLiteral("matched"), QUrl::FullyDecoded)},
+  };
 }

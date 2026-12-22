@@ -102,6 +102,12 @@ int checkStandaloneIcons(const QTemporaryDir& fixture) {
     std::println(stderr, "Installed generic icon did not take precedence over the bundled icon");
     return 10;
   }
+  const auto specific = generic_name + QStringLiteral("-special-symbolic");
+  if (!QIcon::hasThemeIcon(generic_name) || QIcon::hasThemeIcon(specific) ||
+      QIcon::fromTheme(specific).name() != generic_name || renderIcon(specific).pixelColor(8, 8) != QColor(Qt::green)) {
+    std::println(stderr, "Shortened icon did not retain the matched name and ordinary colors");
+    return 13;
+  }
   const QString missing_name = QStringLiteral("hn-absent-app");
   if (!QIcon::fromTheme(missing_name).isNull() ||
       QIcon::fromTheme(missing_name, QIcon::fromTheme(generic_name)).pixmap(QSize{16, 16}).isNull()) {

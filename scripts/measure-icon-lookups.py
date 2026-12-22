@@ -92,9 +92,10 @@ def create_fixture(directory):
     root = directory / "icons"
     write_theme(root / "main", (24, 32, 48, 64))
     write_theme(root / "control", (24,))
+    artwork = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="24" height="24"/></svg>'
     for number in range(128):
-        (root / "main" / str(number % 4) / f"icon{number}.svg").write_text("fixture")
-    (root / "control/0/control.svg").write_text("control")
+        (root / "main" / str(number % 4) / f"icon{number}.svg").write_text(artwork)
+    (root / "control/0/control.svg").write_text(artwork)
 
     return root
 

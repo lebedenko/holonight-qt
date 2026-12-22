@@ -4,7 +4,7 @@
 #include "hniconimageprovider.h"
 
 #include "iconrenderer.h"
-#include "iconthemeresolver.h"
+#include "iconthemeresolver_p.h"
 
 #include <QFileInfo>
 #include <QMutexLocker>
@@ -37,33 +37,6 @@ constexpr int kMaximumIconExtent = 1024;
     return QSize{size, size};
   }
   return QSize{kDefaultIconExtent, kDefaultIconExtent};
-}
-
-QImage renderImage(const QString& path, const QByteArray& source_bytes, QSize logical_size,
-                   const IconSemanticColors& colors, bool semantic, bool symbolic) {
-  QImage image;
-  if (path.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)) {
-    if (semantic) {
-      image = IconRenderer::renderSvg(source_bytes, logical_size, colors, symbolic);
-    } else {
-      // Original rendering must retain the source stylesheet as authored.
-      QSvgRenderer renderer{source_bytes};
-      if (renderer.isValid()) {
-        image = QImage{logical_size, QImage::Format_ARGB32_Premultiplied};
-        image.fill(Qt::transparent);
-        QPainter painter{&image};
-        renderer.render(&painter);
-      }
-    }
-  } else {
-    image = QImage::fromData(source_bytes).scaled(logical_size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
-    if (semantic && symbolic && !image.isNull()) {
-      QPainter painter{&image};
-      painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
-      painter.fillRect(image.rect(), colors.text);
-    }
-  }
-  return image;
 }
 
 }  // namespace
@@ -103,16 +76,24 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
                                ? QSize{extent, extent}
                                : logical_size;
   const auto asset = resolveAsset(query, source, asset_size, extent, dpr);
-  if (asset.bytes.isEmpty()) {
+  if (!asset.isValid()) {
     if (size != nullptr) {
       *size = {};
     }
     return {};
   }
+  const auto request = query.queryItemValue(QStringLiteral("request"));
+  const auto completed = [&](const QImage& image) {
+    if (!request.isEmpty() && !image.isNull()) {
+      Q_EMIT resolved(request, asset.name);
+    }
+    return image;
+  };
   const bool semantic = query.queryItemValue(QStringLiteral("semantic")) != QStringLiteral("0");
-  const bool symbolic = source.endsWith(QStringLiteral("-symbolic")) ||
+  const bool symbolic = asset.name.endsWith(QStringLiteral("-symbolic")) ||
                         (semantic && (source.contains(QLatin1Char('/')) || source.contains(QLatin1Char(':'))));
   const QString cache_key =
+      query.queryItemValue(QStringLiteral("revision")) + QLatin1Char('|') +
       QString::number(static_cast<int>(colors.accent.isValid())) +
       QString::number(static_cast<int>(colors.background.isValid())) +
       QString::number(static_cast<int>(colors.highlightedText.isValid())) + QLatin1Char('|') +
@@ -129,19 +110,19 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
       (symbolic ? QLatin1Char('1') : QLatin1Char('0'));
 
   if (const QImage cached = beginRequest(cache_key, size); !cached.isNull()) {
-    return cached;
+    return completed(cached);
   }
 
-  const QImage image = renderImage(asset.path, asset.bytes, logical_size, colors, semantic, symbolic);
+  const QImage image = IconRenderer::renderImage(asset.path, asset.bytes, logical_size, colors, semantic, symbolic);
   if (size != nullptr) {
     *size = image.size();
   }
   finishRequest(cache_key, image);
-  return image;
+  return completed(image);
 }
 
-IconAsset HnIconImageProvider::resolveAsset(const QUrlQuery& query, const QString& source, QSize asset_size, int extent,
-                                            qreal dpr) {
+ResolvedIcon HnIconImageProvider::resolveAsset(const QUrlQuery& query, const QString& source, QSize asset_size,
+                                               int extent, qreal dpr) {
   if (query.hasQueryItem(QStringLiteral("deferred"))) {
     const auto paths = [&](const QString& key) {
       auto roots = query.allQueryItemValues(key, QUrl::FullyEncoded);
@@ -155,14 +136,20 @@ IconAsset HnIconImageProvider::resolveAsset(const QUrlQuery& query, const QStrin
         .roots = paths(QStringLiteral("root")),
         .fallback_paths = paths(QStringLiteral("fallbackRoot")),
     };
-    return IconThemeResolver::resolveAsset(source, asset_size, dpr, context);
+    const auto names = paths(QStringLiteral("candidate"));
+    if (!names.isEmpty()) {
+      return context.resolve(names, asset_size, dpr);
+    }
+    return source.contains(QLatin1Char('/')) ? sourceAsset(source) : context.resolve(source, asset_size, dpr);
   }
   // Legacy URLs allow the Image caller to override the requested logical size.
   if (query.hasQueryItem(QStringLiteral("resolvedAsset")) && asset_size == QSize{extent, extent}) {
-    return IconThemeResolver::assetAt(QUrl::fromPercentEncoding(
+    auto asset = assetAt(QUrl::fromPercentEncoding(
         query.queryItemValue(QStringLiteral("resolvedAsset"), QUrl::FullyEncoded).toLatin1()));
+    asset.name = query.queryItemValue(QStringLiteral("matched"));
+    return asset;
   }
-  return IconThemeResolver::resolveAsset(source, asset_size, dpr);
+  return source.contains(QLatin1Char('/')) ? sourceAsset(source) : IconThemeResolver::resolve(source, asset_size, dpr);
 }
 
 QImage HnIconImageProvider::beginRequest(const QString& cache_key, QSize* size) {

@@ -13,6 +13,37 @@
 #include <ranges>
 
 namespace Holonight {
+QImage IconRenderer::renderImage(const QString& path, const QByteArray& source_bytes, QSize logical_size,
+                                 const IconSemanticColors& colors, bool semantic, bool symbolic) {
+  QImage image;
+  if (path.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)) {
+    if (semantic) {
+      image = IconRenderer::renderSvg(source_bytes, logical_size, colors, symbolic);
+    } else {
+      // Original rendering must retain the source stylesheet as authored.
+      QSvgRenderer renderer{source_bytes};
+      if (renderer.isValid()) {
+        image = QImage{logical_size, QImage::Format_ARGB32_Premultiplied};
+        image.fill(Qt::transparent);
+        QPainter painter{&image};
+        renderer.render(&painter);
+      }
+    }
+  } else {
+    const QImage raster = source_bytes.isEmpty() ? QImage(path) : QImage::fromData(source_bytes);
+    if (raster.isNull()) {
+      return {};
+    }
+    image = raster.scaled(logical_size, Qt::KeepAspectRatio, Qt::SmoothTransformation);
+    if (semantic && symbolic && !image.isNull()) {
+      QPainter painter{&image};
+      painter.setCompositionMode(QPainter::CompositionMode_SourceIn);
+      painter.fillRect(image.rect(), colors.text);
+    }
+  }
+  return image;
+}
+
 namespace {
 
 [[nodiscard]] QString cssColor(const QColor& color) {

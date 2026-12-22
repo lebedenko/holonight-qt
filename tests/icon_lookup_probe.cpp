@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
-#include "iconthemeresolver.h"
+#include "iconthemeresolver_p.h"
 
 #include <QElapsedTimer>
 #include <QFile>
@@ -18,7 +18,6 @@
 namespace {
 
 using Holonight::IconThemeContext;
-using Holonight::IconThemeResolver;
 
 constexpr int kSelections = 128;
 constexpr int kDirectories = 4;
@@ -31,7 +30,7 @@ QString iconPath(int number) {
 
 void lookup(const IconThemeContext& context, const QString& name, const QString& expected, int size = 24,
             qreal dpr = 1) {
-  if (IconThemeResolver::resolveAsset(name, QSize{size, size}, dpr, context).path != expected) {
+  if (context.resolve(name, QSize{size, size}, dpr).path != expected) {
     qFatal("Unexpected path for %s", qPrintable(name));
   }
 }
@@ -82,7 +81,7 @@ void measureFixture(const QString& root, int added) {
 
   for (int number = kSelections; number < kSelections + added; ++number) {
     QFile file{root + iconPath(number)};
-    if (!file.open(QIODevice::WriteOnly) || file.write("added") != 5) {
+    if (!QFile::copy(root + iconPath(0), file.fileName())) {
       qFatal("Could not add %s", qPrintable(file.fileName()));
     }
   }
@@ -130,15 +129,15 @@ void replayInstalled(const QString& theme) {
   QIcon::setFallbackSearchPaths({QStringLiteral("/usr/share/pixmaps")});
   QIcon::setFallbackThemeName(QStringLiteral("Papirus-Dark"));
   QIcon::setThemeName(theme);
-  const auto context = IconThemeResolver::themeContext();
+  const auto context = IconThemeContext::current();
   QTextStream output(stdout);
   for (const auto& request : readRequests()) {
-    output << IconThemeResolver::resolveAsset(request.name, request.size, request.dpr, context).path << '\n';
+    output << context.resolve(request.name, request.size, request.dpr).path << '\n';
   }
 }
 
 void writeContext() {
-  const auto context = IconThemeResolver::themeContext();
+  const auto context = IconThemeContext::current();
   const QJsonObject document{
       {QStringLiteral("themes"), QJsonArray::fromStringList(context.themes)},
       {QStringLiteral("roots"), QJsonArray::fromStringList(context.roots)},
@@ -183,7 +182,7 @@ void timedReplay(const QString& context_path, bool first_only) {
     timer.start();
     for (qsizetype i = 0; i < count; ++i) {
       const auto& [name, size, dpr] = requests[i];
-      paths[i] = IconThemeResolver::resolveAsset(name, size, dpr, context).path;
+      paths[i] = context.resolve(name, size, dpr).path;
     }
     return timer.nsecsElapsed();
   };
