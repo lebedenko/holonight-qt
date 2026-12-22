@@ -764,3 +764,104 @@ TEST_F(QmlSmoke, DeferredIconUsesCurrentRequestAfterVisibilityAndPaletteChanges)
   EXPECT_EQ(icon->property("implicitWidth").toInt(), 24);
   EXPECT_EQ(icon->property("implicitHeight").toInt(), 24);
 }
+
+TEST_F(QmlSmoke, HnIcon_CandidatePixelsTrackLiveThemeAndArtwork) {
+  QTemporaryDir directory;
+  ASSERT_TRUE(directory.isValid());
+  const auto old_name = QIcon::themeName();
+  const auto old_paths = QIcon::themeSearchPaths();
+  const auto old_fallback = QIcon::fallbackThemeName();
+  const auto restore = qScopeGuard([&] {
+    QIcon::setThemeSearchPaths(old_paths);
+    QIcon::setThemeName(old_name);
+    QIcon::setFallbackThemeName(old_fallback);
+  });
+  const auto write = [&](const QString& path, const QByteArray& bytes) {
+    QFile file(directory.filePath(path));
+    ASSERT_TRUE(file.open(QIODevice::WriteOnly));
+    ASSERT_EQ(file.write(bytes), bytes.size());
+  };
+  for (const QString theme : {"active", "parent", "fallback"}) {
+    ASSERT_TRUE(QDir(directory.path()).mkpath(theme + "/24"));
+    QByteArray index = "[Icon Theme]\nDirectories=24\n";
+    if (theme == "active") {
+      index += "Inherits=parent\n";
+    }
+    write(theme + "/index.theme", index + "[24]\nSize=24\nContext=Devices\n");
+  }
+  const auto paint = [&](const QString& name, const QByteArray& color) {
+    write(name + ".svg",
+          "<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24'><rect width='24' height='24' fill='" + color +
+              "'/></svg>");
+  };
+  paint("active/24/drive", "red");
+  paint("parent/24/card", "blue");
+  paint("fallback/24/other", "green");
+  write("active/24/broken.svg", "invalid");
+  QIcon::setThemeSearchPaths({directory.path()});
+  QIcon::setThemeName("active");
+  QIcon::setFallbackThemeName("hicolor");
+  QQmlComponent component(&engine_);
+  component.setData(R"(
+    import QtQuick
+    import Holonight.Core
+    HnIcon {
+      name: "drive-fast-symbolic"
+      rendering: HnIcon.Original
+      normalColor: "#123456"
+      mutedColor: "#876543"
+      property string automatic: HnIconProvider.resolve("drive-fast")
+      property string exact: HnIconProvider.resolve(["drive-fast", "card"])
+    })",
+                    QUrl{});
+  ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+  for (bool deferred : {false, true}) {
+    SCOPED_TRACE(deferred);
+    QQuickWindow window;
+    window.resize(24, 24);
+    std::unique_ptr<QQuickItem> icon(
+        qobject_cast<QQuickItem*>(component.createWithInitialProperties({{"asynchronous", deferred}})));
+    ASSERT_TRUE(icon);
+    icon->setParentItem(window.contentItem());
+    window.show();
+    ASSERT_TRUE(QTest::qWaitForWindowExposed(&window));
+    const auto shows = [&](const QString& name, const QColor& color) {
+      return QTest::qWaitFor(
+          [&] {
+            if (icon->property("resolvedName").toString() != name) {
+              return false;
+            }
+            const auto image = window.grabWindow();
+            return !image.isNull() && image.pixelColor(image.width() / 2, image.height() / 2) == color;
+          },
+          3000);
+    };
+    EXPECT_EQ(icon->property("automatic").toString(), "drive");
+    EXPECT_EQ(icon->property("exact").toString(), "card");
+    ASSERT_TRUE(shows("drive", Qt::red));
+    const auto candidates = [&](const QStringList& names) { EXPECT_TRUE(icon->setProperty("names", names)); };
+    candidates({"drive-fast"});
+    EXPECT_TRUE(icon->property("hasError").toBool());
+    icon->setProperty("name", "");
+    ASSERT_TRUE(QTest::qWaitFor([&] { return icon->property("hasError").toBool(); }));
+    EXPECT_TRUE(icon->property("resolvedName").toString().isEmpty());
+    const QString unique = deferred ? "late-async" : "late-sync";
+    candidates({unique, "broken", "other", "card", "drive"});
+    ASSERT_TRUE(shows("card", Qt::blue));
+    QIcon::setFallbackThemeName("fallback");
+    ASSERT_TRUE(shows("other", QColor("green")));
+    paint("active/24/" + unique, "cyan");
+    ASSERT_TRUE(shows(unique, Qt::cyan));
+    paint("active/24/" + unique, "magenta");
+    ASSERT_TRUE(shows(unique, Qt::magenta));
+    candidates({"card"});
+    candidates({"drive"});
+    candidates({"drive-symbolic", "card"});
+    paint("active/24/drive-symbolic", "black");
+    icon->setProperty("rendering", 1);
+    ASSERT_TRUE(shows("drive-symbolic", QColor("#123456")));
+    icon->setProperty("iconState", 1);
+    ASSERT_TRUE(shows("drive-symbolic", QColor("#876543")));
+    QIcon::setFallbackThemeName("hicolor");
+  }
+}

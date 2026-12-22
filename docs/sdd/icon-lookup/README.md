@@ -138,3 +138,41 @@ startup and trace output.
 | HoloNight | 0 | 799 | 6 | 1,174 | 320.8 | 449.1 |
 | HoloNight-Dark | 0 | 881 | 8 | 1,174 | 358.6 | 421.1 |
 | breeze-dark | 0 | 813 | 6 | 1,193 | 380.7 | 465.5 |
+
+## Ordered theme requests
+
+Link `HolonightQt::Icons` and include `<holonight/icons/iconthemeresolver.h>`.
+`Holonight::IconThemeResolver::resolve(name, size, dpr)` returns a
+`ResolvedIcon` containing the matched name, file path, bounded bytes and content
+revision. Test `isValid()` before use. Large raster files can have empty bytes
+and are decoded by path. A miss returns an empty result.
+
+A string tries the full name, then removes one trailing hyphen segment at a
+time, including a final `-symbolic`. Shortened searches skip Applications and
+MimeTypes directories. A QStringList supplies the complete order with no
+shortening. Use one element for exact lookup. Each candidate searches the active
+theme and parents, fallback theme and parents, hicolor and standalone paths
+before the next candidate. For example, an inherited SSD wins over an active
+generic disk. This specificity policy follows the
+[Qt loader](https://github.com/qt/qtbase/blob/v6.12.1/src/gui/image/qiconloader.cpp)
+with [freedesktop naming](https://specifications.freedesktop.org/icon-naming/latest/)
+and [theme metadata](https://specifications.freedesktop.org/icon-theme/latest/).
+Malformed and empty artwork falls through. Validation uses original paint so
+transparent palette overrides remain valid. The platform engine reports the
+matched name and applies symbolic treatment according to that name.
+
+In Holonight.Core choose one input per HnIcon. Use `name` for automatic lookup,
+`names: ["drive-harddisk-solidstate-symbolic", "drive-harddisk"]` for ordered
+fallback, or `source` for a file, resource or original provider URL.
+`resolvedName` stays empty for pending, missing and explicit source requests.
+`HnIconProvider.resolve` accepts either themed input plus optional extent and
+DPR. Observe `themeRevision` when using the invokable in a live binding.
+
+Selections are cached per candidate and shortening policy. Replaying them in
+order rechecks earlier misses. The provider samples QIcon settings and watched
+filesystem changes every 200 ms to cover changes without a Qt theme event.
+Synchronous requests carry the selected path and revision. Deferred URLs carry
+the complete search context, candidates and a request ID. Only the current
+request can publish a completed name. Hidden deferred items release their URL.
+The QML pixel regression covers both paths, fallback-only changes, late files,
+replacement, candidate changes and muted semantic rendering.
