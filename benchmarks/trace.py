@@ -7,6 +7,7 @@ import datetime
 import subprocess
 from pathlib import Path
 
+import surfaces
 from fixtures import fixtures
 from probe import BASE, BUILD, prepare
 from run import metadata
@@ -28,9 +29,12 @@ directory = BASE / datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
 directory.mkdir(parents=True)
 print(directory, flush=True)
 fixtures(directory)
+if args.scene in surfaces.SCENES:
+    surfaces.generate(directory)
 mode = (
     "rendering"
-    if args.scene in ("buttonsFocus", "surface", "list", "resize", "delegate")
+    if args.scene in surfaces.SCENES
+    or args.scene in ("buttonsFocus", "surface", "list", "resize", "delegate")
     else "memory"
     if args.tool == "massif"
     else "controls"
@@ -93,3 +97,20 @@ with (directory / "diagnostic.log").open("w") as log:
         timeout=300,
         check=True,
     )
+if tool == "perf":
+    with (directory / "symbols.txt").open("w") as report:
+        subprocess.run(
+            [
+                "perf",
+                "report",
+                "--stdio",
+                "--no-children",
+                "-g",
+                "none",
+                "-i",
+                directory / "perf.data",
+            ],
+            stdout=report,
+            check=True,
+            timeout=120,
+        )

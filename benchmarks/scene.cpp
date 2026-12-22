@@ -80,6 +80,14 @@ void interact(QQuickWindow* window, QJsonObject& result, int count) {
   result["step_us"] = calls;
 }
 
+void checkSurface(QQuickWindow* window) {
+  if (!window->property("matches").toBool()) qFatal("Surface geometry mismatch");
+  const auto image = window->grabWindow();
+  const int half = image.width() / 2;
+  if (image.isNull() || image.copy(0, 0, half, image.height()) != image.copy(half, 0, half, image.height()))
+    qFatal("Surface pixels differ");
+}
+
 void measure(QJsonObject& result, QElapsedTimer& timer) {
   const auto args = QCoreApplication::arguments();
   const auto mode = args.at(1);
@@ -115,7 +123,7 @@ void measure(QJsonObject& result, QElapsedTimer& timer) {
   if (mode == "rendering" && url.fileName() == "buttonsFocus.qml") {
     interact(window, result, qEnvironmentVariableIsSet("PERF_SMOKE") ? 6 : 199);
     if (window->property("changes").toInt() != result["steps"].toInt()) qFatal("Missing visual focus transition");
-  } else if (mode == "rendering" || url.fileName() == "popup.qml")
+  } else if (mode == "rendering" || mode == "surfaces" || url.fileName() == "popup.qml")
     interact(window, result, mode == "memory" ? 2 : qEnvironmentVariableIsSet("PERF_SMOKE") ? 6 : 120);
   if (mode == "icons") {
     QList<QQuickItem*> images;
@@ -130,7 +138,8 @@ void measure(QJsonObject& result, QElapsedTimer& timer) {
     result["icons_frame_us"] = timer.nsecsElapsed() / 1000;
     result["deferred_images"] = images.size();
   }
-  if (mode == "appearance") {
+  if (mode == "surfaceCheck") checkSurface(window);
+  if (mode == "appearance" || mode == "surfaceCheck") {
     std::cout << "reload" << std::endl;
     std::cin.get();
     timer.restart();
@@ -138,10 +147,14 @@ void measure(QJsonObject& result, QElapsedTimer& timer) {
     result["reload_us"] = timer.nsecsElapsed() / 1000;
     window->update();
     loop.exec();
+    if (mode == "surfaceCheck") {
+      checkSurface(window);
+      if (!window->property("updated").toBool()) qFatal("Missing appearance update");
+    }
     result["propagation_us"] = timer.nsecsElapsed() / 1000;
   }
   for (auto& [key, spy] : spies) result[key] = spy->count();
-  for (const auto* name : {"created", "destroyed", "changes"}) {
+  for (const auto* name : {"created", "destroyed", "changes", "resolutions", "paths", "deliveries"}) {
     if (window->property(name).isValid()) result[name] = window->property(name).toInt();
   }
   if (mode != "memory") publish(result);

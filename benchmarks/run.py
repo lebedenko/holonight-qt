@@ -9,6 +9,7 @@ import shutil
 import subprocess
 from pathlib import Path
 
+import surfaces
 from diagnostics import filesystem, icons
 from fixtures import fixtures
 from probe import BASE, BUILD, SCENES, probe
@@ -40,6 +41,7 @@ def cases(group):
             yield "quick", scene, "explicit"
     else:
         scenes = {
+            "surfaces": surfaces.SCENES,
             "controls": [
                 "buttons100",
                 "buttons1000",
@@ -137,6 +139,10 @@ def main():
         for group in groups:
             items = list(cases(group))
             print(group, flush=True)
+            if group == "surfaces":
+                surfaces.generate(directory)
+                surfaces.verify_geometry(directory)
+                surfaces.verify_counts(directory, args.smoke, args.desktop)
             if group == "icons":
                 icons(directory, 1 if args.smoke else 5, out)
             for i in range(1 if args.smoke else 30 if group == "startup" else 5):
@@ -146,6 +152,8 @@ def main():
                     result = probe(
                         directory, group, scene, style, kind, args.smoke, args.desktop
                     )
+                    if group == "surfaces" and result["object_delta"]:
+                        raise RuntimeError(result)
                     print(
                         json.dumps(
                             dict(

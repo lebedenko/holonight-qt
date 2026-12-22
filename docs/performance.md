@@ -16,7 +16,7 @@ task perf:report -- RUN
 task perf:compare -- BEFORE AFTER
 ```
 
-`perf` builds, stages and runs every group sequentially. Individual tasks use
+`perf` builds, stages and runs the original audit groups sequentially. Individual tasks use
 the last `perf:build` stage. Rebuild after source edits. No system install is
 needed. Run IDs are the directory names printed under `build/perf/`. Each run
 has metadata, JSON Lines samples and a Markdown report. Report and compare
@@ -31,6 +31,7 @@ versions before interpreting changes. The comparison file goes in AFTER.
 | `perf:idle` | Five 30-second samples per window after five seconds settling. Empty, 100 shared frames with icons and the gallery landing page have no intended ongoing animation or focused editor. |
 | `perf:controls` | Five fresh processes per case. Includes 100 and 1,000 buttons, 100 frames or icons, and 60 popup open/close pairs with transitions disabled. |
 | `perf:rendering` | Five sequences per case. `buttonsFocus` traverses 100 buttons forward and back (199 focus assignments) under Fusion and Holonight. Compare initial and warm step and frame times, visual focus changes and object delta with the last button still focused. Other scenes take 120 steps. Scroll 24 logical pixels per step or request widths 800 through 918 in two-pixel increments twice. A tiling compositor can override requests. |
+| `perf:surfaces` | Separate [surface study](sdd/surface-resize/README.md) with six fixed-window cases, each uniform and mixed. Runs geometry, pixel and signal checks before five rotating rounds. |
 | `perf:memory` | Five processes per scene. Recreate engine, window and buttons or popup 25 times. Drain deferred deletes and compare cycle 25 with cycle 5. Inspect all cycles for a trend. |
 | `perf:icons` | Time resolver phases without tracing, including sizes, DPR and additions. Separately verify cache and filesystem counts with strace. Compare 100 synchronous and deferred SVG buttons through an extra swap after loading. |
 | `perf:appearance` | Compare unchanged reload with a dark-to-light and scale change. Check one reader, no duplicate file watches, effective signals and 100 palette bindings. File writes are outside the timer. |
@@ -89,6 +90,8 @@ callgrind_annotate --inclusive=yes build/perf/RUN/callgrind.out
 python3 benchmarks/trace.py massif popup
 ms_print build/perf/RUN/massif.out
 python3 benchmarks/trace.py timing surface --desktop
+python3 benchmarks/trace.py timing surfaceSharedPath --desktop
+python3 benchmarks/trace.py perf surfaceProduction  # also saves symbols.txt
 python3 benchmarks/trace.py overdraw surface --desktop
 cmake --preset profile-qml
 cmake --build --preset profile-qml --target profile_quick

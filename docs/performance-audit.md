@@ -5,6 +5,7 @@ the working tree. No runtime optimization has been applied. See the
 [reproduction guide](performance.md) for fixtures and measurement boundaries.
 See the [ControlPalette follow-up](sdd/control-palette-cache/README.md) for the measured optimization.
 See the [Button focus ring study](sdd/button-focus-ring/README.md) for creation and keyboard traversal measurements.
+See the [surface resize study](sdd/surface-resize/README.md) for fixed-window geometry and rendering measurements.
 
 Qt 6.12.1, RelWithDebInfo, Intel Core i9-14900HX. Startup, creation, resolver,
 lifecycle and appearance measurements used offscreen software at scale 1.

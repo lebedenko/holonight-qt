@@ -151,8 +151,10 @@ def validate_plugins(root, result, case, kind, scene):
             raise RuntimeError((expected, result))
 
 
-def probe(directory, mode, scene, case, kind, smoke, desktop):
+def probe(directory, mode, scene, case, kind, smoke, desktop, scale=None):
     command, env, config = prepare(directory, mode, scene, case, kind, smoke, desktop)
+    if scale is not None:
+        env["QT_SCALE_FACTOR"] = str(scale)
     with subprocess.Popen(
         command, env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE
     ) as proc:
@@ -160,7 +162,7 @@ def probe(directory, mode, scene, case, kind, smoke, desktop):
             root = Path(f"/proc/{proc.pid}")
             data = line(proc)
             if data == "reload":
-                if scene == "changed":
+                if scene == "changed" or mode == "surfaceCheck":
                     config.write_text(
                         config.read_text()
                         .replace("dark", "light")

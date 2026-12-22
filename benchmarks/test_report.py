@@ -35,6 +35,24 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(metrics[key, "warm_action_frame_us"][:2], [2, 50])
         self.assertEqual(metrics[key, "frame_us"][:2], [3, 60])
 
+    def test_surface_traversals(self):
+        path = self.sample("surface")
+        key = "surfaces/quick/surfaceProduction/explicit"
+        row = {
+            "key": key,
+            "frame_us": list(range(120)),
+            "step_us": list(range(120, 240)),
+        }
+        (path / "samples.jsonl").write_text(json.dumps(row))
+        _, metrics = read(path)
+        self.assertEqual(metrics[key, "first_traversal_frame_us"][:2], [60, 29.5])
+        self.assertEqual(metrics[key, "repeat_traversal_frame_us"][:2], [60, 89.5])
+        self.assertEqual(metrics[key, "repeat_traversal_step_us"][:2], [60, 209.5])
+        self.assertEqual(metrics[key, "warm_action_step_us"][:2], [119, 180])
+        row["frame_us"] = row["frame_us"][:6]
+        (path / "samples.jsonl").write_text(json.dumps(row))
+        self.assertNotIn((key, "repeat_traversal_frame_us"), read(path)[1])
+
     def test_tails(self):
         self.assertIsNone(summarize(range(99))[3])
         self.assertEqual(summarize(range(1, 101))[:5], [100, 50.5, 95, 99, 100])

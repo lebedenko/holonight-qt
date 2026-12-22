@@ -37,6 +37,12 @@ def read(path):
             if name in ("frame_us", "step_us"):
                 metrics[row["key"], "initial_action_" + name].append(value[0])
                 metrics[row["key"], "warm_action_" + name].extend(value[1:])
+                if row["key"].startswith("surfaces/"):
+                    metrics[row["key"], "first_traversal_" + name].extend(value[:60])
+                    if len(value) > 60:
+                        metrics[row["key"], "repeat_traversal_" + name].extend(
+                            value[60:]
+                        )
                 values = value
             elif isinstance(value, (int, float)):
                 values = [value]

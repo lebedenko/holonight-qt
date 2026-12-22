@@ -156,6 +156,9 @@ tasks:
   perf:rendering:
     cmds:
     - python3 benchmarks/run.py rendering {{.CLI_ARGS}}
+  perf:surfaces:
+    cmds:
+    - python3 benchmarks/run.py surfaces {{.CLI_ARGS}}
   perf:memory:
     cmds:
     - python3 benchmarks/run.py memory {{.CLI_ARGS}}
