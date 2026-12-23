@@ -69,9 +69,10 @@ shared code. No cross-application usage data was collected.
    Through the next swap this became 93.06 versus 0.20 ms. One reader and
    one file watch served the scene. Each effective signal fired once and 100
    palette bindings changed. Unchanged reload emitted zero. Live theme
-   switches are infrequent but can stall the GUI. Profile palette and shape
-   changes independently before narrowing invalidation. Guard against stale
-   icons or shape state with `task perf:appearance`.
+   switches are infrequent but can stall the GUI. The [live appearance study](sdd/appearance-profile/README.md)
+   isolates the dominant cost to palette changes in icon buttons and records
+   12 request evaluations per button. Use `task perf:appearance-profile`
+   for the matrix and `task perf:appearance` for the historical comparison.
 
 ## Other hypotheses
 

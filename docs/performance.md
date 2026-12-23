@@ -38,6 +38,7 @@ versions before interpreting changes. The comparison file goes in AFTER.
 | `perf:memory` | Five processes per scene. Recreate engine, window and buttons or popup 25 times. Drain deferred deletes and compare cycle 25 with cycle 5. Inspect all cycles for a trend. |
 | `perf:icons` | Time resolver phases without tracing, including sizes, DPR and additions. Separately verify cache and filesystem counts with strace. Compare 100 synchronous and deferred SVG buttons through an extra swap after loading. |
 | `perf:appearance` | Compare unchanged reload with a dark-to-light and scale change. Check one reader, no duplicate file watches, effective signals and 100 palette bindings. File writes are outside the timer. |
+| `perf:appearance-profile` | [Separate palette and shape costs](sdd/appearance-profile/README.md) across five fixtures on software and Wayland. Requires NumPy. Add `--profiles` for QML and native traces. |
 
 `--smoke` shortens samples and repetitions for driver checks only. Default
 rendering is offscreen software. `--desktop` uses Wayland or XCB. Backend 1

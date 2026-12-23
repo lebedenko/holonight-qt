@@ -182,6 +182,9 @@ tasks:
   perf:icons:
     cmds:
     - python3 benchmarks/run.py icons {{.CLI_ARGS}}
+  perf:appearance-profile:
+    cmds:
+    - python3 benchmarks/appearance.py {{.CLI_ARGS}}
   perf:appearance:
     cmds:
     - python3 benchmarks/run.py appearance {{.CLI_ARGS}}

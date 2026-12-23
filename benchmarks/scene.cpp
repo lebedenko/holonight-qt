@@ -4,10 +4,12 @@
 #include <QAbstractEventDispatcher>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QFile>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QMetaProperty>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
@@ -88,6 +90,41 @@ void checkSurface(QQuickWindow* window) {
     qFatal("Surface pixels differ");
 }
 
+struct AppearanceDiagnostics {
+  std::multimap<QString, std::unique_ptr<QSignalSpy>> counters;
+
+  void observe(QQuickItem* item) {
+    for (const auto* name : {"resolvedShape", "pathData", "sample", "_request", "semanticRadius"}) {
+      const auto* meta = item->metaObject();
+      const int index = meta->indexOfProperty(name);
+      if (index < 0) continue;
+      auto spy = std::make_unique<QSignalSpy>(item, meta->property(index).notifySignal());
+      if (!spy->isValid()) qFatal("Invalid counter for %s", name);
+      counters.emplace(name, std::move(spy));
+    }
+    for (auto* child : item->childItems()) observe(child);
+  }
+};
+
+void inspectScene(QQuickItem* item, QJsonObject& result, QJsonArray* state) {
+  for (const auto* name : {"pathData", "sample", "_request", "semanticRadius"}) {
+    if (item->metaObject()->indexOfProperty(name) < 0) continue;
+    result[name] = result[name].toInt() + 1;
+    const bool icon = qstrcmp(name, "_request") == 0;
+    if (icon) {
+      if (item->property("hasError").toBool() || item->childItems().isEmpty() ||
+          item->childItems().first()->property("status").toInt() != 1)
+        qFatal("Icon failed");
+    }
+    if (state) {
+      const auto value = item->property(icon ? "resolvedColor" : name);
+      state->append(value.toString());
+      if (qstrcmp(name, "pathData") == 0) state->append(item->property("fillColor").toString());
+    }
+  }
+  for (auto* child : item->childItems()) inspectScene(child, result, state);
+}
+
 void measure(QJsonObject& result, QElapsedTimer& timer) {
   const auto args = QCoreApplication::arguments();
   const auto mode = args.at(1);
@@ -139,9 +176,24 @@ void measure(QJsonObject& result, QElapsedTimer& timer) {
     result["deferred_images"] = images.size();
   }
   if (mode == "surfaceCheck") checkSurface(window);
-  if (mode == "appearance" || mode == "surfaceCheck") {
-    std::cout << "reload" << std::endl;
-    std::cin.get();
+  const bool profile = mode == "appearanceProfile";
+  AppearanceDiagnostics diagnostics;
+  if (profile) {
+    if (readers.size() != 1) qFatal("Missing shared reader");
+    spies["themeChanged"] = std::make_unique<QSignalSpy>(readers.first(), SIGNAL(themeChanged()));
+    result["before"] = window->property("revision").toInt();
+    result["initialScale"] = window->property("shapeScale").toDouble();
+    if (qEnvironmentVariableIsSet("PERF_COUNTERS")) diagnostics.observe(window->contentItem());
+  }
+  if (profile || mode == "appearance" || mode == "surfaceCheck") {
+    if (profile && qEnvironmentVariableIsSet("PERF_TARGET")) {
+      QFile config(qEnvironmentVariable("HOLONIGHT_APPEARANCE_FILE"));
+      const auto target = qgetenv("PERF_TARGET");
+      if (!config.open(QIODevice::WriteOnly) || config.write(target) != target.size()) qFatal("Config write failed");
+    } else {
+      std::cout << "reload" << std::endl;
+      std::cin.get();
+    }
     timer.restart();
     if (!QMetaObject::invokeMethod(window, "reload")) qFatal("Missing reload");
     result["reload_us"] = timer.nsecsElapsed() / 1000;
@@ -152,6 +204,20 @@ void measure(QJsonObject& result, QElapsedTimer& timer) {
       if (!window->property("updated").toBool()) qFatal("Missing appearance update");
     }
     result["propagation_us"] = timer.nsecsElapsed() / 1000;
+  }
+  if (profile) {
+    result["after"] = window->property("revision").toInt();
+    result["shapeScale"] = window->property("shapeScale").toDouble();
+    QJsonObject counts;
+    for (const auto& [name, spy] : diagnostics.counters) counts[name] = counts[name].toInt() + spy->count();
+    result["counts"] = counts;
+    const auto path = qEnvironmentVariable("PERF_CAPTURE");
+    QJsonArray state;
+    inspectScene(window->contentItem(), result, path.isEmpty() ? nullptr : &state);
+    if (!path.isEmpty()) {
+      result["state"] = state;
+      if (!window->grabWindow().save(path)) qFatal("Capture failed");
+    }
   }
   for (auto& [key, spy] : spies) result[key] = spy->count();
   for (const auto* name : {"created", "destroyed", "changes", "resolutions", "paths", "deliveries"}) {
