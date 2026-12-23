@@ -196,7 +196,7 @@ class Workload final : public QObject {
     auto* file = bar->actions().first();
     auto* menu = file->menu();
     action(
-        "menu", [&] { QTest::mouseClick(bar, Qt::LeftButton, {}, bar->actionGeometry(file).center()); },
+        "menu", [&] { menu->popup(bar->mapToGlobal(bar->actionGeometry(file).bottomLeft())); },
         [&] { return menu->isVisible() && menu->windowHandle()->isExposed(); }, false);
     action("dismiss", [&] { QTest::keyClick(menu, Qt::Key_Escape); }, [&] { return !menu->isVisible(); }, false);
     page(3);

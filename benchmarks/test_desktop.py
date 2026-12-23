@@ -1,5 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
+import io
 import json
 import unittest
 from pathlib import Path
@@ -80,6 +81,19 @@ class Desktop(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 driver.receive(proc, 1)
         self.assertEqual(driver.receive(proc, 1), {"cycle": 5})
+
+    @patch("desktop.collect")
+    def test_rejected_process(self, collect):
+        log = io.StringIO()
+        failure = driver.InteractionError("menu")
+        collect.side_effect = [failure, {"ms": 900}, failure, failure, failure]
+        self.assertEqual(driver.observation({}, {}, False, log), {"ms": 900})
+        self.assertEqual(json.loads(log.getvalue())["rejected"], "menu")
+        with self.assertRaises(driver.InteractionError):
+            driver.observation({}, {}, True, log)
+        with self.assertRaises(driver.InteractionError):
+            driver.observation({}, {}, False, log)
+        self.assertEqual(collect.call_count, 5)
 
     def test_resources(self):
         before = (2, 0.2, {"1": [0, 2]}, None)

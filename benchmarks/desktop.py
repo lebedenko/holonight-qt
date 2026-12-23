@@ -85,6 +85,10 @@ def application(app, env, job=None):
                     proc.wait()
 
 
+class InteractionError(RuntimeError):
+    """The application never reached the requested state."""
+
+
 def receive(proc, timeout):
     if not select.select([proc.stdout], [], [], timeout)[0]:
         raise TimeoutError("Desktop probe timed out")
@@ -93,7 +97,7 @@ def receive(proc, timeout):
         raise RuntimeError(f"Probe exited before completion ({proc.poll()})")
     result = json.loads(line)
     if "error" in result:
-        raise RuntimeError("Failed interaction " + result["error"])
+        raise InteractionError("Failed interaction " + result["error"])
     return result
 
 
@@ -232,6 +236,18 @@ def floating_display(directory, run):
                 child.wait()
 
 
+def observation(job, env, smoke, log):
+    try:
+        return collect(job, env)
+    except InteractionError as error:
+        if smoke:
+            raise
+        # An unverified interaction has no timing endpoint. Preserve the failure
+        # and repeat the whole process once, never selecting by measured latency.
+        print(json.dumps(dict(job, rejected=str(error))), file=log, flush=True)
+        return collect(job, env)
+
+
 def collect_all(directory, meta, jobs, environments):
     with (
         (directory / "samples.jsonl").open("x") as samples,
@@ -267,7 +283,7 @@ def collect_all(directory, meta, jobs, environments):
                         env = dict(env, WAYLAND_DISPLAY=display)
                 else:
                     displays.close()
-                row = collect(job, env)
+                row = observation(job, env, meta["smoke"], log)
                 row["display"] = (
                     "nested-sway"
                     if nested and job["scenario"] == "W6"
