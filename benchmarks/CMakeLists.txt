@@ -49,3 +49,34 @@ foreach(variant core linked engine)
     target_compile_definitions(${plugin} PRIVATE PROFILE_IMPORT_PATHS)
   endif()
 endforeach()
+
+# The driver stages these beside the production plugin in a separate search root.
+qt_add_plugin(profile_theme_split CLASS_NAME HoloniightThemePlugin PLUGIN_TYPE platformthemes)
+target_sources(profile_theme_split PRIVATE split_plugin.cpp "${theme_source}/holonightthemeplugin.h")
+target_include_directories(profile_theme_split PRIVATE "${theme_source}")
+target_link_libraries(profile_theme_split PRIVATE holonight_platformtheme_impl ${CMAKE_DL_LIBS})
+qt_add_resources(profile_theme_split "split_pixmaps"
+    PREFIX "/holonight/platformtheme/pixmaps"
+    BASE "${theme_source}/icons"
+    FILES "${theme_source}/icons/application-x-executable.svg"
+)
+set_target_properties(profile_theme_split PROPERTIES OUTPUT_NAME qholonight
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/split/platformthemes")
+qt_add_binary_resources(split_config split.qrc DESTINATION "${CMAKE_CURRENT_BINARY_DIR}/split/platformthemes/style.rcc")
+add_dependencies(profile_theme_split split_config)
+
+add_library(split_scene SHARED split_scene.cpp)
+target_link_libraries(split_scene PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::QmlPrivate)
+foreach(kind gui widgets quick hybrid late)
+  add_executable(split_${kind} split_main.cpp)
+  target_link_libraries(split_${kind} PRIVATE Qt6::Gui)
+  if(kind MATCHES "widgets|hybrid")
+    target_link_libraries(split_${kind} PRIVATE Qt6::Widgets)
+  endif()
+  if(kind MATCHES "quick|hybrid")
+    target_link_libraries(split_${kind} PRIVATE split_scene)
+    target_compile_definitions(split_${kind} PRIVATE PROFILE_IMMEDIATE)
+  elseif(kind STREQUAL "late")
+    target_compile_definitions(split_${kind} PRIVATE PROFILE_LATE)
+  endif()
+endforeach()

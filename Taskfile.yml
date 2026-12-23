@@ -140,6 +140,7 @@ tasks:
     - cmake --preset profile
     - cmake --build --preset profile
     - cmake --install build/profile --prefix "$PWD/build/perf/prefix"
+    - cmake -E copy_directory build/profile/benchmarks/split build/perf/prefix/lib/qt6/split
   perf:
     cmds:
     - task: perf:build
@@ -150,6 +151,9 @@ tasks:
   perf:platform:
     cmds:
     - python3 benchmarks/run.py platform {{.CLI_ARGS}}
+  perf:platform-split:
+    cmds:
+    - python3 benchmarks/run.py platform-split {{.CLI_ARGS}}
   perf:idle:
     cmds:
     - python3 benchmarks/run.py idle {{.CLI_ARGS}}

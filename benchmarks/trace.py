@@ -9,7 +9,7 @@ from pathlib import Path
 
 import surfaces
 from fixtures import fixtures
-from probe import BASE, BUILD, PLATFORM_CASES, prepare
+from probe import BASE, BUILD, PLATFORM_CASES, SPLIT_CASES, prepare
 from run import metadata
 
 parser = argparse.ArgumentParser()
@@ -21,13 +21,22 @@ parser.add_argument("scene")
 parser.add_argument("--desktop", action="store_true")
 parser.add_argument(
     "--style",
-    choices=["explicit", "auto", "Fusion", *PLATFORM_CASES],
+    choices=[
+        "explicit",
+        "auto",
+        "Fusion",
+        *dict.fromkeys([*PLATFORM_CASES, *SPLIT_CASES]),
+    ],
     default="explicit",
 )
 parser.add_argument(
-    "--kind", choices=["gui", "widgets", "quick", "hybrid"], default="quick"
+    "--kind", choices=["gui", "widgets", "quick", "hybrid", "late"], default="quick"
 )
 args = parser.parse_args()
+if (args.kind == "late" or args.style.startswith("split")) and args.scene != "controls":
+    parser.error("Use the controls scene for split probes")
+if args.scene == "controls" and args.style not in SPLIT_CASES:
+    parser.error("Select a production or split variant for the controls scene")
 directory = BASE / datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
 directory.mkdir(parents=True)
 print(directory, flush=True)
@@ -35,7 +44,9 @@ fixtures(directory)
 if args.scene in surfaces.SCENES:
     surfaces.generate(directory)
 mode = (
-    "platform"
+    "platform-split"
+    if args.style in SPLIT_CASES and args.scene == "controls"
+    else "platform"
     if args.style in PLATFORM_CASES and args.scene == "button"
     else "rendering"
     if args.scene in surfaces.SCENES

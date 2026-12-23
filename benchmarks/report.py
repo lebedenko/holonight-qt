@@ -7,7 +7,7 @@ import math
 import statistics
 from collections import defaultdict
 
-from probe import BASE, PLATFORM_CASES
+from probe import BASE, PLATFORM_CASES, SPLIT_CASES, SPLIT_PAIRS
 
 
 def summarize(values):
@@ -41,7 +41,7 @@ def read(path):
     rounds = defaultdict(dict)
     for line in (path / "samples.jsonl").read_text().splitlines():
         row = json.loads(line)
-        if row["key"].startswith("platform/"):
+        if row["key"].startswith(("platform/", "platform-split/")):
             group, case = row["key"].rsplit("/", 1)
             cases = rounds[group, row["iteration"]]
             if case in cases:
@@ -65,8 +65,9 @@ def read(path):
             else:
                 continue
             metrics[row["key"], name].extend(values)
-            if row["key"].startswith(("startup/", "platform/")) and name.endswith(
-                "_us"
+            if row["key"].startswith("platform-split/") or (
+                row["key"].startswith(("startup/", "platform/"))
+                and name.endswith("_us")
             ):
                 phase = "initial_process_" if row["iteration"] == 0 else "repeat_"
                 metrics[row["key"], phase + name].extend(values)
@@ -75,15 +76,22 @@ def read(path):
         if "backend" in row:
             meta["backend"] = row["backend"]
     for (group, iteration), cases in rounds.items():
-        missing = PLATFORM_CASES.keys() - cases.keys()
+        split = group.startswith("platform-split/")
+        missing = (SPLIT_CASES if split else PLATFORM_CASES).keys() - cases.keys()
         if missing:
             raise ValueError(
                 f"Incomplete {group} round {iteration}, missing {sorted(missing)}"
             )
         timings = ["app_us"]
-        if group.split("/")[1] in ("quick", "hybrid"):
+        if group.split("/")[1] in ("quick", "hybrid", "late"):
             timings.append("first_frame_us")
-        for left, right in PAIRS:
+        if split:
+            timings.extend(["private_kib", "pss_kib"])
+            if "first_frame_us" in timings:
+                timings.extend(["engine_us", "compile_us", "create_us"])
+            if group.split("/")[1] == "late":
+                timings.extend(["load_us", "late_us"])
+        for left, right in SPLIT_PAIRS if split else PAIRS:
             key = f"{group}/{left}-{right}"
             for name in timings:
                 delta = cases[left][name] - cases[right][name]

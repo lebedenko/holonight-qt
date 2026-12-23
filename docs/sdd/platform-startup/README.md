@@ -8,6 +8,9 @@ Measure through the first button frame too, since initialization may move
 to the application's own engine. This experiment leaves the installed plugin,
 API and style selection unchanged.
 
+See the [deferred Quick Controls experiment](../platform-split/README.md)
+for the subsequent prototype and late-load compatibility results.
+
 ## Reproduction
 
 Run from the component root on an otherwise quiet machine with stable power

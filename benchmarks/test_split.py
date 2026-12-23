@@ -1,0 +1,288 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
+"""Fresh-process differential tests. Run from the source root after task perf:build."""
+
+import datetime
+import json
+import os
+import shutil
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from probe import (
+    BASE,
+    BUILD,
+    PREFIX,
+    check_quick,
+    line,
+    prepare,
+    qt_paths,
+    validate_origins,
+    verify_dependencies,
+)
+
+CONFIG = "[Controls]\nStyle=Holonight\n"
+FUSION = "[Controls]\nStyle=Fusion\n"
+
+
+def resource(directory, alias, contents):
+    libexec = subprocess.check_output(
+        ["pkg-config", "--variable=libexecdir", "Qt6Core"], text=True
+    ).strip()
+    (directory / "data").write_text(contents)
+    source = directory / "app.qrc"
+    source.write_text(
+        f'<RCC><qresource prefix="/"><file alias="{alias}">data</file></qresource></RCC>'
+    )
+    target = directory / "app.rcc"
+    subprocess.run(
+        [Path(libexec) / "rcc", "--binary", source, "-o", target], check=True
+    )
+    return str(target)
+
+
+def snapshot(proc):
+    root = Path(f"/proc/{proc.pid}")
+    paths = {
+        entry.split(maxsplit=5)[-1]
+        for entry in (root / "maps").read_text().splitlines()
+    }
+    return {
+        "qt": qt_paths(root),
+        "themes": sorted(
+            p for p in paths if "/platformthemes/" in p and p.endswith(".so")
+        ),
+        "modules": sorted(
+            p for p in paths if "/libholonight" in p and p.endswith("_qml.so")
+        ),
+    }
+
+
+def inspect(command, env):
+    with (
+        tempfile.TemporaryFile(mode="w+") as log,
+        subprocess.Popen(
+            command,
+            env=env,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=log,
+            text=True,
+        ) as proc,
+    ):
+        try:
+            data = line(proc)
+            before = None
+            if data == "before":
+                before = snapshot(proc)
+                proc.stdin.write("x")
+                proc.stdin.flush()
+                data = line(proc)
+            result = json.loads(data)
+            result.update(mapped=snapshot(proc), startup=before)
+            proc.communicate("x", timeout=10)
+            if proc.returncode:
+                raise RuntimeError(command)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            log.seek(0)
+            diagnostics = log.read().splitlines()
+        result["diagnostics"] = diagnostics
+        return result
+
+
+class SplitTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.output = BASE / datetime.datetime.now().strftime(
+            "split-tests-%Y%m%d-%H%M%S-%f"
+        )
+        cls.output.mkdir()
+        print(cls.output, flush=True)
+        verify_dependencies(cls.output, True)
+
+    def compare(
+        self,
+        name,
+        decision,
+        *,
+        kind="late",
+        env=None,
+        args=(),
+        qt=None,
+        app=None,
+        embedded=None,
+    ):
+        qt = qt or PREFIX / "qt6"
+        records = []
+        for variant in ("production", "split"):
+            cmd, settings, _ = prepare(
+                self.output,
+                "platform-split",
+                "controls",
+                variant + "Auto",
+                kind,
+                False,
+                False,
+            )
+            if app:
+                cmd[0] = app / cmd[0].name
+            roots = [qt / "plugins"]
+            if variant == "split":
+                roots.insert(0, qt / "split")
+            settings.update(
+                QT_PLUGIN_PATH=os.pathsep.join(map(str, roots)),
+                QML_IMPORT_PATH=str(qt / "qml"),
+                PERF_SPLIT_INSPECT="1",
+                QT_FORCE_STDERR_LOGGING="1",
+            )
+            settings.update(env or {})
+            row = inspect([*cmd, *args], settings)
+            (self.output / f"{name}-{variant}.json").write_text(
+                json.dumps(row, indent=2)
+            )
+            records.append(row)
+            messages = row["diagnostics"]
+            if variant == "split":
+                self.assertIn("split=" + decision, messages)
+                messages.remove("split=" + decision)
+                if decision != "delegate":
+                    roots.pop()
+            expected = sorted(
+                str(root / "platformthemes/libqholonight.so") for root in roots
+            )
+            for state in (
+                [row["mapped"], row["startup"]] if kind == "late" else [row["mapped"]]
+            ):
+                self.assertEqual(state["themes"], expected)
+                check_quick(
+                    name,
+                    [Path(p).name for p in state["qt"]],
+                    state is row["mapped"]
+                    or variant == "production"
+                    or decision == "delegate",
+                )
+            validate_origins(row, row["style"])
+            modules = row["mapped"]["modules"]
+            if row["style"] == "Holonight":
+                self.assertIn(str(qt / "qml/Holonight/libholonight_qml.so"), modules)
+            self.assertTrue(all(p.startswith(str(qt / "qml") + "/") for p in modules))
+            config = (
+                CONFIG if variant == "split" and decision == "resource" else embedded
+            )
+            self.assertEqual((row["before"], row["after"]), (config, config))
+        for field in (
+            "style",
+            "Button",
+            "TextField",
+            "imports",
+            "diagnostics",
+        ):
+            self.assertEqual(records[0][field], records[1][field], field)
+
+        for field in ("qt", "modules"):
+            self.assertEqual(
+                records[0]["mapped"][field], records[1]["mapped"][field], field
+            )
+
+    def test_selection(self):
+        self.compare("immediate", "delegate", kind="quick")
+        self.compare("hybrid", "delegate", kind="hybrid")
+        self.compare("late", "resource")
+        self.compare("imperative", "resource", env={"PERF_SPLIT_IMPERATIVE": "1"})
+        for style in ("Default", "Fusion", "Holonight"):
+            with self.subTest(style=style):
+                decision = "delegate" if style == "Default" else "explicit"
+                self.compare(
+                    "environment-" + style,
+                    decision,
+                    env={"QT_QUICK_CONTROLS_STYLE": style},
+                )
+                self.compare("argument-" + style, decision, args=["-style", style])
+
+    def test_configurations(self):
+        for label, contents in (
+            ("empty", ""),
+            ("unrelated", "[Fusion]\nTheme=Dark\n"),
+            ("default", "[Controls]\nStyle=Default\n"),
+            ("fusion", FUSION),
+            ("holonight", CONFIG),
+        ):
+            with self.subTest(label=label):
+                conf = self.output / (label + ".conf")
+                conf.write_text(contents)
+                self.compare(
+                    "external-" + label,
+                    "delegate",
+                    env={"QT_QUICK_CONTROLS_CONF": str(conf)},
+                )
+                rcc = resource(self.output, "qtquickcontrols2.conf", contents)
+                self.compare(
+                    "embedded-" + label,
+                    "delegate",
+                    env={"PERF_SPLIT_RESOURCE": rcc},
+                    embedded=contents,
+                )
+
+    def test_precedence(self):
+        shadow = self.output / "shadow"
+        (shadow / "Holonight").mkdir(parents=True)
+        (shadow / "Holonight/qmldir").write_text("module Holonight\n")
+        for binary in ("split_late", "libsplit_scene.so"):
+            os.link(BUILD / "benchmarks" / binary, shadow / binary)
+        self.compare("app", "delegate", app=shadow)
+        for i, root in enumerate(("qt/qml", "qt-project.org/imports")):
+            rcc = resource(
+                self.output, root + "/Holonight/qmldir", "module Holonight\n"
+            )
+            self.compare(
+                "resource" + str(i), "delegate", env={"PERF_SPLIT_RESOURCE": rcc}
+            )
+        qml = str(PREFIX / "qt6/qml")
+        self.compare("earlier", "delegate", env={"QML_IMPORT_PATH": f"{shadow}:{qml}"})
+        self.compare("later", "delegate", env={"QML_IMPORT_PATH": f"{qml}:{shadow}"})
+        self.compare("legacy", "delegate", env={"QML2_IMPORT_PATH": str(shadow)})
+        self.compare(
+            "legacy-only",
+            "delegate",
+            env={"QML_IMPORT_PATH": "", "QML2_IMPORT_PATH": qml},
+        )
+        self.compare(
+            "legacy-shadow",
+            "delegate",
+            env={"QML_IMPORT_PATH": "", "QML2_IMPORT_PATH": f"{shadow}:{qml}"},
+        )
+
+    def test_layout(self):
+        for omit in (
+            "",
+            "qml",
+            "libholonight_qml.so",
+            "libholonight_core_qml.so",
+            "libholonight_controls_qml.so",
+            "libholonight_impl_qml.so",
+            "qmldir",
+        ):
+            with (
+                self.subTest(omit=omit),
+                tempfile.TemporaryDirectory(dir=self.output) as directory,
+            ):
+                qt = Path(directory) / "qt6"
+                shutil.copytree(
+                    PREFIX / "qt6",
+                    qt,
+                    copy_function=os.link,
+                    ignore=shutil.ignore_patterns(omit),
+                )
+                self.compare(
+                    "layout-" + (omit or "relocated"),
+                    "delegate" if omit else "resource",
+                    qt=qt,
+                )
+
+
+if __name__ == "__main__":
+    unittest.main()

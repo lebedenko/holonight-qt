@@ -5,7 +5,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from probe import PLATFORM_CASES, check_quick, prepare, theme_plugin, validate_plugins
+from probe import (
+    PLATFORM_CASES,
+    SPLIT_CASES,
+    check_quick,
+    prepare,
+    theme_plugin,
+    validate_origins,
+    validate_plugins,
+)
 from report import generate, read, summarize
 
 
@@ -81,6 +89,57 @@ class ReportTests(unittest.TestCase):
         (path / "samples.jsonl").write_text("\n".join(rows[:-1]))
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             read(path)
+
+    def test_late_split_pairs(self):
+        path = self.sample("split")
+        key = "platform-split/late/controls/"
+        rows = []
+        for i, delta in enumerate([15, -8, 2]):
+            for case in SPLIT_CASES:
+                load = 100 + i + (delta if case == "splitAuto" else 0)
+                rows.append(
+                    json.dumps(
+                        {
+                            "key": key + case,
+                            "iteration": i,
+                            "app_us": 10,
+                            "load_us": load,
+                            "engine_us": 5,
+                            "compile_us": 20,
+                            "create_us": 30,
+                            "late_us": load + 70,
+                            "first_frame_us": load + 80,
+                            "pss_kib": 11,
+                            "private_kib": 10,
+                        }
+                    )
+                )
+        samples = path / "samples.jsonl"
+        samples.write_text("\n".join(reversed(rows)))
+        _, metrics = read(path)
+        pair = key + "splitAuto-productionAuto"
+        self.assertEqual(metrics[pair, "initial_process_load_us"][:2], [1, 15])
+        self.assertEqual(metrics[pair, "repeat_late_us"][:2], [2, -3])
+        self.assertEqual(metrics[pair, "repeat_first_frame_us"][:2], [2, -3])
+        samples.write_text("\n".join(rows[:-1]))
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            read(path)
+
+    def test_split_rejects_unexpected_delegate_and_mixed_origins(self):
+        (self.root / "maps").write_text(
+            "\n".join(str(theme_plugin(c)) for c in ("splitAuto", "productionAuto"))
+        )
+        with self.assertRaisesRegex(RuntimeError, "Unexpected platform"):
+            validate_plugins(self.root, {}, "splitAuto", "late", "controls")
+        with self.assertRaises(RuntimeError):
+            validate_origins(
+                {
+                    "style": "Holonight",
+                    "Button": "qrc:/qt/qml/Holonight/Button.qml",
+                    "TextField": "qrc:/qt-project.org/imports/QtQuick/Controls/Fusion/TextField.qml",
+                },
+                "Holonight",
+            )
 
     def test_platform_variants(self):
         for case in PLATFORM_CASES:

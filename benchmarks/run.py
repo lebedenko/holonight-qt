@@ -12,7 +12,16 @@ from pathlib import Path
 import surfaces
 from diagnostics import filesystem, icons
 from fixtures import fixtures
-from probe import BASE, BUILD, PLATFORM_CASES, SCENES, probe, verify_dependencies
+from probe import (
+    BASE,
+    BUILD,
+    PLATFORM_CASES,
+    SCENES,
+    SPLIT_CASES,
+    SPLIT_KINDS,
+    probe,
+    verify_dependencies,
+)
 
 
 def capture(*cmd):
@@ -34,6 +43,10 @@ def cases(group):
         for kind in ("gui", "widgets", "quick", "hybrid"):
             for variant in PLATFORM_CASES:
                 yield kind, "button", variant
+    elif group == "platform-split":
+        for kind in SPLIT_KINDS:
+            for variant in SPLIT_CASES:
+                yield kind, "controls", variant
     elif group == "idle":
         for scene in SCENES:
             yield "quick", scene, "auto"
@@ -143,8 +156,8 @@ def main():
         for group in groups:
             items = list(cases(group))
             print(group, flush=True)
-            if group == "platform":
-                verify_dependencies(directory)
+            if group in ("platform", "platform-split"):
+                verify_dependencies(directory, group == "platform-split")
             if group == "surfaces":
                 surfaces.generate(directory)
                 surfaces.verify_geometry(directory)
@@ -152,7 +165,11 @@ def main():
             if group == "icons":
                 icons(directory, 1 if args.smoke else 5, out)
             for i in range(
-                1 if args.smoke else 30 if group in ("startup", "platform") else 5
+                1
+                if args.smoke
+                else 30
+                if group in ("startup", "platform", "platform-split")
+                else 5
             ):
                 for kind, scene, style in (
                     items[i % len(items) :] + items[: i % len(items)]
@@ -173,7 +190,12 @@ def main():
                         file=out,
                         flush=True,
                     )
-            if args.trace and group in ("startup", "platform", "idle"):
+            if args.trace and group in (
+                "startup",
+                "platform",
+                "platform-split",
+                "idle",
+            ):
                 filesystem(directory, group, items, args)
     import report
 

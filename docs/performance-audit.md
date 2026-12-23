@@ -57,6 +57,7 @@ shared code. No cross-application usage data was collected.
    with `task perf:startup -- --trace` and both GUI Callgrind runs.
    The [follow-up study](sdd/platform-startup/README.md) isolates dependency
    loading and temporary engine creation across all four executables.
+   The [split prototype](sdd/platform-split/README.md) also tests late loading.
 4. **Confirmed — populated appearance propagation.** Changing both scheme
    and shape scale took 75.77 ms synchronously versus 0.16 ms unchanged.
    Through the next swap this became 93.06 versus 0.20 ms. One reader and
