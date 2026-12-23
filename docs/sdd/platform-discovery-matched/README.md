@@ -157,3 +157,6 @@ with matched layouts and deferred decision lookup. Automatic Quick saved
 15 or 19 file operations and about 1% of instructions, with 12 or 11 more
 relocations respectively. The short perf recordings cannot reliably attribute
 small differences to individual functions.
+
+The [CPU affinity study](../platform-discovery-affinity/README.md) reanalyzes
+these six passes and tests scheduling on the most variable cases.

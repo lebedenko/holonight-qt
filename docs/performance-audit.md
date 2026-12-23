@@ -62,6 +62,8 @@ shared code. No cross-application usage data was collected.
    discovery through environment and installation paths.
    The [matched-layout follow-up](sdd/platform-discovery-matched/README.md)
    tests the three explicit overrides with identical plugin search layouts.
+   The [CPU affinity study](sdd/platform-discovery-affinity/README.md) checks
+   whether performance cores stabilize the production controls.
 4. **Confirmed — populated appearance propagation.** Changing both scheme
    and shape scale took 75.77 ms synchronously versus 0.16 ms unchanged.
    Through the next swap this became 93.06 versus 0.20 ms. One reader and

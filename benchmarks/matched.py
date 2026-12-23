@@ -175,14 +175,40 @@ def origins(result, kind, selection, variant, libs):
         validate_origins(result, "Fusion" if selection == "Fusion" else "Holonight")
 
 
-def sample(directory, kind, selection, layout, variant, desktop, libs):
+def sample(
+    directory,
+    kind,
+    selection,
+    layout,
+    variant,
+    desktop,
+    libs,
+    *,
+    prefix=(),
+    diagnose=False,
+    verify_mask=False,
+):
     cmd, env, config = setup(directory, kind, selection, layout, variant, desktop)
+    cmd = [*prefix, *cmd]
+    if diagnose:
+        cmd.append("--scheduling")
     with subprocess.Popen(
         cmd, env=env, text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE
     ) as proc:
         try:
             root = Path(f"/proc/{proc.pid}")
             result = json.loads(line(proc))
+            if verify_mask:
+                result["effective"] = sorted(os.sched_getaffinity(proc.pid))
+                for thread in (root / "task").iterdir():
+                    try:
+                        mask = os.sched_getaffinity(int(thread.name))
+                    except ProcessLookupError:
+                        continue
+                    if mask != set(result["effective"]):
+                        raise RuntimeError(
+                            f"Unexpected thread affinity {thread}: {mask}"
+                        )
             result.update(memory(root), qt_paths=qt_paths(root))
             result.update(process_stats(root, config))
             validate_plugins(
