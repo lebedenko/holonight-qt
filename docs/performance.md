@@ -1,5 +1,8 @@
 # Profiling HoloNight Qt on Linux
 
+The [desktop performance roadmap](performance-roadmap.md) sets priorities
+and records which investigations are complete or deferred.
+
 Run from the component root with the normal development dependencies, Python 3,
 Task and Linux procfs. See the [design](sdd/performance-audit/README.md) and
 [first audit](performance-audit.md). Keep the machine quiet and power settings
