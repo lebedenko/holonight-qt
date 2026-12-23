@@ -14,6 +14,7 @@
 int main(int argc, char** argv) {
   const auto resource = qEnvironmentVariable("PERF_SPLIT_RESOURCE");
   if (!resource.isEmpty() && !QResource::registerResource(resource)) qFatal("Invalid application resource");
+  if (qEnvironmentVariableIsSet("PERF_PLUGIN_APPLICATION")) QCoreApplication::setAttribute(Qt::AA_PluginApplication);
   QElapsedTimer timer;
   timer.start();
 #ifdef QT_WIDGETS_LIB
@@ -30,6 +31,9 @@ int main(int argc, char** argv) {
     std::cout << "before" << std::endl;
     std::cin.get();
   }
+  if (qEnvironmentVariableIsSet("PERF_LATE_RESOURCE") &&
+      !QResource::registerResource(qEnvironmentVariable("PERF_LATE_RESOURCE")))
+    qFatal("Invalid late application resource");
   const auto start = timer.nsecsElapsed();
   QLibrary module(app.applicationDirPath() + "/libsplit_scene.so");
   module.setLoadHints(QLibrary::PreventUnloadHint);

@@ -141,6 +141,10 @@ tasks:
     - cmake --build --preset profile
     - cmake --install build/profile --prefix "$PWD/build/perf/prefix"
     - cmake -E copy_directory build/profile/benchmarks/split build/perf/prefix/lib/qt6/split
+    - cmake -E copy_directory build/profile/benchmarks/enginefree/lib/qt6/plugins build/perf/prefix/lib/qt6/enginefree
+  perf:platform-discovery:
+    cmds:
+    - python3 benchmarks/run.py platform-discovery {{.CLI_ARGS}}
   perf:
     cmds:
     - task: perf:build

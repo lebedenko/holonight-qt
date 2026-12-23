@@ -15,6 +15,7 @@ from fixtures import fixtures
 from probe import (
     BASE,
     BUILD,
+    DISCOVERY_CASES,
     PLATFORM_CASES,
     SCENES,
     SPLIT_CASES,
@@ -43,6 +44,11 @@ def cases(group):
         for kind in ("gui", "widgets", "quick", "hybrid"):
             for variant in PLATFORM_CASES:
                 yield kind, "button", variant
+    elif group == "platform-discovery":
+        for scene in ("environment", "default"):
+            for kind in SPLIT_KINDS:
+                for variant in DISCOVERY_CASES:
+                    yield kind, scene, variant
     elif group == "platform-split":
         for kind in SPLIT_KINDS:
             for variant in SPLIT_CASES:
@@ -85,6 +91,17 @@ def cases(group):
                 else ["explicit"]
             ):
                 yield "quick", scene, style
+
+
+def ordered(items, group, i):
+    if group == "platform-discovery":
+        # Rotate each installation independently, alternating which runs first.
+        half = len(items) // 2
+        blocks = [items[:half], items[half:]]
+        offset = (i // 2 * 2) % half
+        order = [item for b in blocks for item in b[offset:] + b[:offset]]
+        return order[::-1] if i % 2 else order
+    return items[i % len(items) :] + items[: i % len(items)]
 
 
 def metadata(directory, build, smoke, desktop, trace):
@@ -156,6 +173,8 @@ def main():
         for group in groups:
             items = list(cases(group))
             print(group, flush=True)
+            if group == "platform-discovery":
+                verify_dependencies(directory, discovery=True)
             if group in ("platform", "platform-split"):
                 verify_dependencies(directory, group == "platform-split")
             if group == "surfaces":
@@ -168,12 +187,11 @@ def main():
                 1
                 if args.smoke
                 else 30
-                if group in ("startup", "platform", "platform-split")
+                if group
+                in ("startup", "platform", "platform-split", "platform-discovery")
                 else 5
             ):
-                for kind, scene, style in (
-                    items[i % len(items) :] + items[: i % len(items)]
-                ):
+                for kind, scene, style in ordered(items, group, i):
                     result = probe(
                         directory, group, scene, style, kind, args.smoke, args.desktop
                     )
@@ -194,6 +212,7 @@ def main():
                 "startup",
                 "platform",
                 "platform-split",
+                "platform-discovery",
                 "idle",
             ):
                 filesystem(directory, group, items, args)

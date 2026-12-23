@@ -10,6 +10,8 @@ API and style selection unchanged.
 
 See the [deferred Quick Controls experiment](../platform-split/README.md)
 for the subsequent prototype and late-load compatibility results.
+The [engine-free study](../platform-discovery/README.md) measures the cost
+of discovery while retaining the production dependencies.
 
 ## Reproduction
 

@@ -4,8 +4,10 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from probe import (
+    DISCOVERY_CASES,
     PLATFORM_CASES,
     SPLIT_CASES,
     check_quick,
@@ -13,8 +15,10 @@ from probe import (
     theme_plugin,
     validate_origins,
     validate_plugins,
+    verify_dependencies,
 )
 from report import generate, read, summarize
+from run import cases, ordered
 
 
 class ReportTests(unittest.TestCase):
@@ -87,6 +91,64 @@ class ReportTests(unittest.TestCase):
         self.assertEqual(metrics[pair, "first_frame_us"][:2], [3, 10])
 
         (path / "samples.jsonl").write_text("\n".join(rows[:-1]))
+        with self.assertRaisesRegex(ValueError, "Incomplete"):
+            read(path)
+
+    def test_discovery_rejects_extra_dependency(self):
+        def readelf(command, **kwargs):
+            path = command[-1]
+            libs = ["libQt6Core"]
+            if path.name in ("libqholonight.so", "libsplit_scene.so"):
+                libs.extend(("libQt6Quick", "libQt6QuickControls2", "libQt6Qml"))
+            if path.name in ("split_quick", "split_hybrid"):
+                libs.append("libsplit_scene")
+            if path == theme_plugin("enginefree"):
+                libs.append("libExtra")
+            return "".join(f"(NEEDED) Shared library: [{lib}.so]\n" for lib in libs)
+
+        with (
+            patch("probe.subprocess.check_output", side_effect=readelf),
+            self.assertRaisesRegex(RuntimeError, "enginefree dependencies differ"),
+        ):
+            verify_dependencies(self.root, discovery=True)
+
+    def test_discovery_order(self):
+        items = list(cases("platform-discovery"))
+        self.assertEqual(len(set(items)), 60)
+        rounds = [ordered(items, "platform-discovery", i) for i in range(30)]
+        for i in range(0, 30, 2):
+            self.assertEqual(rounds[i], rounds[i + 1][::-1])
+        for scene in ("environment", "default"):
+            blocks = [[row for row in order if row[1] == scene] for order in rounds]
+            for position in zip(*blocks):
+                self.assertEqual(len(set(position)), 30)
+
+    def test_discovery_pairs_by_installation(self):
+        path = self.sample("discovery")
+        rows = []
+        for scene, delta in (("environment", -51), ("default", 23)):
+            for i in range(3):
+                for case in DISCOVERY_CASES:
+                    value = 500 + (delta + i if case == "enginefreeAuto" else 0)
+                    rows.append(
+                        json.dumps(
+                            {
+                                "key": f"platform-discovery/gui/{scene}/{case}",
+                                "iteration": i,
+                                "app_us": value,
+                                "private_kib": value,
+                                "pss_kib": value,
+                            }
+                        )
+                    )
+        samples = path / "samples.jsonl"
+        samples.write_text("\n".join(rows))
+        _, metrics = read(path)
+        for scene, delta in (("environment", -51), ("default", 23)):
+            key = f"platform-discovery/gui/{scene}/enginefreeAuto-productionAuto"
+            self.assertEqual(metrics[key, "initial_process_app_us"][:2], [1, delta])
+            self.assertEqual(metrics[key, "repeat_private_kib"][:2], [2, delta + 1.5])
+        samples.write_text("\n".join(rows[:-1]))
         with self.assertRaisesRegex(ValueError, "Incomplete"):
             read(path)
 

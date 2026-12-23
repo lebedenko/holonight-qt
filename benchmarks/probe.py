@@ -5,6 +5,7 @@ import os
 import re
 import runpy
 import select
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -42,7 +43,40 @@ SPLIT_CASES = {
 SPLIT_KINDS = ("gui", "widgets", "quick", "hybrid", "late")
 
 
+DISCOVERY_PAIRS = [
+    ("enginefree" + suffix, "production" + suffix)
+    for suffix in ("Auto", "Explicit", "Fusion")
+]
+DISCOVERY_CASES = {
+    case: PLATFORM_CASES[production]
+    for experiment, production in DISCOVERY_PAIRS
+    for case in (production, experiment)
+}
+
+
+CASE_STYLES = PLATFORM_CASES | SPLIT_CASES | DISCOVERY_CASES
+
+
+def local_app(app, roots):
+    """Keep qt.conf private to these probes and retain Qt's own modules."""
+    app.mkdir()
+    for binary in ["libsplit_scene.so", *("split_" + k for k in SPLIT_KINDS)]:
+        shutil.copy2(BUILD / "benchmarks" / binary, app)
+
+    def query(key):
+        return subprocess.check_output(["qmake6", "-query", key], text=True).strip()
+
+    paths = ", ".join([*map(str, roots), query("QT_INSTALL_QML")])
+    (app / "qt.conf").write_text(
+        f"[Paths]\nPrefix={query('QT_INSTALL_PREFIX')}\n"
+        f"Plugins={query('QT_INSTALL_PLUGINS')}\nQmlImports={paths}\n"
+    )
+    return app
+
+
 def plugin_root(case):
+    if case.startswith("enginefree"):
+        return PREFIX / "qt6/enginefree"
     if case.startswith("split"):
         return PREFIX / "qt6/split"
     if case in EXPERIMENTS:
@@ -54,15 +88,16 @@ def theme_plugin(case):
     return plugin_root(case) / "platformthemes/libqholonight.so"
 
 
-def verify_dependencies(directory, split=False):
+def verify_dependencies(directory, split=False, discovery=False):
     def needed(path):
         elf = subprocess.check_output(
             ["readelf", "-d", path], text=True, env=dict(os.environ, LC_ALL="C")
         )
         return sorted(re.findall(r"\(NEEDED\).*?\[(.*?)\]", elf))
 
-    if split:
-        deps = {case: needed(theme_plugin(case)) for case in ("production", "split")}
+    if split or discovery:
+        variant = "enginefree" if discovery else "split"
+        deps = {case: needed(theme_plugin(case)) for case in ("production", variant)}
         deps["module"] = needed(BUILD / "benchmarks/libsplit_scene.so")
         for kind in SPLIT_KINDS:
             deps[kind] = needed(BUILD / "benchmarks" / ("split_" + kind))
@@ -76,12 +111,12 @@ def verify_dependencies(directory, split=False):
             deps[kind] = needed(BUILD / "benchmarks" / ("profile_" + kind))
     (directory / "dependencies.json").write_text(json.dumps(deps, indent=2))
     for name, libs in deps.items():
-        if split and name in ("hybrid", "quick"):
+        if (split or discovery) and name in ("hybrid", "quick"):
             continue  # Quick is transitive via the shared scene.
         check_quick(name, libs, name not in ("gui", "widgets", "core", "split", "late"))
     if split:
         return
-    for case in ("linked", "engine"):
+    for case in ("enginefree",) if discovery else ("linked", "engine"):
         if deps[case] != deps["production"]:
             raise RuntimeError(f"{case} dependencies differ from production")
 
@@ -153,10 +188,11 @@ def observe(proc, root):
 
 
 def prepare(directory, mode, scene, case, kind, smoke, desktop):
+    variant = case
     plugins = str(plugin_root(case))
-    if case in EXPERIMENTS or case.startswith("split"):
+    if case in EXPERIMENTS or case.startswith(("split", "enginefree")):
         plugins += os.pathsep + str(plugin_root("production"))
-    case = SPLIT_CASES.get(case, PLATFORM_CASES.get(case, case))
+    case = CASE_STYLES.get(case, case)
     config = directory / "appearance.toml"
     config.write_text(
         "version = 2\n[theme]\nscheme='holonight-dark'\n[shape]\nscale=1.0\n"
@@ -197,11 +233,26 @@ def prepare(directory, mode, scene, case, kind, smoke, desktop):
         scene = "shared"
     path = Path(SCENES.get(scene, directory / (scene + ".qml"))).resolve()
     command = [BUILD / "benchmarks" / ("profile_" + kind), mode, path]
-    if mode == "platform-split":
+    if mode in ("platform-split", "platform-discovery"):
+        for key in (
+            "PERF_PLUGIN_APPLICATION",
+            "PERF_LATE_RESOURCE",
+            "PERF_DISCOVERY_PLUGIN",
+        ):
+            env.pop(key, None)
         for name in ("INSPECT", "IMPERATIVE", "RESOURCE"):
             env.pop("PERF_SPLIT_" + name, None)
         env["XDG_CURRENT_DESKTOP"] = "generic"
         command = [BUILD / "benchmarks" / ("split_" + kind)]
+    if mode == "platform-discovery":
+        if variant.startswith("enginefree"):
+            env["PERF_DISCOVERY_PLUGIN"] = str(theme_plugin(variant))
+        if scene == "default":
+            env.pop("QML_IMPORT_PATH")
+            app = directory / "default-app"
+            if not app.exists():
+                local_app(app, [PREFIX / "qt6/qml"])
+            command[0] = app / command[0].name
     return command, env, config
 
 
@@ -220,7 +271,7 @@ def validate_plugins(root, result, case, kind, scene):
         expected_themes.append(str(theme_plugin("production")))
     if themes != sorted(expected_themes):
         raise RuntimeError(f"Unexpected platform theme for {case}: {themes}")
-    case = SPLIT_CASES.get(case, PLATFORM_CASES.get(case, case))
+    case = CASE_STYLES.get(case, case)
     if any(
         not p.startswith(str(PREFIX) + "/")
         for p in plugins
@@ -322,18 +373,28 @@ def probe(directory, mode, scene, case, kind, smoke, desktop, scale=None):
                     result["libs"],
                     kind in ("quick", "hybrid") or case not in ("none", "core"),
                 )
-            if mode == "platform-split":
+            if mode in ("platform-split", "platform-discovery"):
                 quick = kind in ("quick", "hybrid", "late")
-                check_quick(
-                    case, result["libs"], quick or case.startswith("production")
-                )
+                check_quick(case, result["libs"], quick or not case.startswith("split"))
                 if result["watches"] > 1:
                     raise RuntimeError("Duplicate appearance watches")
-                result["decision"] = split_decision(root, result)
-                if (result["decision"] == "resource") != (
-                    case == "splitAuto" and kind not in ("quick", "hybrid")
-                ):
-                    raise RuntimeError(f"Unexpected resource mapping for {case}/{kind}")
+                if mode == "platform-discovery":
+                    if case.startswith("production"):
+                        result["decision"] = (
+                            "engine" if case.endswith("Auto") else "explicit"
+                        )
+                    elif result["decision"] != (
+                        "enginefree" if case.endswith("Auto") else "explicit"
+                    ):
+                        raise RuntimeError((case, result))
+                else:
+                    result["decision"] = split_decision(root, result)
+                    if (result["decision"] == "resource") != (
+                        case == "splitAuto" and kind not in ("quick", "hybrid")
+                    ):
+                        raise RuntimeError(
+                            f"Unexpected resource mapping for {case}/{kind}"
+                        )
                 result["qt_paths"] = qt_paths(root)
                 if quick:
                     validate_origins(

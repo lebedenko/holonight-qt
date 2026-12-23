@@ -8,6 +8,8 @@ out of non-Quick clients while preserving automatic style selection for
 clients that load it later. Only the profile build creates these targets.
 The staged production plugin at revision `7c42a66` serves as the baseline
 and delegate. The prototype has no install rule or public interface.
+The [engine-free study](../platform-discovery/README.md) reuses the probes
+with a resolver that leaves application configuration untouched.
 
 ## Selection and risks
 

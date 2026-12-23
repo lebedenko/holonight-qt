@@ -95,19 +95,25 @@ def inspect(command, env):
 
 
 class SplitTests(unittest.TestCase):
+    variant = "split"
+
     @classmethod
     def setUpClass(cls):
         cls.output = BASE / datetime.datetime.now().strftime(
-            "split-tests-%Y%m%d-%H%M%S-%f"
+            f"{cls.variant}-tests-%Y%m%d-%H%M%S-%f"
         )
         cls.output.mkdir()
         print(cls.output, flush=True)
-        verify_dependencies(cls.output, True)
+        verify_dependencies(
+            cls.output,
+            split=cls.variant == "split",
+            discovery=cls.variant == "enginefree",
+        )
 
     def compare(
         self,
         name,
-        decision,
+        decision=None,
         *,
         kind="late",
         env=None,
@@ -115,10 +121,12 @@ class SplitTests(unittest.TestCase):
         qt=None,
         app=None,
         embedded=None,
+        late_config=None,
+        discovery="enginefree",
     ):
         qt = qt or PREFIX / "qt6"
         records = []
-        for variant in ("production", "split"):
+        for variant in ("production", self.variant):
             cmd, settings, _ = prepare(
                 self.output,
                 "platform-split",
@@ -131,15 +139,23 @@ class SplitTests(unittest.TestCase):
             if app:
                 cmd[0] = app / cmd[0].name
             roots = [qt / "plugins"]
-            if variant == "split":
-                roots.insert(0, qt / "split")
+            if variant != "production":
+                roots.insert(0, qt / variant)
+            if variant == "enginefree":
+                settings["PERF_DISCOVERY_PLUGIN"] = str(
+                    roots[0] / "platformthemes/libqholonight.so"
+                )
             settings.update(
                 QT_PLUGIN_PATH=os.pathsep.join(map(str, roots)),
                 QML_IMPORT_PATH=str(qt / "qml"),
                 PERF_SPLIT_INSPECT="1",
                 QT_FORCE_STDERR_LOGGING="1",
             )
-            settings.update(env or {})
+            for key, value in (env or {}).items():
+                if value is None:
+                    settings.pop(key, None)
+                else:
+                    settings[key] = value
             row = inspect([*cmd, *args], settings)
             (self.output / f"{name}-{variant}.json").write_text(
                 json.dumps(row, indent=2)
@@ -151,6 +167,15 @@ class SplitTests(unittest.TestCase):
                 messages.remove("split=" + decision)
                 if decision != "delegate":
                     roots.pop()
+            if variant == "enginefree":
+                roots.pop()
+                self.assertEqual(row["decision"], discovery)
+                if row["decision"] != "explicit":
+                    reference = [
+                        m for m in messages if m in ("reference=0", "reference=1")
+                    ]
+                    self.assertEqual(len(reference), 1)
+                    messages.remove(reference[0])
             expected = sorted(
                 str(root / "platformthemes/libqholonight.so") for root in roots
             )
@@ -162,7 +187,7 @@ class SplitTests(unittest.TestCase):
                     name,
                     [Path(p).name for p in state["qt"]],
                     state is row["mapped"]
-                    or variant == "production"
+                    or variant != "split"
                     or decision == "delegate",
                 )
             validate_origins(row, row["style"])
@@ -173,7 +198,10 @@ class SplitTests(unittest.TestCase):
             config = (
                 CONFIG if variant == "split" and decision == "resource" else embedded
             )
-            self.assertEqual((row["before"], row["after"]), (config, config))
+            self.assertEqual(
+                (row["before"], row["after"]),
+                (config, config if late_config is None else late_config),
+            )
         for field in (
             "style",
             "Button",
@@ -200,8 +228,14 @@ class SplitTests(unittest.TestCase):
                     "environment-" + style,
                     decision,
                     env={"QT_QUICK_CONTROLS_STYLE": style},
+                    discovery="explicit" if style != "Default" else "enginefree",
                 )
-                self.compare("argument-" + style, decision, args=["-style", style])
+                self.compare(
+                    "argument-" + style,
+                    decision,
+                    args=["-style", style],
+                    discovery="explicit",
+                )
 
     def test_configurations(self):
         for label, contents in (
@@ -212,12 +246,14 @@ class SplitTests(unittest.TestCase):
             ("holonight", CONFIG),
         ):
             with self.subTest(label=label):
+                discovery = "explicit" if contents in (CONFIG, FUSION) else "enginefree"
                 conf = self.output / (label + ".conf")
                 conf.write_text(contents)
                 self.compare(
                     "external-" + label,
                     "delegate",
                     env={"QT_QUICK_CONTROLS_CONF": str(conf)},
+                    discovery=discovery,
                 )
                 rcc = resource(self.output, "qtquickcontrols2.conf", contents)
                 self.compare(
@@ -225,6 +261,7 @@ class SplitTests(unittest.TestCase):
                     "delegate",
                     env={"PERF_SPLIT_RESOURCE": rcc},
                     embedded=contents,
+                    discovery=discovery,
                 )
 
     def test_precedence(self):

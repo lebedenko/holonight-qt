@@ -9,7 +9,7 @@ from pathlib import Path
 
 import surfaces
 from fixtures import fixtures
-from probe import BASE, BUILD, PLATFORM_CASES, SPLIT_CASES, prepare
+from probe import BASE, BUILD, DISCOVERY_CASES, PLATFORM_CASES, SPLIT_CASES, prepare
 from run import metadata
 
 parser = argparse.ArgumentParser()
@@ -25,7 +25,7 @@ parser.add_argument(
         "explicit",
         "auto",
         "Fusion",
-        *dict.fromkeys([*PLATFORM_CASES, *SPLIT_CASES]),
+        *dict.fromkeys([*PLATFORM_CASES, *SPLIT_CASES, *DISCOVERY_CASES]),
     ],
     default="explicit",
 )
@@ -33,7 +33,14 @@ parser.add_argument(
     "--kind", choices=["gui", "widgets", "quick", "hybrid", "late"], default="quick"
 )
 args = parser.parse_args()
-if (args.kind == "late" or args.style.startswith("split")) and args.scene != "controls":
+discovery = args.scene in ("environment", "default")
+if discovery and args.style not in DISCOVERY_CASES:
+    parser.error("Select a production or enginefree variant for discovery")
+if args.style.startswith("enginefree") and not discovery:
+    parser.error("Select environment or default for discovery")
+if (
+    args.kind == "late" and not discovery or args.style.startswith("split")
+) and args.scene != "controls":
     parser.error("Use the controls scene for split probes")
 if args.scene == "controls" and args.style not in SPLIT_CASES:
     parser.error("Select a production or split variant for the controls scene")
@@ -44,7 +51,9 @@ fixtures(directory)
 if args.scene in surfaces.SCENES:
     surfaces.generate(directory)
 mode = (
-    "platform-split"
+    "platform-discovery"
+    if discovery
+    else "platform-split"
     if args.style in SPLIT_CASES and args.scene == "controls"
     else "platform"
     if args.style in PLATFORM_CASES and args.scene == "button"

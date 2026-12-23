@@ -7,7 +7,14 @@ import math
 import statistics
 from collections import defaultdict
 
-from probe import BASE, PLATFORM_CASES, SPLIT_CASES, SPLIT_PAIRS
+from probe import (
+    BASE,
+    DISCOVERY_CASES,
+    DISCOVERY_PAIRS,
+    PLATFORM_CASES,
+    SPLIT_CASES,
+    SPLIT_PAIRS,
+)
 
 
 def summarize(values):
@@ -41,7 +48,9 @@ def read(path):
     rounds = defaultdict(dict)
     for line in (path / "samples.jsonl").read_text().splitlines():
         row = json.loads(line)
-        if row["key"].startswith(("platform/", "platform-split/")):
+        if row["key"].startswith(
+            ("platform/", "platform-split/", "platform-discovery/")
+        ):
             group, case = row["key"].rsplit("/", 1)
             cases = rounds[group, row["iteration"]]
             if case in cases:
@@ -65,7 +74,7 @@ def read(path):
             else:
                 continue
             metrics[row["key"], name].extend(values)
-            if row["key"].startswith("platform-split/") or (
+            if row["key"].startswith(("platform-split/", "platform-discovery/")) or (
                 row["key"].startswith(("startup/", "platform/"))
                 and name.endswith("_us")
             ):
@@ -76,22 +85,27 @@ def read(path):
         if "backend" in row:
             meta["backend"] = row["backend"]
     for (group, iteration), cases in rounds.items():
-        split = group.startswith("platform-split/")
-        missing = (SPLIT_CASES if split else PLATFORM_CASES).keys() - cases.keys()
+        workload, kind, _ = group.split("/")
+        expected, pairs = {
+            "platform": (PLATFORM_CASES, PAIRS),
+            "platform-split": (SPLIT_CASES, SPLIT_PAIRS),
+            "platform-discovery": (DISCOVERY_CASES, DISCOVERY_PAIRS),
+        }[workload]
+        missing = expected.keys() - cases.keys()
         if missing:
             raise ValueError(
                 f"Incomplete {group} round {iteration}, missing {sorted(missing)}"
             )
         timings = ["app_us"]
-        if group.split("/")[1] in ("quick", "hybrid", "late"):
+        if kind in ("quick", "hybrid", "late"):
             timings.append("first_frame_us")
-        if split:
+        if workload != "platform":
             timings.extend(["private_kib", "pss_kib"])
             if "first_frame_us" in timings:
                 timings.extend(["engine_us", "compile_us", "create_us"])
-            if group.split("/")[1] == "late":
+            if kind == "late":
                 timings.extend(["load_us", "late_us"])
-        for left, right in SPLIT_PAIRS if split else PAIRS:
+        for left, right in pairs:
             key = f"{group}/{left}-{right}"
             for name in timings:
                 delta = cases[left][name] - cases[right][name]

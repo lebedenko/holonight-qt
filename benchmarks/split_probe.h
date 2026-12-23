@@ -6,6 +6,7 @@
 #include <QFile>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QLibrary>
 
 #include <iostream>
 
@@ -18,6 +19,12 @@ inline QJsonValue controlsConfig() {
 
 inline void publish(QJsonObject& result) {
   if (qEnvironmentVariableIsSet("PERF_SPLIT_INSPECT")) result["after"] = controlsConfig();
+  if (qEnvironmentVariableIsSet("PERF_DISCOVERY_PLUGIN")) {
+    const auto path = qEnvironmentVariable("PERF_DISCOVERY_PLUGIN");
+    auto decision = reinterpret_cast<const char* (*)()>(QLibrary::resolve(path, "discoveryDecision"));
+    if (!decision) qFatal("Missing discovery decision");
+    result["decision"] = decision();
+  }
   std::cout << QJsonDocument(result).toJson(QJsonDocument::Compact).constData() << std::endl;
   std::cin.get();
 }

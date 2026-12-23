@@ -58,6 +58,8 @@ shared code. No cross-application usage data was collected.
    The [follow-up study](sdd/platform-startup/README.md) isolates dependency
    loading and temporary engine creation across all four executables.
    The [split prototype](sdd/platform-split/README.md) also tests late loading.
+   The [engine-free study](sdd/platform-discovery/README.md) compares automatic
+   discovery through environment and installation paths.
 4. **Confirmed — populated appearance propagation.** Changing both scheme
    and shape scale took 75.77 ms synchronously versus 0.16 ms unchanged.
    Through the next swap this became 93.06 versus 0.20 ms. One reader and
