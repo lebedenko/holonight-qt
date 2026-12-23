@@ -96,6 +96,7 @@ def inspect(command, env):
 
 class SplitTests(unittest.TestCase):
     variant = "split"
+    matched = False
 
     @classmethod
     def setUpClass(cls):
@@ -139,7 +140,9 @@ class SplitTests(unittest.TestCase):
             if app:
                 cmd[0] = app / cmd[0].name
             roots = [qt / "plugins"]
-            if variant != "production":
+            if self.matched:
+                roots = [qt / ("prodA" if variant == "production" else "trial")]
+            elif variant != "production":
                 roots.insert(0, qt / variant)
             if variant == "enginefree":
                 settings["PERF_DISCOVERY_PLUGIN"] = str(
@@ -168,7 +171,8 @@ class SplitTests(unittest.TestCase):
                 if decision != "delegate":
                     roots.pop()
             if variant == "enginefree":
-                roots.pop()
+                if not self.matched:
+                    roots.pop()
                 self.assertEqual(row["decision"], discovery)
                 if row["decision"] != "explicit":
                     reference = [

@@ -235,6 +235,7 @@ def prepare(directory, mode, scene, case, kind, smoke, desktop):
     command = [BUILD / "benchmarks" / ("profile_" + kind), mode, path]
     if mode in ("platform-split", "platform-discovery"):
         for key in (
+            "PERF_MATCHED",
             "PERF_PLUGIN_APPLICATION",
             "PERF_LATE_RESOURCE",
             "PERF_DISCOVERY_PLUGIN",
@@ -256,7 +257,7 @@ def prepare(directory, mode, scene, case, kind, smoke, desktop):
     return command, env, config
 
 
-def validate_plugins(root, result, case, kind, scene):
+def validate_plugins(root, result, case, kind, scene, *, theme=None):
     plugins = sorted(
         {
             s.split()[-1]
@@ -266,7 +267,7 @@ def validate_plugins(root, result, case, kind, scene):
     )
     result["plugins"] = plugins
     themes = [p for p in plugins if "/platformthemes/" in p]
-    expected_themes = [] if case == "none" else [str(theme_plugin(case))]
+    expected_themes = [] if case == "none" else [str(theme or theme_plugin(case))]
     if case.startswith("split") and kind in ("quick", "hybrid"):
         expected_themes.append(str(theme_plugin("production")))
     if themes != sorted(expected_themes):

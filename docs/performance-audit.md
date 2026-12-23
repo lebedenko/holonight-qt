@@ -60,6 +60,8 @@ shared code. No cross-application usage data was collected.
    The [split prototype](sdd/platform-split/README.md) also tests late loading.
    The [engine-free study](sdd/platform-discovery/README.md) compares automatic
    discovery through environment and installation paths.
+   The [matched-layout follow-up](sdd/platform-discovery-matched/README.md)
+   tests the three explicit overrides with identical plugin search layouts.
 4. **Confirmed — populated appearance propagation.** Changing both scheme
    and shape scale took 75.77 ms synchronously versus 0.16 ms unchanged.
    Through the next swap this became 93.06 versus 0.20 ms. One reader and

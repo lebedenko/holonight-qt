@@ -19,12 +19,17 @@ inline QJsonValue controlsConfig() {
 
 inline void publish(QJsonObject& result) {
   if (qEnvironmentVariableIsSet("PERF_SPLIT_INSPECT")) result["after"] = controlsConfig();
-  if (qEnvironmentVariableIsSet("PERF_DISCOVERY_PLUGIN")) {
+  const auto readDecision = [] {
     const auto path = qEnvironmentVariable("PERF_DISCOVERY_PLUGIN");
     auto decision = reinterpret_cast<const char* (*)()>(QLibrary::resolve(path, "discoveryDecision"));
     if (!decision) qFatal("Missing discovery decision");
-    result["decision"] = decision();
+    return decision();
+  };
+  const bool matched = qEnvironmentVariableIsSet("PERF_MATCHED");
+  if (!matched && qEnvironmentVariableIsSet("PERF_DISCOVERY_PLUGIN")) {
+    result["decision"] = readDecision();
   }
   std::cout << QJsonDocument(result).toJson(QJsonDocument::Compact).constData() << std::endl;
-  std::cin.get();
+  // Only resolve the symbol on request after the driver has sampled /proc.
+  if (std::cin.get() == 'd' && matched) std::cout << readDecision() << std::endl;
 }

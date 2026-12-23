@@ -201,3 +201,6 @@ during the first passes. The paired differences are considerably smaller
 than the changes in independent medians suggest. A follow-up should match
 plugin search roots and repeat on an idle desktop before reconsidering
 production adoption.
+
+The [matched-layout follow-up](../platform-discovery-matched/README.md)
+repeats these cases with a second production copy as a noise control.
