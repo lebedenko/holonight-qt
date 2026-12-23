@@ -91,3 +91,17 @@ foreach(kind gui widgets quick hybrid late)
     target_compile_definitions(split_${kind} PRIVATE PROFILE_LATE)
   endif()
 endforeach()
+
+# Only the desktop driver adds this directory to QT_PLUGIN_PATH.
+foreach(kind widgets quick)
+  add_library(desktop_${kind} MODULE desktop.cpp)
+  set_target_properties(desktop_${kind} PROPERTIES AUTOMOC ON
+      LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/desktop/generic")
+  target_link_libraries(desktop_${kind} PRIVATE Qt6::Gui Qt6::Test)
+  if(kind STREQUAL "widgets")
+    target_link_libraries(desktop_widgets PRIVATE Qt6::Widgets)
+    target_compile_definitions(desktop_widgets PRIVATE DESKTOP_WIDGETS)
+  else()
+    target_link_libraries(desktop_quick PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::OpenGL)
+  endif()
+endforeach()

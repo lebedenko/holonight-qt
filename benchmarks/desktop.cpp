@@ -1,0 +1,485 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
+
+#include <QAbstractEventDispatcher>
+#include <QDir>
+#include <QGenericPlugin>
+#include <QGuiApplication>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QPointer>
+#include <QScreen>
+#include <QTest>
+#include <QTimer>
+#include <QWindow>
+
+#include <ctime>
+
+#ifdef DESKTOP_WIDGETS
+#include <QApplication>
+#include <QCheckBox>
+#include <QComboBox>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMainWindow>
+#include <QMenu>
+#include <QMenuBar>
+#include <QMessageBox>
+#include <QPushButton>
+#include <QScrollBar>
+#include <QTabBar>
+#include <QTableWidget>
+#else
+#include <QOpenGLFunctions>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#endif
+
+namespace {
+double millis(clockid_t clock = CLOCK_MONOTONIC) {
+  timespec ts{};
+  clock_gettime(clock, &ts);
+  return ts.tv_sec * 1000.0 + ts.tv_nsec / 1e6;
+}
+
+void sendRecord(QJsonObject data) {
+  puts(QJsonDocument(data).toJson(QJsonDocument::Compact).constData());
+  fflush(stdout);
+}
+
+[[noreturn]] void fail(const QString& action) {
+  sendRecord({{"error", action}});
+  std::_Exit(2);
+}
+
+template <class Predicate>
+void waitUntil(const QString& name, Predicate ready) {
+  QTimer timeout;
+  timeout.setSingleShot(true);
+  timeout.start(3000);
+  while (!ready()) {
+    if (!timeout.isActive()) fail(name);
+    QCoreApplication::processEvents(QEventLoop::WaitForMoreEvents);
+  }
+}
+
+class Workload final : public QObject {
+ public:
+  Workload() {
+    qApp->installEventFilter(this);
+    connect(QAbstractEventDispatcher::instance(), &QAbstractEventDispatcher::awake, this, [this] { ++awake_; });
+    QTimer::singleShot(0, this, [this] { run(); });
+  }
+
+ private:
+  QWindow* window_ = nullptr;
+  int awake_ = 0;
+  double first_ = 0;
+  double last_ = 0;
+  QJsonArray frames_;
+  QJsonArray actions_;
+  QString renderer_ = "raster";
+  const QString scenario_ = qEnvironmentVariable("DESKTOP_SCENARIO");
+  const int count_ = qEnvironmentVariableIntValue("DESKTOP_COUNT");
+
+  void frame(QWindow* target, double at) {
+    if (target != window_) return;
+    if (!first_) first_ = at;
+    if (last_ && at > last_) frames_.append(at - last_);
+    last_ = at;
+  }
+
+  bool eventFilter(QObject* object, QEvent* event) override {
+#ifdef DESKTOP_WIDGETS
+    if (event->type() == QEvent::Show && !main_) {
+      main_ = qobject_cast<QMainWindow*>(object);
+      if (main_) window_ = main_->windowHandle();
+    }
+    if (event->type() == QEvent::Paint) {
+      auto* widget = qobject_cast<QWidget*>(object);
+      if (widget && widget->window() == main_ && !queued_) {
+        queued_ = true;
+        QTimer::singleShot(0, this, [this] {
+          queued_ = false;
+          frame(window_, millis());
+        });
+      }
+    }
+#else
+    if (event->type() == QEvent::Show) {
+      auto* view = qobject_cast<QQuickWindow*>(object);
+      if (view && !window_) {
+        window_ = view;
+        main_ = view;
+        connect(
+            view, &QQuickWindow::frameSwapped, this,
+            [this, view] {
+              double at = millis();
+              QMetaObject::invokeMethod(this, [this, view, at] { frame(view, at); }, Qt::QueuedConnection);
+            },
+            Qt::DirectConnection);
+        connect(
+            view, &QQuickWindow::beforeRendering, this,
+            [this] {
+              static bool recorded = false;
+              if (recorded) return;
+              recorded = true;
+              if (auto* context = QOpenGLContext::currentContext()) {
+                QString name =
+                    QString::fromLatin1(reinterpret_cast<const char*>(context->functions()->glGetString(GL_RENDERER)));
+                QMetaObject::invokeMethod(this, [this, name] { renderer_ = name; }, Qt::QueuedConnection);
+              }
+            },
+            Qt::DirectConnection);
+      }
+    }
+#endif
+    return false;
+  }
+
+  template <class Input, class Check>
+  void action(QString name, Input input, Check check, bool visual = true) {
+    double start = millis();
+    double cpu = millis(CLOCK_PROCESS_CPUTIME_ID);
+    input();
+    waitUntil(name, [&] { return check() && (!visual || last_ >= start); });
+    actions_.append(
+        QJsonObject{{"action", name}, {"ms", millis() - start}, {"cpu_ms", millis(CLOCK_PROCESS_CPUTIME_ID) - cpu}});
+  }
+
+#ifdef DESKTOP_WIDGETS
+  QMainWindow* main_ = nullptr;
+  bool queued_ = false;
+  template <class T>
+  T* widget() {
+    for (auto* w : main_->findChildren<T*>())
+      if (w->isVisible() && w->isEnabled()) return w;
+    fail(T::staticMetaObject.className());
+  }
+  void page(int index) {
+    auto* bar = widget<QTabBar>();
+    if (bar->currentIndex() == index) fail("unchanged tab");
+    action(
+        "tab-" + QString::number(index),
+        [&] { QTest::mouseClick(bar, Qt::LeftButton, {}, bar->tabRect(index).center()); },
+        [&] { return bar->currentIndex() == index; });
+  }
+  void controls() {
+    auto* check = widget<QCheckBox>();
+    auto before = check->checkState();
+    action("checkbox", [&] { QTest::keyClick(check, Qt::Key_Space); }, [&] { return check->checkState() != before; });
+    auto* combo = widget<QComboBox>();
+    int next = 1 - combo->currentIndex();
+    action(
+        "selection", [&] { QTest::keyClick(combo, next ? Qt::Key_Down : Qt::Key_Up); },
+        [&] { return combo->currentIndex() == next; });
+    page(1);
+    auto* edit = widget<QLineEdit>();
+    auto old = edit->text();
+    action(
+        "edit",
+        [&] {
+          edit->setFocus();
+          QTest::keyClick(edit, Qt::Key_End);
+          QTest::keyClick(edit, Qt::Key_X);
+        },
+        [&] { return edit->text() == old + "x"; });
+    action(
+        "focus", [&] { QTest::keyClick(edit, Qt::Key_Tab); },
+        [&] { return QApplication::focusWidget() && !edit->hasFocus(); });
+    page(0);
+  }
+  void lifecycle() {
+    auto* bar = main_->menuBar();
+    auto* file = bar->actions().first();
+    auto* menu = file->menu();
+    action(
+        "menu", [&] { QTest::mouseClick(bar, Qt::LeftButton, {}, bar->actionGeometry(file).center()); },
+        [&] { return menu->isVisible() && menu->windowHandle()->isExposed(); }, false);
+    action("dismiss", [&] { QTest::keyClick(menu, Qt::Key_Escape); }, [&] { return !menu->isVisible(); }, false);
+    page(3);
+    for (auto* button : main_->findChildren<QPushButton*>()) {
+      if (button->text() != "Open message box") continue;
+      QPointer<QMessageBox> box;
+      action(
+          "dialog",
+          [&] {
+            // The static message box runs its own nested event loop.
+            QTimer deadline;
+            deadline.setSingleShot(true);
+            connect(&deadline, &QTimer::timeout, this, [] { fail("modal timeout"); });
+            deadline.start(3000);
+            QTimer watcher;
+            connect(&watcher, &QTimer::timeout, this, [&] {
+              box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget());
+              if (box && box->isVisible() && box->windowHandle()->isExposed()) {
+                watcher.stop();
+                QTest::keyClick(box.data(), Qt::Key_Return);
+              }
+            });
+            watcher.start(1);
+            QTest::mouseClick(button, Qt::LeftButton);
+            if (watcher.isActive()) fail("dialog did not open");
+          },
+          [&] { return !box || !box->isVisible(); }, false);
+      page(0);
+      return;
+    }
+    fail("message button");
+  }
+  void scroll(int step) {
+    auto* bar = step % 4 < 2 ? widget<QListWidget>()->verticalScrollBar() : widget<QTableWidget>()->verticalScrollBar();
+    int next = step % 2 ? bar->minimum() : bar->maximum();
+    if (bar->value() == next) fail("empty scroll range");
+    action(step % 4 < 2 ? "list" : "table", [&] { bar->setValue(next); }, [&] { return bar->value() == next; });
+  }
+#else
+  QQuickWindow* main_ = nullptr;
+  const bool gallery_ = qEnvironmentVariable("DESKTOP_APP") == "gallery";
+  template <class Predicate>
+  QQuickItem* find(QQuickItem* root, const Predicate& matches) {
+    if (!root->isVisible() || !root->isEnabled()) return nullptr;
+    if (matches(root)) return root;
+    for (auto* child : root->childItems())
+      if (auto* result = find(child, matches)) return result;
+    return nullptr;
+  }
+  QQuickItem* item(const char* key, QVariant value, QQuickWindow* view = nullptr) {
+    auto* result =
+        find((view ? view : main_)->contentItem(), [&](QQuickItem* it) { return it->property(key) == value; });
+    if (!result) fail(QString(key) + "=" + value.toString());
+    return result;
+  }
+  static void click(QQuickItem* it) {
+    QTest::mouseClick(it->window(), Qt::LeftButton, {}, it->mapToScene(it->boundingRect().center()).toPoint());
+  }
+  void page(int index) {
+    static const QStringList tabs = {"Input", "Text", "Navigation", "Feedback", "Containers"};
+    auto* button = gallery_ ? item("index", index) : item("text", tabs.at(index));
+    auto selected = [&] {
+      return gallery_ ? main_->property("currentPageIndex").toInt() == index : button->property("checked").toBool();
+    };
+    if (selected()) fail("unchanged page");
+    action("page-" + QString::number(index), [&] { click(button); }, selected);
+  }
+  void toggle(const QString& text) {
+    auto* button = item("text", text);
+    bool old = button->property("checked").toBool();
+    action(
+        "toggle-" + text,
+        [&] {
+          button->forceActiveFocus();
+          QTest::keyClick(main_, Qt::Key_Space);
+        },
+        [&] { return button->property("checked").toBool() != old; });
+  }
+  void controls() {
+    if (gallery_) {
+      page(5);
+      toggle("Enabled");
+      page(2);
+    } else {
+      toggle("Unchecked");
+      toggle("Off");
+      page(1);
+    }
+    auto* field = find(main_->contentItem(),
+                       [](auto* it) { return it->inherits("QQuickTextField") && !it->property("readOnly").toBool(); });
+    if (!field) fail("text field");
+    auto old = field->property("text").toString();
+    action(
+        "edit",
+        [&] {
+          click(field);
+          QTest::keyClick(main_, Qt::Key_End);
+          QTest::keyClick(main_, Qt::Key_X);
+        },
+        [&] { return field->property("text") == old + "x"; });
+    action(
+        "focus", [&] { QTest::keyClick(main_, Qt::Key_Tab); },
+        [&] { return main_->activeFocusItem() && !field->hasActiveFocus(); });
+    auto* combo = find(main_->contentItem(),
+                       [](auto* it) { return it->inherits("QQuickComboBox") && it->property("count").toInt() > 1; });
+    if (!combo) fail("combo");
+    int next = combo->property("currentIndex").toInt() == 0 ? 1 : 0;
+    action(
+        "selection",
+        [&] {
+          combo->forceActiveFocus();
+          QTest::keyClick(main_, Qt::Key_Home);
+          if (next) QTest::keyClick(main_, Qt::Key_Down);
+        },
+        [&] { return combo->property("currentIndex").toInt() == next; }, false);
+    page(0);
+  }
+  void lifecycle() {
+    if (gallery_) {
+      auto* button = item("text", "Open Command Palette");
+      QObject* palette = nullptr;
+      for (auto* child : main_->findChildren<QObject*>())
+        if (child->property("commandModel").isValid() && child->property("opened").isValid()) {
+          palette = child;
+          break;
+        }
+      if (!palette) fail("command palette");
+      action("palette", [&] { click(button); }, [&] { return palette->property("opened").toBool(); });
+      action(
+          "dismiss", [&] { QTest::keyClick(main_, Qt::Key_Escape); },
+          [&] { return !palette->property("visible").toBool(); });
+      return;
+    }
+    auto* button = item("objectName", "openSecondaryWindow");
+    QPointer<QQuickWindow> second;
+    action(
+        "window", [&] { click(button); },
+        [&] {
+          for (auto* w : QGuiApplication::allWindows())
+            if (w->objectName() == "secondaryWindow") second = qobject_cast<QQuickWindow*>(w);
+          return second && second->isExposed();
+        },
+        false);
+    auto* popup = second->findChild<QObject*>("standardPopup");
+    if (!popup) fail("popup");
+    action(
+        "popup", [&] { click(item("text", "Open standard popup", second)); },
+        [&] { return popup->property("opened").toBool(); }, false);
+    action(
+        "dismiss", [&] { QMetaObject::invokeMethod(popup, "close"); },
+        [&] { return !popup->property("visible").toBool(); }, false);
+    action("close", [&] { second->close(); }, [&] { return second.isNull(); }, false);
+  }
+  void scroll(int step) {
+    auto* view = find(main_->contentItem(), [&](auto* it) {
+      return it->inherits(gallery_ ? "QQuickFlickable" : "QQuickListView") &&
+             it->property("contentHeight").toDouble() > it->height() + 1;
+    });
+    if (!view) fail("scroll range");
+    double range = view->property("contentHeight").toDouble() - view->height();
+    int phase = step % 20;
+    double next = view->property("originY").toDouble() + qRound(range * (phase < 10 ? phase + 1 : 19 - phase) / 10);
+    if (qAbs(view->property("contentY").toDouble() - next) < 0.01) fail("unchanged scroll");
+    action(
+        "scroll", [&] { view->setProperty("contentY", next); },
+        [&] { return qAbs(view->property("contentY").toDouble() - next) < 0.6; });
+  }
+#endif
+  void checkpoint(int cycle) {
+    QTest::qWait(250);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    sendRecord({{"cycle", cycle},
+                {"objects", main_->findChildren<QObject*>().size()},
+                {"windows", QGuiApplication::allWindows().size()},
+                {"threads", QDir("/proc/self/task").entryList(QDir::Dirs | QDir::NoDotAndDotDot).size()},
+                {"fds", QDir("/proc/self/fd").entryList(QDir::AllEntries | QDir::NoDotAndDotDot).size() - 1}});
+    if (getchar() != '+') fail("checkpoint acknowledgement");
+  }
+  void run() {
+#ifdef DESKTOP_WIDGETS
+    for (auto* w : QApplication::topLevelWidgets())
+      if (auto* main = qobject_cast<QMainWindow*>(w)) main_ = main;
+    if (!main_) fail("main window");
+    window_ = main_->windowHandle();
+    QString style = QApplication::style()->objectName();
+#else
+    QString style = QQuickStyle::name();
+    if (renderer_ == "raster") renderer_ = "software";
+#endif
+    waitUntil("first frame", [&] { return first_ > 0; });
+    if (scenario_ != "W1") QTest::qWait(300);
+    auto size = window_->size();
+    auto* screen = window_->screen();
+    QJsonObject result{{"style", style},
+                       {"screen", screen->name()},
+                       {"hz", screen->refreshRate()},
+                       {"dpr", window_->devicePixelRatio()},
+                       {"width", size.width()},
+                       {"height", size.height()},
+                       {"platform", QGuiApplication::platformName()},
+                       {"renderer", renderer_},
+                       {"first", first_}};
+    bool retention = scenario_ == "W8" || scenario_ == "W2";
+    if (retention) checkpoint(0);
+    if (scenario_ == "W5") {
+      page(2);
+#ifndef DESKTOP_WIDGETS
+      if (!gallery_) {
+        auto* outer = find(main_->contentItem(),
+                           [](auto* it) { return it->inherits("QQuickFlickable") && !it->inherits("QQuickListView"); });
+        if (outer)
+          outer->setProperty("contentY", qMax(0.0, outer->property("contentHeight").toDouble() - outer->height()));
+      }
+      QTest::qWait(100);
+#endif
+    }
+    frames_ = QJsonArray();
+    actions_ = QJsonArray();
+    last_ = 0;
+    QJsonArray sizes;
+    double start = millis(), cpu = millis(CLOCK_PROCESS_CPUTIME_ID);
+    for (int step = 0; step < count_; ++step) {
+      if (scenario_ == "W1") page(1);
+      if (scenario_ == "W3" || scenario_ == "W8") {
+        int pages = 5;
+#ifndef DESKTOP_WIDGETS
+        if (gallery_) ++pages;
+#endif
+        for (int i = 1; i <= pages; ++i) page(i % pages);
+      }
+      if (retention) {
+        lifecycle();
+        if (step + 1 == count_ || (scenario_ == "W8" && (step == 4 || step == 24))) checkpoint(step + 1);
+      }
+      if (scenario_ == "W4") controls();
+      if (scenario_ == "W5") scroll(step);
+      if (scenario_ == "W6") {
+        QSize next = size + QSize(16, 12) * (step % 2 ? 0 : 1);
+        action(
+            "resize",
+            [&] {
+#ifdef DESKTOP_WIDGETS
+              main_->resize(next);
+#else
+              window_->resize(next);
+#endif
+            },
+            [&] { return window_->size() == next; });
+        sizes.append(QJsonArray{window_->width(), window_->height()});
+      }
+    }
+    result["end"] = millis();
+    result["start"] = start;
+    result["process_cpu_ms"] = millis(CLOCK_PROCESS_CPUTIME_ID);
+    result["cpu_ms"] = result["process_cpu_ms"].toDouble() - cpu;
+    result["actions"] = actions_;
+    result["sizes"] = sizes;
+    result["frames"] = frames_;
+    result["awake"] = awake_;
+    if (scenario_ == "W1") {
+      // Wayland may deliver the final output assignment after the first swap.
+      result["initialScreen"] = result.value("screen");
+      result["initialDpr"] = result.value("dpr");
+      QTest::qWait(300);
+      result["screen"] = window_->screen()->name();
+      result["hz"] = window_->screen()->refreshRate();
+      result["dpr"] = window_->devicePixelRatio();
+      result["width"] = window_->width();
+      result["height"] = window_->height();
+    }
+    sendRecord(result);
+  }
+};
+}  // namespace
+
+class DesktopPlugin final : public QGenericPlugin {
+  Q_OBJECT
+#ifdef DESKTOP_WIDGETS
+  Q_PLUGIN_METADATA(IID QGenericPluginFactoryInterface_iid FILE "desktop_widgets.json")
+#else
+  Q_PLUGIN_METADATA(IID QGenericPluginFactoryInterface_iid FILE "desktop_quick.json")
+#endif
+ public:
+  QObject* create(const QString&, const QString&) override { return new Workload(); }
+};
+#include "desktop.moc"
