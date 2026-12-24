@@ -191,6 +191,22 @@ TEST(HnIconImageProvider, RejectsOversizedRenderDimensions) {
   EXPECT_EQ(provider.cacheSize(), 0);
 }
 
+TEST(IconThemeResolver, CachedSvgRetainsOnlyPayloadCapacity) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.filePath(QStringLiteral("small.svg"));
+  const QByteArray payload{kSemanticSvg};
+  writeFile(path, payload);
+
+  const auto first = Holonight::assetAt(path);
+  const auto cached = Holonight::assetAt(path);
+  ASSERT_TRUE(first.isValid());
+  EXPECT_EQ(first.bytes, payload);
+  EXPECT_EQ(cached.bytes, payload);
+  EXPECT_EQ(cached.revision, first.revision);
+  EXPECT_EQ(cached.bytes.capacity(), cached.bytes.size());
+}
+
 TEST(HnIconImageProvider, RejectsOversizedSvgSource) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());

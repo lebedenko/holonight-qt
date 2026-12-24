@@ -1035,9 +1035,14 @@ ResolvedIcon assetAt(const QString& path) {
     return {};
   }
   const bool svg = path.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive);
-  const QByteArray bytes = readFile(path, svg ? kMaximumSvgBytes : 8 * 1024 * 1024);
+  QByteArray bytes = readFile(path, svg ? kMaximumSvgBytes : 8 * 1024 * 1024);
   if (bytes.isEmpty() && svg) {
     return {};
+  }
+  if (svg) {
+    // The bounded read can reserve megabytes for a tiny SVG. Release the
+    // unused capacity before the cache and callers share the buffer.
+    bytes.squeeze();
   }
   QCryptographicHash hash(QCryptographicHash::Sha256);
   if (bytes.isEmpty()) {
