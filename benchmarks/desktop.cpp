@@ -192,6 +192,13 @@ class Workload final : public QObject {
     page(0);
   }
   void lifecycle() {
+    // A modal dialog can release its Wayland grab after Qt has hidden it.
+    // Keep the handoff outside menu timing and require an active parent.
+    if (QGuiApplication::platformName() == "wayland") {
+      QTest::qWait(150);
+      if (!window_->isActive()) window_->requestActivate();
+      waitUntil("menu parent activation", [&] { return window_->isActive() && window_->isExposed(); });
+    }
     auto* bar = main_->menuBar();
     auto* file = bar->actions().first();
     auto* menu = file->menu();
