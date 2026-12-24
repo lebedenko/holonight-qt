@@ -1,16 +1,15 @@
 # Everyday desktop performance roadmap
 
-**P3 memory footprint is next.** The [P0 desktop baseline](sdd/desktop-performance-baseline/README.md)
-found an additional 14.4 and 19.0 MiB of private memory across three idle
-applications in two passes. PSS rose 16.3 and 21.1 MiB. Every application
-contributed. Launch and interaction latency did not show a similarly broad,
-repeatable regression. Keep milestone IDs stable and investigate one area at a time.
+**P1 application startup is next.** After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
+[P3](sdd/memory-footprint/README.md) reduced the memory retained by cached SVGs.
+Two matched passes saved 6.66 and 9.41 MiB private across the three applications.
+Keep milestone IDs stable and investigate one area at a time.
 
 | Order | Area | Objective |
 |---|---|---|
 | P0 complete | Representative workloads | Establish the cost attributable to HoloNight |
-| P3 next | Memory footprint | Reduce persistent overhead across applications |
-| P1 | Application startup | Shorten the wait for a usable window |
+| P3 complete | Memory footprint | Compact retained SVG buffers |
+| P1 next | Application startup | Shorten the wait for a usable window |
 | P2 | Control and icon creation | Make everyday interfaces cheaper to construct |
 | P4 | Interaction | Keep navigation, scrolling, resizing and animations smooth |
 | P5 | Idle resources | Reduce background CPU use and wakeups |
@@ -44,15 +43,14 @@ and skip the [rejected focus ring Loader experiment](sdd/button-focus-ring/READM
 
 ## P3 — Memory footprint
 
-Start with the persistent W7 platform and style differences. Confirm any
-reduction with both private memory and aggregate PSS and check W1 and W4
-for shifted costs. Separate fixed per-application costs and additional libraries from incremental
-window and control allocations. Measure icon, palette and rendering caches.
-Report private memory separately from shared library mappings and use
-proportional set size to estimate the total across concurrent applications.
+[P3 measurements](sdd/memory-footprint/README.md) also showed 6.68 and 10.03 MiB
+of aggregate PSS savings. The reduction was concentrated in private dirty
+pages on a host with transparent huge pages enabled. Keep per-control
+palette allocation work under P2 and preserve the existing cache semantics.
 
 ## P4 — Interaction
 
+Follow up the higher Widgets tab 3 p95 observed during P3 retention runs.
 Check scrolling and delegate recycling, keyboard focus, hover, press and
 selection feedback, popup transitions, resizing and layout recalculation.
 Measure frame pacing and missed frames on Wayland. Revisit

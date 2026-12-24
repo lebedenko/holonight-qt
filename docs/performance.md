@@ -54,7 +54,7 @@ Unavailable tracing is recorded explicitly. Traces may include local paths.
 ## Everyday desktop workloads
 
 The [two-pass desktop baseline](sdd/desktop-performance-baseline/README.md)
-identified persistent memory across applications as the next priority.
+motivated the [P3 memory investigation](sdd/memory-footprint/README.md).
 Use the staged profile build, NumPy, a quiet hardware Wayland desktop and
 a stable display. Hyprland mapping comparisons use `hyprctl`. Nested Sway
 is required only when tiling prevents the resize preflight.
@@ -74,6 +74,66 @@ for offline analysis. Smoke and fractional software checks establish coverage
 only. Compare matched rounds within each pass. Both Quick reference programs
 still load shared HoloNight controls. See the baseline for W1–W8 definitions,
 instrumentation limits and how to interpret scheduler proxies.
+
+## Desktop memory footprint
+
+[P3](sdd/memory-footprint/README.md) found that bounded SVG reads retained
+excess buffer capacity. Compacting cached SVGs saved 6.66 and 9.41 MiB
+private and 6.68 and 10.03 MiB PSS across the three installed applications.
+The size of the effect depends on page allocation and the assets in use.
+
+Use a quiet native Hyprland session with `hyprctl`, accessible Linux
+procfs, hardware Quick rendering and the same focused monitor throughout.
+Run one window workload at a time. Diagnostics require Valgrind Massif,
+`vgdb` and GDB with Python and local debug symbols. The debugger reads
+Qt private fields and present bits for benchmark-owned asset buffers.
+Verify these expressions when changing Qt or the probes.
+
+```sh
+task perf:build
+task perf:footprint -- --smoke
+task perf:footprint -- --smoke --scale 1.25
+task perf:footprint -- --diagnostics
+# Finish builds, checks and diagnostics before starting the quiet run.
+task perf:footprint
+task perf:footprint -- --report build/perf/footprint-<run-id>
+```
+
+The full attribution schedule takes roughly 86 minutes. For each of A, B
+and C it measures the three applications concurrently and in
+isolation, at settlement and after 60 seconds idle. Fractional smoke uses
+offscreen software. Diagnostics store stage samples and W8 checkpoints in
+`diagnostics/results.jsonl` and `diagnostics/retention.jsonl`, with debugger
+logs and detailed Massif snapshots in subdirectories. Keep the complete
+run directory for each collection. Offline replay reads the original
+metadata, SHA-256 inventory, schedule, samples and mappings. JSON contains
+distributions, mapping categories and reconciliation flags. Markdown
+summarizes paired private clean, private dirty, PSS and anonymous changes.
+
+For a production comparison, install the unchanged profile into a fresh
+baseline prefix before editing. Use identical build settings and a second
+fresh prefix after rebuilding the candidate. The following example names
+the two libraries affected by the SVG change. Review the actual differences
+and repeat `--changed` once per expected library. Application hashes must
+match. Pass the installation roots containing `bin/` and `lib/`.
+
+```sh
+cmake --install build/profile --prefix "$PWD/build/perf/p3-baseline"
+# Apply and build the candidate, then install into the second prefix.
+task perf:build
+cmake --install build/profile --prefix "$PWD/build/perf/p3-candidate"
+task perf:footprint -- --baseline build/perf/p3-baseline --candidate build/perf/p3-candidate \
+  --changed lib/qt6/plugins/platformthemes/libqholonight.so \
+  --changed lib/qt6/qml/Holonight/Core/libholonight_core_qml.so
+```
+
+Allow over three hours for a full comparison. It checks A and B selection,
+runs matched C interactions and measures eight pairs per scope and pass
+after warm-up. Positive baseline minus candidate memory values are savings.
+Review the memory and idle gate alongside `interactions.jsonl`, the report's
+interaction flags, individual action distributions, retention trajectories
+and compatibility checks. Run the affected focused benchmarks separately.
+Use the full desktop smoke suite for resize coverage.
 
 ## Reading results
 
