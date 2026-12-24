@@ -57,7 +57,7 @@ def mapped(process, launch):
 
 
 @contextmanager
-def application(app, env, job=None):
+def application(app, env, job=None, prefix=PREFIX):
     options = env.copy()
     if job:
         kind = "widgets" if app == "widgets" else "quick"
@@ -68,7 +68,7 @@ def application(app, env, job=None):
             DESKTOP_COUNT=str(job["count"]),
             DESKTOP_APP=app,
         )
-    binary = PREFIX.parent / "bin" / ("holonight_" + APPS[app])
+    binary = prefix.parent / "bin" / ("holonight_" + APPS[app])
     launch = time.monotonic() * 1000
     with subprocess.Popen(
         [binary], env=options, stdin=subprocess.PIPE, stdout=subprocess.PIPE
@@ -101,7 +101,7 @@ def receive(proc, timeout):
     return result
 
 
-def collect(job, env):
+def collect(job, env, prefix=PREFIX):
     app = job["app"]
     if job["scenario"] == "W7":
         return idle(job, env)
@@ -114,13 +114,13 @@ def collect(job, env):
         and not env.get("SWAYSOCK")
     )
     if startup:
-        with application(app, env) as (proc, root, launch):
+        with application(app, env, prefix=prefix) as (proc, root, launch):
             plain = {}
             if observe:
                 plain["mapped_ms"] = mapped(proc, launch)
             time.sleep(0.25 if observe else 1)
             row["plain"] = dict(plain, plugins=plugins(root), **memory(root))
-    with application(app, env, job) as (proc, root, launch):
+    with application(app, env, job, prefix) as (proc, root, launch):
         row["launch"] = launch
         if observe:
             row["mapped_ms"] = mapped(proc, launch)

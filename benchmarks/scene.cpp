@@ -125,14 +125,28 @@ void inspectScene(QQuickItem* item, QJsonObject& result, QJsonArray* state) {
   for (auto* child : item->childItems()) inspectScene(child, result, state);
 }
 
+int countPalettes(QQuickItem* item) {
+  const auto* colors = item->property("controlColors").value<QObject*>();
+  int count = colors && colors->inherits("ControlPalette");
+  for (auto* child : item->childItems()) count += countPalettes(child);
+  return count;
+}
+
+void checkpoint(const char* stage) {
+  std::cout << stage << std::endl;
+  std::cin.get();
+}
+
 void measure(QJsonObject& result, QElapsedTimer& timer) {
   const auto args = QCoreApplication::arguments();
   const auto mode = args.at(1);
   const auto url = QUrl::fromLocalFile(args.at(2));
+  if (mode == "footprint") checkpoint("application");
   auto engine_start = timer.nsecsElapsed();
   QQmlEngine engine;
   auto start = timer.nsecsElapsed();
   result["engine_us"] = (start - engine_start) / 1000;
+  if (mode == "footprint") checkpoint("engine");
   QQmlComponent component(&engine, url);
   const auto compiled = timer.nsecsElapsed();
   result["compile_us"] = (compiled - start) / 1000;
@@ -222,6 +236,9 @@ void measure(QJsonObject& result, QElapsedTimer& timer) {
   for (auto& [key, spy] : spies) result[key] = spy->count();
   for (const auto* name : {"created", "destroyed", "changes", "resolutions", "paths", "deliveries"}) {
     if (window->property(name).isValid()) result[name] = window->property(name).toInt();
+  }
+  if (mode == "footprint") {
+    result["control_palettes"] = countPalettes(window->contentItem());
   }
   if (mode != "memory") publish(result);
 }
