@@ -1,15 +1,17 @@
 # Everyday desktop performance roadmap
 
-**P0 is next.** Measure what HoloNight costs during ordinary desktop use
-with appearance settings held constant. Use the results to confirm or
-reorder P1–P6, then tackle one priority at a time.
+**P3 memory footprint is next.** The [P0 desktop baseline](sdd/desktop-performance-baseline/README.md)
+found an additional 14.4 and 19.0 MiB of private memory across three idle
+applications in two passes. PSS rose 16.3 and 21.1 MiB. Every application
+contributed. Launch and interaction latency did not show a similarly broad,
+repeatable regression. Keep milestone IDs stable and investigate one area at a time.
 
-| Priority | Area | Objective |
+| Order | Area | Objective |
 |---|---|---|
-| P0 | Representative workloads | Establish the cost attributable to HoloNight |
+| P0 complete | Representative workloads | Establish the cost attributable to HoloNight |
+| P3 next | Memory footprint | Reduce persistent overhead across applications |
 | P1 | Application startup | Shorten the wait for a usable window |
 | P2 | Control and icon creation | Make everyday interfaces cheaper to construct |
-| P3 | Memory footprint | Reduce persistent overhead across applications |
 | P4 | Interaction | Keep navigation, scrolling, resizing and animations smooth |
 | P5 | Idle resources | Reduce background CPU use and wakeups |
 | P6 | Object lifecycle | Prevent overhead from accumulating during long sessions |
@@ -17,25 +19,11 @@ reorder P1–P6, then tackle one priority at a time.
 
 ## P0 — Representative workloads
 
-Use this component's demo, controls gallery and installed packages. Cover
-both Qt Widgets and Qt Quick. Repeat the same actions in the same executable
-with comparable Qt configurations. Where supported, use Fusion with and
-without the HoloNight platform theme to isolate platform costs, then compare
-the HoloNight style. Record the actual plugins and styles loaded. See the
-[profiling guide](performance.md#reading-results) for reference configurations
-and the differences between benchmark fixtures and packaged applications.
-
-| Scenario | What to measure |
-|---|---|
-| Launch each application and interact with its first window | Launch to first frame and first usable window, CPU time |
-| Open and close windows, dialogs, menus and popups repeatedly | Opening latency, CPU time and resources retained after closing |
-| Navigate pages, operate controls, scroll lists and resize windows | Frame times, missed frames and CPU use |
-| Leave several applications open and idle together | CPU use, wakeups, private memory and proportional set size per process and in aggregate |
-
-Record display backend, scale, refresh rate and launch conditions. Keep
-raw evidence under ignored `build/perf/`. Report the observed differences,
-variability and how often users encounter each cost before choosing the
-next milestone.
+The [measurement contract and findings](sdd/desktop-performance-baseline/README.md)
+cover the installed Widgets demo, Quick demo and gallery under Fusion with
+and without platform integration and under production HoloNight. The
+[profiling guide](performance.md#everyday-desktop-workloads) explains reproduction.
+Keep appearance fixed. Live switching remains deferred.
 
 ## P1 — Application startup
 
@@ -56,7 +44,9 @@ and skip the [rejected focus ring Loader experiment](sdd/button-focus-ring/READM
 
 ## P3 — Memory footprint
 
-Separate fixed per-application costs and additional libraries from incremental
+Start with the persistent W7 platform and style differences. Confirm any
+reduction with both private memory and aggregate PSS and check W1 and W4
+for shifted costs. Separate fixed per-application costs and additional libraries from incremental
 window and control allocations. Measure icon, palette and rendering caches.
 Report private memory separately from shared library mappings and use
 proportional set size to estimate the total across concurrent applications.
@@ -71,9 +61,8 @@ workloads reveal a visible problem.
 
 ## P5 — Idle resources
 
-The [initial audit](performance-audit.md) found little overhead in short
-idle runs. Collect longer observations across several applications before
-changing production code. Check the icon provider's 200 ms timer and other
+The [initial audit](performance-audit.md) and P0 concurrent idle groups found
+no consistent excess CPU use. Direct scheduler wakeups remain unmeasured. Check the icon provider's 200 ms timer and other
 periodic work, filesystem watchers, configuration monitoring, repaints and
 binding evaluations. Measure CPU wakeups and assess potential battery impact.
 

@@ -51,6 +51,30 @@ to startup, platform and idle, counting file operations until the result write, 
 the idle marker where applicable. Inspect trace logs for repeated paths.
 Unavailable tracing is recorded explicitly. Traces may include local paths.
 
+## Everyday desktop workloads
+
+The [two-pass desktop baseline](sdd/desktop-performance-baseline/README.md)
+identified persistent memory across applications as the next priority.
+Use the staged profile build, NumPy, a quiet hardware Wayland desktop and
+a stable display. Hyprland mapping comparisons use `hyprctl`. Nested Sway
+is required only when tiling prevents the resize preflight.
+
+```sh
+task perf:build
+task perf:desktop -- --smoke
+task perf:desktop -- --smoke --scale 1.25
+task perf:desktop
+task perf:desktop -- --scenario W7
+task perf:desktop -- --report build/perf/desktop-<run-id>
+```
+
+The full run opens many windows and includes 18 one-minute concurrent idle
+samples. Run checks separately. Keep the printed directory under `build/perf/`
+for offline analysis. Smoke and fractional software checks establish coverage
+only. Compare matched rounds within each pass. Both Quick reference programs
+still load shared HoloNight controls. See the baseline for W1–W8 definitions,
+instrumentation limits and how to interpret scheduler proxies.
+
 ## Reading results
 
 * `none` uses Fusion without the HoloNight platform theme. `Fusion` adds the
