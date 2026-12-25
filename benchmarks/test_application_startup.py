@@ -1,0 +1,91 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
+import json
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+import application_startup as driver
+from desktop_report import sequence
+from startup_report import regenerate, sample, schedule
+from test_desktop import paths
+
+
+def observation(job):
+    app, case = job["app"], job["case"]
+    return dict(job, plugins=paths(app, case), platform="wayland", screen="DP-1",
+                initialScreen="DP-1", hz=59.997, dpr=1.25, initialDpr=1.25,
+                width=800, height=600, renderer="NVIDIA GeForce GTX 1660 SUPER",
+                style="Holonight" if case == "C" else "Fusion",
+                actions=[dict(action=sequence(app, "W1", 1)[0], ms=4)],
+                launch=10, first=20, start=21, end=30 + ord(case) - ord("A"),
+                process_cpu_ms=25, private_kib=10, pss_kib=15)
+
+
+class Startup(unittest.TestCase):
+    def setUp(self):
+        self.jobs = list(schedule(True, ["reference"]))
+        files = {p[1:]: "hash" for j in self.jobs for p in paths(j["app"], j["case"])}
+        self.meta = dict(complete=True, files={"reference": files}, changed=[], smoke=True,
+                         prefixes={"reference": "/lib"}, platform="wayland", scale=1.25,
+                         output={"name": "DP-1", "refresh": 59.997})
+
+    def test_caches(self):
+        with TemporaryDirectory() as d:
+            base = Path(d)
+            cold = driver.cache_env({}, base / "cold")
+            warm = driver.cache_env({}, base / "warm")
+            self.assertEqual(warm, driver.cache_env({}, base / "warm", True))
+            for key in ("XDG_CACHE_HOME", "QML_DISK_CACHE_PATH", "__GL_SHADER_DISK_CACHE_PATH"):
+                self.assertNotEqual(cold[key], warm[key])
+            with self.assertRaises(FileExistsError):
+                driver.cache_env({}, base / "cold")
+            with self.assertRaises(ValueError):
+                driver.cache_env({}, base / "absent", True)
+
+    def test_schedule(self):
+        for builds in (["reference"], ["baseline", "candidate"]):
+            jobs = [j for j in schedule(False, builds) if j["index"] >= 0]
+            n = 3 if len(builds) == 1 else 2
+            self.assertEqual(len(jobs), 2 * 20 * 6 * n)
+            key = "case" if n == 3 else "build"
+            order = [j[key] for j in jobs]
+            self.assertEqual(order[:n], order[len(order)//2:][:n][::-1])
+            self.assertNotEqual(order[:n], order[6*n:7*n])
+
+    @patch("application_startup.command")
+    def test_labwc(self, command):
+        screen = dict(name="DP-1", enabled=True, scale=1.25,
+                      modes=[dict(current=True, refresh=59.997)])
+        command.return_value = json.dumps([screen])
+        self.assertEqual(driver.output()["name"], "DP-1")
+        command.return_value = json.dumps([dict(screen, scale=1)])
+        with self.assertRaises(ValueError):
+            driver.output()
+
+    def test_reject(self):
+        row = observation(self.jobs[-1])
+        sample(self.meta, row, {})
+        for change in (dict(renderer="llvmpipe"), dict(first=9), dict(initialDpr=1),
+                       dict(actions=[]), dict(pss_kib=float("nan")), dict(plugins=[]),
+                       dict(plugins=row["plugins"] + ["/usr/lib/libholonight.so"])):
+            with self.assertRaises(ValueError):
+                sample(self.meta, row | change, {})
+
+    def test_replay(self):
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "metadata.json").write_text(json.dumps(self.meta))
+            data = root / "samples.jsonl"
+            data.write_text("".join(json.dumps(observation(j)) + "\n" for j in self.jobs))
+            group = regenerate(root)["1/quick/warm"]
+            self.assertEqual(group["A"]["usable_ms"]["n"], 1)
+            self.assertEqual(group["C-A"]["usable_ms"]["ci95"], [2, 2])
+            report = root / "report.json"
+            first = report.read_bytes()
+            regenerate(root)
+            self.assertEqual(first, report.read_bytes())
+            data.write_text(data.read_text().splitlines()[0])
+            with self.assertRaises(ValueError):
+                regenerate(root)

@@ -57,7 +57,7 @@ def mapped(process, launch):
 
 
 @contextmanager
-def application(app, env, job=None, prefix=PREFIX):
+def application(app, env, job=None, prefix=PREFIX, *, wrapper=(), stderr=None):
     options = env.copy()
     if job:
         kind = "widgets" if app == "widgets" else "quick"
@@ -71,7 +71,7 @@ def application(app, env, job=None, prefix=PREFIX):
     binary = prefix.parent / "bin" / ("holonight_" + APPS[app])
     launch = time.monotonic() * 1000
     with subprocess.Popen(
-        [binary], env=options, stdin=subprocess.PIPE, stdout=subprocess.PIPE
+        [*wrapper, binary], env=options, stderr=stderr, stdin=subprocess.PIPE, stdout=subprocess.PIPE
     ) as proc:
         try:
             yield proc, Path(f"/proc/{proc.pid}"), launch

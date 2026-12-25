@@ -68,12 +68,18 @@ void waitUntil(const QString& name, Predicate ready) {
 class Workload final : public QObject {
  public:
   Workload() {
+    diagnostic("generic plugin");
     qApp->installEventFilter(this);
     connect(QAbstractEventDispatcher::instance(), &QAbstractEventDispatcher::awake, this, [this] { ++awake_; });
     QTimer::singleShot(0, this, [this] { run(); });
   }
 
  private:
+  const bool tracing_ = qEnvironmentVariableIsSet("DESKTOP_TRACE");
+  void diagnostic(const char* phase) const {
+    if (tracing_) fprintf(stderr, "%.6f %s\n", millis(), phase);
+  }
+
   QWindow* window_ = nullptr;
   int awake_ = 0;
   double first_ = 0;
@@ -86,7 +92,10 @@ class Workload final : public QObject {
 
   void frame(QWindow* target, double at) {
     if (target != window_) return;
-    if (!first_) first_ = at;
+    if (!first_) {
+      first_ = at;
+      diagnostic("first visual callback");
+    }
     if (last_ && at > last_) frames_.append(at - last_);
     last_ = at;
   }
@@ -95,7 +104,10 @@ class Workload final : public QObject {
 #ifdef DESKTOP_WIDGETS
     if (event->type() == QEvent::Show && !main_) {
       main_ = qobject_cast<QMainWindow*>(object);
-      if (main_) window_ = main_->windowHandle();
+      if (main_) {
+        window_ = main_->windowHandle();
+        diagnostic("window show");
+      }
     }
     if (event->type() == QEvent::Paint) {
       auto* widget = qobject_cast<QWidget*>(object);
@@ -111,6 +123,7 @@ class Workload final : public QObject {
     if (event->type() == QEvent::Show) {
       auto* view = qobject_cast<QQuickWindow*>(object);
       if (view && !window_) {
+        diagnostic("window show");
         window_ = view;
         main_ = view;
         connect(
@@ -383,6 +396,7 @@ class Workload final : public QObject {
     if (getchar() != '+') fail("checkpoint acknowledgement");
   }
   void run() {
+    diagnostic("event loop");
 #ifdef DESKTOP_WIDGETS
     for (auto* w : QApplication::topLevelWidgets())
       if (auto* main = qobject_cast<QMainWindow*>(w)) main_ = main;
@@ -464,6 +478,7 @@ class Workload final : public QObject {
     result["frames"] = frames_;
     result["awake"] = awake_;
     if (scenario_ == "W1") {
+      diagnostic("interaction complete");
       // Wayland may deliver the final output assignment after the first swap.
       result["initialScreen"] = result.value("screen");
       result["initialDpr"] = result.value("dpr");
@@ -475,6 +490,8 @@ class Workload final : public QObject {
       result["height"] = window_->height();
     }
     sendRecord(result);
+    // P1 samples memory before allowing normal shutdown to flush driver caches.
+    if (qEnvironmentVariableIsSet("DESKTOP_ACK") && getchar() == '+') qApp->quit();
   }
 };
 }  // namespace
