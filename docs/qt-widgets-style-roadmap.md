@@ -57,14 +57,37 @@ For gallery experiments, start with a 32 logical pixel standard control,
 against the current 16. Treat these as trial values. Allow larger fonts to
 increase the minimum sizes and avoid applying display scaling twice.
 
-## P2 — Review surfaces and states
+## P2 complete — Toolbar surfaces and states
 
-- Compare the current background with the existing surface token for the
-  toolbar. Try a subtle separator and raised checked state. Keep changes
-  only when controls remain distinct in both light and dark themes.
-- Compare enabled, disabled, hover, pressed, checked and keyboard focus states
-  for labels, arrows and icons. Check disabled color handling before adjusting
-  contrast. Avoid dimming an already disabled icon a second time.
+### Disabled actions and checked fills
+
+Widget polish applied the primary text color to every palette group.
+Disabled tool buttons, combos and embedded combo editors now use
+`textDisabled` for label text. Tool arrows, split menu chevrons and combo
+arrows follow availability. Qt still selects the icon pixmap. A regression
+checks the exact disabled artwork color on ordinary and split buttons.
+
+Pressed and checked actions previously shared `surface`. Using
+`surfaceRaised` for checked actions separates them from idle, hover and
+press in both schemes and leaves the keyboard ring visible. A trial
+toolbar filled with `surface` and a bottom rule lost the pressed fill
+against the bar. Keep the existing background and separator.
+
+The Qt 6.12.1 offscreen fixture passed in Dark and Light with Inter 10
+and 16 pt, both directions and 100%, 125%, 150% and 200% scaling. All
+seven Widgets checks passed. At 100% in isolated X11 sessions, the demo
+and Okular showed stronger checked fills. Okular's disabled View Mode
+label on the welcome screen and Kate's Undo and Redo labels now follow
+their icons. View Mode stayed enabled with a PDF open. Dolphin's toolbar
+crop matched exactly. Local before/after pairs are in
+`build/p2/states-comparison.png` (Inter 10 pt), `build/p2/apps-dark.png`
+and `build/p2/apps-light.png` (application defaults). Each original is
+above its replacement.
+
+Native and container CTest passed all 116 tests. The container format
+check passed. `task check` stopped at clang-tidy on seven findings also
+reproduced on the original style source (implicit conversions in menu-bar
+handling and the complexity of `drawControl()`).
 
 ### Flat toolbar keyboard focus — complete
 

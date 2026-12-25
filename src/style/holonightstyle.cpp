@@ -306,6 +306,22 @@ void makeSplitterHandleTransparent(QSplitterHandle* handle) {
   handle->setAttribute(Qt::WA_OpaquePaintEvent, false);
 }
 
+// Ungrouped role assignments in polish also reset Qt's disabled label colors.
+void applyDisabledLabelColors(const QWidget* widget, QPalette& palette, const Holonight::ColorTokens& tok) {
+  if (qobject_cast<const QToolButton*>(widget) != nullptr || qobject_cast<const QComboBox*>(widget) != nullptr ||
+      isFramelessComboEditor(widget)) {
+    palette.setColor(QPalette::Disabled, QPalette::ButtonText, tok.textDisabled);
+    palette.setColor(QPalette::Disabled, QPalette::Text, tok.textDisabled);
+  }
+}
+
+QColor toolButtonFill(const Holonight::ColorTokens& tok, QStyle::State state, bool checked) {
+  if (checked) {
+    return tok.surfaceRaised;
+  }
+  return state.testFlag(QStyle::State_Sunken) ? tok.surface : tok.surfaceHover;
+}
+
 bool isFlatAutoRaiseToolButton(const QStyleOptionToolButton* option, const QWidget* widget) {
   if ((option->features & QStyleOptionToolButton::MenuButtonPopup) != 0U) {
     return false;
@@ -409,6 +425,7 @@ void HoloniightStyle::polish(QWidget* widget) {
   palette.setColor(QPalette::Text, tok.textPrimary);
   palette.setColor(QPalette::Button, tok.surfaceRaised);
   palette.setColor(QPalette::ButtonText, tok.textPrimary);
+  applyDisabledLabelColors(widget, palette, tok);
   palette.setColor(QPalette::Highlight, tok.primary);
   palette.setColor(QPalette::HighlightedText, tok.onPrimary);
   if (usesItemSelection(widget)) {
@@ -587,7 +604,7 @@ void HoloniightStyle::drawPanelToolButtonImpl(const QStyleOption* option, QPaint
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(Qt::NoPen);
-    painter->setBrush((pressed || checked) ? tok.surface : tok.surfaceHover);
+    painter->setBrush(toolButtonFill(tok, option->state, checked));
     const QRectF panel_rect = option->rect.adjusted(1, 1, -1, -1);
     painter->drawRoundedRect(panel_rect, controlRadius(panel_rect), controlRadius(panel_rect));
     painter->restore();
@@ -1161,6 +1178,12 @@ void HoloniightStyle::drawPrimitive(PrimitiveElement element, const QStyleOption
                                     const QWidget* widget) const {
   const auto& tok = tokens();
 
+  const auto drawArrow = [&](ArrowDirection direction) {
+    const bool disabledTool =
+        !option->state.testFlag(State_Enabled) && qobject_cast<const QToolButton*>(widget) != nullptr;
+    paintArrow(painter, option->rect, direction, disabledTool ? tok.textDisabled : tok.textPrimary);
+  };
+
   switch (element) {
     case PE_IndicatorCheckBox:
     case PE_IndicatorItemViewItemCheck:
@@ -1300,16 +1323,16 @@ void HoloniightStyle::drawPrimitive(PrimitiveElement element, const QStyleOption
     }
 
     case PE_IndicatorArrowDown:
-      paintArrow(painter, option->rect, ArrowDirection::Down, tok.textPrimary);
+      drawArrow(ArrowDirection::Down);
       return;
     case PE_IndicatorArrowUp:
-      paintArrow(painter, option->rect, ArrowDirection::Up, tok.textPrimary);
+      drawArrow(ArrowDirection::Up);
       return;
     case PE_IndicatorArrowLeft:
-      paintArrow(painter, option->rect, ArrowDirection::Left, tok.textPrimary);
+      drawArrow(ArrowDirection::Left);
       return;
     case PE_IndicatorArrowRight:
-      paintArrow(painter, option->rect, ArrowDirection::Right, tok.textPrimary);
+      drawArrow(ArrowDirection::Right);
       return;
 
     case PE_IndicatorBranch: {
@@ -1433,7 +1456,7 @@ void HoloniightStyle::drawComplexControl(ComplexControl control, const QStyleOpt
       const QRectF frame_rect = opt->rect.adjusted(borderWidth, borderWidth, -borderWidth, -borderWidth);
       painter->drawRoundedRect(frame_rect, controlRadius(frame_rect), controlRadius(frame_rect));
       const QRect arrowRect = subControlRect(CC_ComboBox, opt, SC_ComboBoxArrow, widget);
-      paintArrow(painter, arrowRect, ArrowDirection::Down, tok.textPrimary);
+      paintArrow(painter, arrowRect, ArrowDirection::Down, enabled ? tok.textPrimary : tok.textDisabled);
       painter->restore();
       return;
     }
@@ -1667,7 +1690,7 @@ void HoloniightStyle::drawToolButtonImpl(const QStyleOption* option, QPainter* p
     painter->save();
     painter->setClipRect(rect, Qt::IntersectClip);
     painter->setPen(Qt::NoPen);
-    painter->setBrush(partChecked || pressed ? tok.surface : tok.surfaceHover);
+    painter->setBrush(toolButtonFill(tok, opt->state, partChecked));
     painter->drawRoundedRect(panel_rect, controlRadius(panel_rect), controlRadius(panel_rect));
     painter->restore();
   };
@@ -1689,7 +1712,8 @@ void HoloniightStyle::drawToolButtonImpl(const QStyleOption* option, QPainter* p
     const int divider = opt->direction == Qt::RightToLeft ? menuRect.right() : menuRect.left();
     painter->setPen(QPen{tok.borderPassive, 1});
     painter->drawLine(divider, opt->rect.top() + 3, divider, opt->rect.bottom() - 3);
-    paintArrow(painter, menuRect, ArrowDirection::Down, tok.textPrimary);
+    paintArrow(painter, menuRect, ArrowDirection::Down,
+               opt->state.testFlag(State_Enabled) ? tok.textPrimary : tok.textDisabled);
   }
   painter->restore();
   QStyleOptionToolButton label = *opt;

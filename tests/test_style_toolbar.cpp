@@ -76,6 +76,125 @@ class ToolbarTest : public testing::TestWithParam<int> {
   }
 };
 
+// Search the rendered ink in device pixels, allowing for antialiased edges.
+bool containsInk(const QImage& image, const QRect& logical, const QColor& ink) {
+  const auto scale = image.devicePixelRatio();
+  const auto area = QRect(logical.topLeft() * scale, logical.size() * scale).intersected(image.rect());
+  for (int row = area.top(); row <= area.bottom(); ++row) {
+    for (int column = area.left(); column <= area.right(); ++column) {
+      const auto pixel = image.pixelColor(column, row);
+      if (qAbs(pixel.red() - ink.red()) <= 5 && qAbs(pixel.green() - ink.green()) <= 5 &&
+          qAbs(pixel.blue() - ink.blue()) <= 5) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+TEST_P(ToolbarTest, LabelsAndArrowsFollowAvailability) {
+  bar.setPalette(style.standardPalette());
+  next.setAutoRaise(true);
+  next.setChecked(false);
+  zoom.setEditable(false);
+  const auto tok = Holonight::ThemeResolver::resolve(Holonight::sharedAppearanceReader()->appearance());
+  for (auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+    SCOPED_TRACE(direction);
+    next.setArrowType(Qt::NoArrow);
+    layout(direction);
+    go.setFocus();
+    const auto opt = split.option();
+    const auto main = style.subControlRect(QStyle::CC_ToolButton, &opt, QStyle::SC_ToolButton, &split);
+    const auto menuPart = style.subControlRect(QStyle::CC_ToolButton, &opt, QStyle::SC_ToolButtonMenu, &split);
+    QStyleOptionComboBox combo;
+    combo.initFrom(&zoom);
+    const auto fieldPart = style.subControlRect(QStyle::CC_ComboBox, &combo, QStyle::SC_ComboBoxEditField, &zoom);
+    const auto arrow = style.subControlRect(QStyle::CC_ComboBox, &combo, QStyle::SC_ComboBoxArrow, &zoom);
+    for (bool enabled : {true, false}) {
+      SCOPED_TRACE(enabled);
+      next.setEnabled(enabled);
+      split.setEnabled(enabled);
+      zoom.setEnabled(enabled);
+      const auto ink = enabled ? tok.textPrimary : tok.textDisabled;
+      next.setArrowType(Qt::NoArrow);
+      EXPECT_TRUE(containsInk(next.grab().toImage(), next.rect(), ink));
+      const auto button = split.grab().toImage();
+      EXPECT_TRUE(containsInk(button, main, ink));
+      EXPECT_TRUE(containsInk(button, menuPart, ink));
+      const auto box = zoom.grab().toImage();
+      EXPECT_TRUE(containsInk(box, fieldPart, ink));
+      EXPECT_TRUE(containsInk(box, arrow, ink));
+      for (auto type : {Qt::UpArrow, Qt::DownArrow, Qt::LeftArrow, Qt::RightArrow}) {
+        next.setArrowType(type);
+        EXPECT_TRUE(containsInk(next.grab().toImage(), next.rect(), ink)) << type;
+      }
+    }
+  }
+}
+
+TEST_P(ToolbarTest, EditableComboUsesDisabledText) {
+  for (auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+    layout(direction);
+    go.setFocus();
+    for (bool enabled : {true, false}) {
+      zoom.setEnabled(enabled);
+      const auto group = enabled ? QPalette::Active : QPalette::Disabled;
+      const auto ink = style.standardPalette().color(group, QPalette::Text);
+      EXPECT_TRUE(containsInk(zoom.lineEdit()->grab().toImage(), zoom.lineEdit()->rect(), ink));
+    }
+  }
+}
+
+TEST_P(ToolbarTest, CheckedFillRemainsDistinctWithKeyboardFocus) {
+  const auto tok = Holonight::ThemeResolver::resolve(Holonight::sharedAppearanceReader()->appearance());
+  next.setAutoRaise(true);
+  for (auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+    layout(direction);
+    auto opt = next.option();
+    const auto fill = [&](QStyle::State state) {
+      opt.state = state | QStyle::State_Enabled | QStyle::State_AutoRaise;
+      QImage image(opt.rect.size() * next.devicePixelRatioF(), QImage::Format_ARGB32_Premultiplied);
+      image.setDevicePixelRatio(next.devicePixelRatioF());
+      image.fill(tok.background);
+      QPainter painter(&image);
+      style.drawComplexControl(QStyle::CC_ToolButton, &opt, &painter, &next);
+      painter.end();
+      return image.pixelColor(QPoint(opt.rect.center().x(), 4) * image.devicePixelRatio());
+    };
+    EXPECT_EQ(fill(QStyle::State_None), tok.background);
+    EXPECT_EQ(fill(QStyle::State_MouseOver), tok.surfaceHover);
+    EXPECT_EQ(fill(QStyle::State_Sunken), tok.surface);
+    EXPECT_EQ(fill(QStyle::State_On), tok.surfaceRaised);
+    EXPECT_EQ(fill(QStyle::State_On | QStyle::State_HasFocus | QStyle::State_KeyboardFocusChange), tok.surfaceRaised);
+  }
+}
+
+TEST_P(ToolbarTest, DisabledIconUsesQtPixmapUnmodified) {
+  QIcon icon;
+  QPixmap tile(16, 16);
+  tile.fill(Qt::green);
+  icon.addPixmap(tile, QIcon::Normal);
+  tile.fill(Qt::magenta);
+  icon.addPixmap(tile, QIcon::Disabled);
+  for (auto* tool : {&next, &split}) {
+    tool->setIcon(icon);
+    tool->setIconSize(tile.size());
+    tool->setToolButtonStyle(Qt::ToolButtonIconOnly);
+  }
+  for (auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+    layout(direction);
+    for (auto* tool : {&next, &split}) {
+      for (bool enabled : {true, false}) {
+        tool->setEnabled(enabled);
+        const auto opt = tool->option();
+        const auto main = style.subControlRect(QStyle::CC_ToolButton, &opt, QStyle::SC_ToolButton, tool);
+        const auto image = tool->grab().toImage();
+        EXPECT_EQ(image.pixelColor(main.center() * image.devicePixelRatio()), enabled ? Qt::green : Qt::magenta);
+      }
+    }
+  }
+}
+
 TEST_P(ToolbarTest, PreferredSizesFitContents) {
   for (auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
     SCOPED_TRACE(direction);
