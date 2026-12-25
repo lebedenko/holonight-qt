@@ -65,8 +65,23 @@ increase the minimum sizes and avoid applying display scaling twice.
 - Compare enabled, disabled, hover, pressed, checked and keyboard focus states
   for labels, arrows and icons. Check disabled color handling before adjusting
   contrast. Avoid dimming an already disabled icon a second time.
-- Verify focus cues remain visible on flat auto-raise buttons. Review existing
-  tests for intentionally transparent panels before changing their behavior.
+
+### Flat toolbar keyboard focus — complete
+
+Qt 6.12.1 sets both `State_HasFocus` and `State_KeyboardFocusChange` on Tab
+and Backtab. A click that transfers focus sets only the first of those flags.
+Clicking the current keyboard target can retain both. The style now follows
+Qt's indication. Enabled flat auto-raise tools get one rounded `borderFocus`
+ring over the existing idle, hovered, pressed or checked state. The idle
+panel remains transparent. Ordinary and split tools keep their prior outline.
+
+The toolbar fixture passed in HoloNight Dark and Light with Inter 10 and
+16 pt, both layout directions and 100%, 125%, 150% and 200% scaling.
+It covers Tab, Space, Backtab, pointer focus and disabled tools. Local crops
+in `build/p2/comparison.png` show before and after side by side at 10 pt
+and 100%, dark above light. Startup toolbar crops matched pixel for pixel
+in the Widgets demo, Okular (welcome and PDF), Dolphin and Kate in isolated
+dark sessions at 100%.
 
 ## P3 — Keep regression coverage representative
 

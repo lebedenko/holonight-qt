@@ -1653,7 +1653,7 @@ void HoloniightStyle::drawToolButtonImpl(const QStyleOption* option, QPainter* p
   const bool pressed = (opt->state & State_Sunken) != 0U;
   const bool checked = (opt->state & State_On) != 0U;
   const bool focused = (opt->state & State_HasFocus) != 0U;
-  const bool idleFlatAutoRaise = isFlatAutoRaiseToolButton(opt, widget) && !hovered && !pressed && !checked;
+  const bool flat = isFlatAutoRaiseToolButton(opt, widget);
 
   const bool split = opt->features.testFlag(QStyleOptionToolButton::MenuButtonPopup);
   // Use the same mirrored subcontrols as Fusion's hit test and QToolButton's popup handling.
@@ -1676,10 +1676,13 @@ void HoloniightStyle::drawToolButtonImpl(const QStyleOption* option, QPainter* p
     drawPart(menuRect, opt->activeSubControls.testFlag(SC_ToolButtonMenu), false);
   }
 
-  if (focused && !idleFlatAutoRaise) {
-    painter->setPen(QPen{tok.borderFocus, 1, Qt::DashLine});
+  const bool keyboardFocus = opt->state.testFlag(State_Enabled) && opt->state.testFlag(State_KeyboardFocusChange);
+  if (focused && (!flat || keyboardFocus)) {
+    // Keep the solid keyboard ring inside the flat panel, aligned to pixel edges at 1x.
+    const QRectF ring = flat ? panel_rect.adjusted(0.5, 0.5, -0.5, -0.5) : panel_rect;
+    painter->setPen(QPen{tok.borderFocus, 1, flat ? Qt::SolidLine : Qt::DashLine});
     painter->setBrush(Qt::NoBrush);
-    painter->drawRoundedRect(panel_rect, controlRadius(panel_rect), controlRadius(panel_rect));
+    painter->drawRoundedRect(ring, controlRadius(ring), controlRadius(ring));
   }
 
   if (split) {

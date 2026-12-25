@@ -2,6 +2,8 @@
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
 #include "../style/holonightstyle.h"
+#include "appearance_runtime.h"
+#include "themeresolver.h"
 
 #include <QComboBox>
 #include <QLineEdit>
@@ -109,6 +111,60 @@ TEST_P(ToolbarTest, PreferredSizesFitContents) {
       EXPECT_GE(main.width(), tool->fontMetrics().horizontalAdvance(tool->text()));
       EXPECT_GE(main.height(), tool->fontMetrics().height());
     }
+  }
+}
+
+TEST_P(ToolbarTest, FlatFocusFollowsKeyboardNavigation) {
+  next.setAutoRaise(true);
+  next.setFocusPolicy(Qt::StrongFocus);
+  split.setFocusPolicy(Qt::StrongFocus);
+  const auto focus = Holonight::ThemeResolver::resolve(Holonight::sharedAppearanceReader()->appearance()).borderFocus;
+  const auto hasRing = [&] {
+    QImage image(next.size(), QImage::Format_ARGB32_Premultiplied);
+    image.fill(Qt::transparent);
+    next.render(&image);
+    return image.pixelColor(image.width() / 2, 1) == focus;
+  };
+
+  for (auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+    SCOPED_TRACE(direction);
+    next.setChecked(false);
+    layout(direction);
+    go.setFocus();
+    QTest::keyClick(&go, Qt::Key_Tab);
+    ASSERT_TRUE(next.hasFocus());
+    EXPECT_TRUE(next.option().state.testFlag(QStyle::State_KeyboardFocusChange));
+    EXPECT_TRUE(hasRing());
+
+    QTest::keyPress(&next, Qt::Key_Space);
+    EXPECT_TRUE(next.isDown());
+    EXPECT_TRUE(hasRing());
+    QTest::keyRelease(&next, Qt::Key_Space);
+    EXPECT_TRUE(next.isChecked());
+    EXPECT_TRUE(hasRing());
+
+    QTest::keyClick(&next, Qt::Key_Tab);
+    ASSERT_TRUE(split.hasFocus());
+    EXPECT_FALSE(hasRing());
+    QTest::keyClick(&split, Qt::Key_Backtab);
+    ASSERT_TRUE(next.hasFocus());
+    EXPECT_TRUE(hasRing());
+
+    // A click on an already focused widget need not change Qt's focus reason.
+    QTest::keyClick(&next, Qt::Key_Tab);
+    ASSERT_TRUE(split.hasFocus());
+    QTest::mouseClick(bar.windowHandle(), Qt::LeftButton, Qt::NoModifier, next.geometry().center());
+    EXPECT_TRUE(next.hasFocus());
+    EXPECT_FALSE(next.isChecked());
+    EXPECT_FALSE(next.option().state.testFlag(QStyle::State_KeyboardFocusChange));
+    EXPECT_FALSE(hasRing());
+
+    next.setDisabled(true);
+    go.setFocus();
+    QTest::keyClick(&go, Qt::Key_Tab);
+    EXPECT_TRUE(split.hasFocus());
+    EXPECT_FALSE(hasRing());
+    next.setEnabled(true);
   }
 }
 

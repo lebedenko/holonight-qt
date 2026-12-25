@@ -441,6 +441,27 @@ TEST_F(DrawComplexTest, FlatFocusedAutoRaiseToolButtonDoesNotPaintBorder) {
   EXPECT_EQ(image.pixel(1, image.height() / 2), background);
 }
 
+TEST_F(DrawComplexTest, FlatKeyboardFocusPaintsOnlyOneRingWhenEnabled) {
+  QImage image{40, 24, QImage::Format_ARGB32_Premultiplied};
+  QStyleOptionToolButton opt;
+  opt.rect = image.rect();
+  opt.subControls = QStyle::SC_ToolButton;
+  opt.state = QStyle::State_AutoRaise | QStyle::State_HasFocus | QStyle::State_KeyboardFocusChange;
+  for (const bool enabled : {false, true}) {
+    opt.state.setFlag(QStyle::State_Enabled, enabled);
+    image.fill(Qt::transparent);
+    QPainter painter(&image);
+    style_.drawComplexControl(QStyle::CC_ToolButton, &opt, &painter);
+    painter.end();
+
+    for (int y = 0; y < image.height(); ++y) {
+      const bool edge = y == 1 || y == image.height() - 2;
+      EXPECT_EQ(qAlpha(image.pixel(image.width() / 2, y)) != 0, enabled && edge) << y;
+    }
+    EXPECT_EQ(image.pixel(1, 1), 0U);
+  }
+}
+
 TEST_F(DrawComplexTest, FocusedNonFlatToolButtonKeepsFocusBorder) {
   constexpr QRgb background = qRgb(12, 34, 56);
   QImage image = QImage{40, 24, QImage::Format_ARGB32_Premultiplied};
