@@ -238,6 +238,7 @@ def prepare(directory, mode, scene, case, kind, smoke, desktop):
             "PERF_MATCHED",
             "PERF_PLUGIN_APPLICATION",
             "PERF_LATE_RESOURCE",
+            "PERF_RESTORE_STYLE",
             "PERF_DISCOVERY_PLUGIN",
         ):
             env.pop(key, None)

@@ -171,14 +171,15 @@ def validate_inventory(inventory, allowed):
         )
 
 
-def origins(paths, prefix, app, case, inventory):
-    validate_plugins(paths, prefix, app, case)
+def origins(paths, prefix, app, case, inventory, *, split=False):
+    validate_plugins(paths, prefix, app, case, split=split)
     for path in paths:
         if path == "/usr/lib/libholonight_config.so":
             continue
         relative = Path(path).relative_to(Path(prefix).parent)
         if str(relative) not in inventory or not (
-            relative.parent == Path("lib")
+            (split and str(relative) == "lib/qt6/split/platformthemes/libqholonight.so")
+            or relative.parent == Path("lib")
             or str(relative).startswith(("lib/qt6/qml/Holonight/", "lib/qt6/plugins/"))
         ):
             raise ValueError(f"Unexpected library {path}")

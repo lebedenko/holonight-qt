@@ -12,13 +12,14 @@ from footprint_report import origins, validate_inventory
 CONDITIONS = ("cold", "warm")
 
 
-def schedule(smoke, builds):
+def schedule(smoke, builds, widgets_only=False):
     matched = len(builds) == 2
     cases = ["C"] if matched else list(CASES)
     for turn in range(1 if smoke else 2):
         for index in range(-1, 1 if smoke else 20):
-            order = cases[index % len(cases):] + cases[:index % len(cases)]
-            for app in APPS:
+            shift = index % len(cases)
+            order = cases[shift:] + cases[:shift]
+            for app in ("widgets",) if widgets_only else APPS:
                 for cache in CONDITIONS:
                     if index == -1 and cache == "cold":
                         continue
@@ -30,13 +31,14 @@ def schedule(smoke, builds):
 
 def sample(meta, row, displays):
     app, case, build = row["app"], row["case"], row["build"]
-    origins(row["plugins"], meta["prefixes"][build], app, case, meta["files"][build])
+    origins(row["plugins"], meta["prefixes"][build], app, case, meta["files"][build],
+            split=meta.get("split_candidate", False) and build == "candidate")
     if row["style"].lower() != ("holonight" if case == "C" else "fusion"):
         raise ValueError("Wrong style")
     native = meta["platform"] == "wayland"
     if (row["platform"] != meta["platform"] or row["dpr"] != meta["scale"]
             or row["initialDpr"] != row["dpr"] or row["initialScreen"] != row["screen"]
-            or min(row["width"], row["height"]) <= 0):
+            or not all(math.isfinite(row[k]) and row[k] > 0 for k in ("width", "height", "hz", "dpr"))):
         raise ValueError("Wrong or changing display")
     if native and (row["screen"] != meta["output"]["name"]
                    or not math.isclose(row["hz"], meta["output"]["refresh"], abs_tol=.05)
@@ -62,9 +64,11 @@ def sample(meta, row, displays):
 def regenerate(directory):
     meta = json.loads((directory / "metadata.json").read_text())
     validate_inventory(meta["files"], meta["changed"])
+    if set(meta["prefixes"]) != set(meta["files"]):
+        raise ValueError("Missing build inventory")
     if not meta.get("complete"):
         raise ValueError("Unfinished measurement")
-    jobs = list(schedule(meta["smoke"], list(meta["prefixes"])))
+    jobs = list(schedule(meta["smoke"], list(meta["prefixes"]), meta.get("widgets_only", False)))
     rows = [json.loads(line) for line in (directory / "samples.jsonl").read_text().splitlines()]
     groups = defaultdict(lambda: defaultdict(list))
     displays = {}

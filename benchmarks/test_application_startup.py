@@ -8,6 +8,7 @@ from unittest.mock import patch
 
 import application_startup as driver
 from desktop_report import sequence
+from startup_diagnostics import verify_cache
 from startup_report import regenerate, sample, schedule
 from test_desktop import paths
 
@@ -89,3 +90,54 @@ class Startup(unittest.TestCase):
             data.write_text(data.read_text().splitlines()[0])
             with self.assertRaises(ValueError):
                 regenerate(root)
+
+    def test_cache_trace(self):
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            log = root / "files.log"
+            log.write_text(f'open("{d}/probe/driver/GLCache/a")\n'
+                           f'open("{d}/probe/app/qtpipelinecache-x86/b")')
+            verify_cache(root, True)
+            log.write_text('open("/home/user/.cache/app/qmlcache/a")')
+            with self.assertRaises(ValueError):
+                verify_cache(root, False)
+            log.write_text("")
+            with self.assertRaises(ValueError):
+                verify_cache(root, True)
+
+    def test_matched(self):
+        with TemporaryDirectory() as d:
+            root = Path(d)
+            builds = ["baseline", "candidate"]
+            files = {b: self.meta["files"]["reference"].copy() for b in builds}
+            meta = dict(self.meta, files=files, prefixes=dict.fromkeys(builds, "/lib"))
+            (root / "metadata.json").write_text(json.dumps(meta))
+            with (root / "samples.jsonl").open("w") as stream:
+                for job in schedule(True, builds):
+                    row = observation(job)
+                    if job["build"] == "candidate":
+                        row["end"] -= 2
+                    print(json.dumps(row), file=stream)
+            result = regenerate(root)["1/widgets/cold"]["candidate-baseline"]
+            self.assertEqual(result["usable_ms"]["ci95"], [-2, -2])
+            files["candidate"]["bin/changed"] = "new"
+            (root / "metadata.json").write_text(json.dumps(meta))
+            with self.assertRaises(ValueError):
+                regenerate(root)
+
+    def test_split_origins(self):
+        name = "/lib/qt6/split/platformthemes/libqholonight.so"
+        files = dict(self.meta["files"]["reference"])
+        files[name[1:]] = "split"
+        meta = dict(self.meta, files={"candidate": files}, prefixes={"candidate": "/lib"},
+                    split_candidate=True)
+        for job in schedule(True, ["baseline", "candidate"]):
+            if job["build"] != "candidate":
+                continue
+            row = observation(job)
+            with self.assertRaises(ValueError):
+                sample(meta, row, {})
+            if job["app"] == "widgets":
+                row["plugins"].remove("/lib/qt6/plugins/platformthemes/libqholonight.so")
+            row["plugins"].append(name)
+            sample(meta, row, {})

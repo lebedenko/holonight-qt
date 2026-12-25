@@ -64,6 +64,8 @@ int main(int argc, char** argv) {
   if (qEnvironmentVariableIsSet("PERF_LATE_RESOURCE") &&
       !QResource::registerResource(qEnvironmentVariable("PERF_LATE_RESOURCE")))
     qFatal("Invalid late application resource");
+  // Some launchers restore their environment after application construction.
+  if (qEnvironmentVariableIsSet("PERF_RESTORE_STYLE")) qunsetenv("QT_QUICK_CONTROLS_STYLE");
   const auto start = timer.nsecsElapsed();
   QLibrary module(app.applicationDirPath() + "/libsplit_scene.so");
   module.setLoadHints(QLibrary::PreventUnloadHint);

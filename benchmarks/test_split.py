@@ -220,6 +220,18 @@ class SplitTests(unittest.TestCase):
                 records[0]["mapped"][field], records[1]["mapped"][field], field
             )
 
+    def test_restore_style_before_late_load(self):
+        # Explicit selection survives restoration of the launch environment.
+        # The experimental split skips QQuickStyle initialization and loses it.
+        for variant in ("production", self.variant):
+            cmd, env, _ = prepare(self.output, "platform-split", "controls",
+                                  variant + "Explicit", "late", False, False)
+            if self.matched:
+                env["QT_PLUGIN_PATH"] = str(PREFIX / "qt6" / ("prodA" if variant == "production" else "trial"))
+            env.update(PERF_RESTORE_STYLE="1", PERF_SPLIT_INSPECT="1")
+            row = inspect(cmd, env)
+            validate_origins(row, "Fusion" if variant == "split" else "Holonight")
+
     def test_selection(self):
         self.compare("immediate", "delegate", kind="quick")
         self.compare("hybrid", "delegate", kind="hybrid")

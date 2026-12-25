@@ -54,10 +54,12 @@ def schedule(smoke, scenarios):
     return jobs
 
 
-def validate_plugins(paths, prefix, app, case):
+def validate_plugins(paths, prefix, app, case, *, split=False):
     root = Path(prefix)
     wanted = set()
-    if case != "A":
+    if split:
+        wanted.add(root / "qt6/split/platformthemes/libqholonight.so")
+    if case != "A" and (not split or app != "widgets"):
         wanted.add(root / "qt6/plugins/platformthemes/libqholonight.so")
     if app != "widgets":
         wanted.update(
