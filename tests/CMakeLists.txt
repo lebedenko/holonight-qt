@@ -126,6 +126,7 @@ set_property(TEST holonight_style_primitive_tests PROPERTY
 add_executable(holonight_style_complex_tests
     main.cpp
     test_style_drawcomplexcontrol.cpp
+    test_style_menubar.cpp
     test_style_toolbar.cpp
 )
 

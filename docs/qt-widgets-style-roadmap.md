@@ -34,10 +34,22 @@ Input → Feedback latency penalty after menu dismissal on either side of
 the SVG change. Median process CPU rose slightly in both passes. Close
 the dismissal investigation without changing the style.
 
-Next, review menu-bar behavior. Trace duplicate separators
-and highlight overpainting through the proxy style. Evaluate showing mnemonics
-on Alt or keyboard navigation while preserving shortcuts and accessibility
-settings.
+Menu-bar painting is complete. In a Qt 6.12.1 main window, Fusion drew a
+short rule under each idle `CE_MenuBarItem` and painted a square panel over
+the rounded highlight. `CE_MenuBarEmptyArea` drew the full-width rule and
+`CE_ToolBar` added a bright top edge. Neither `PE_PanelMenuBar` nor
+`PE_PanelToolBar` ran in this layout. The empty-area pass now owns one
+continuous separator. Only the adjoining toolbar edge is clipped. Item
+labels still follow `SH_UnderlineShortcut`.
+
+The offscreen menu-bar fixture passed in HoloNight Dark and Light at 100%,
+125%, 150% and 200% with Inter 10 and 16 pt and both layout directions.
+Coverage includes idle, hover, press, open, disabled and keyboard focus,
+Alt and Alt+F, arrows, Escape, focus restoration and literal ampersands.
+The Widgets suites and formatting checks passed. Reviewed the Widgets demo,
+Okular, Dolphin (Ctrl+M) and Kate in isolated dark sessions at 100%.
+Local before/after crops are in `build/menu/comparison.png` (10 pt, 100%,
+dark then light, each pair starting with the original).
 
 For gallery experiments, start with a 32 logical pixel standard control,
 28–30 compact controls, a 40 toolbar, a 32 menu bar, 8 horizontal input padding,

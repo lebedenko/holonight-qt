@@ -22,7 +22,9 @@
 #include <QGraphicsScene>
 #include <QGraphicsView>
 #include <QLineEdit>
+#include <QMainWindow>
 #include <QMenu>
+#include <QMenuBar>
 #include <QPainter>
 #include <QPainterPath>
 #include <QPixmapCache>
@@ -382,6 +384,11 @@ void HoloniightStyle::polish(QWidget* widget) {
     return;
   }
 
+  // Menu bars inherit the window palette. Writing every role here would replace
+  // explicit item colors and pin them across appearance changes.
+  if (qobject_cast<QMenuBar*>(widget)) {
+    return;
+  }
   if (qobject_cast<QMenu*>(widget) != nullptr) {
     widget->setAttribute(Qt::WA_TranslucentBackground);
   }
@@ -647,17 +654,71 @@ void HoloniightStyle::drawControl(ControlElement element, const QStyleOption* op
         return;
       }
       break;
+    case CE_ToolBar: {
+      // Fusion adds a bright top rule. Suppress only the edge shared with our menu bar.
+      const auto* window = widget ? qobject_cast<const QMainWindow*>(widget->parentWidget()) : nullptr;
+      const auto* bar = window ? qobject_cast<const QMenuBar*>(window->menuWidget()) : nullptr;
+      if (!bar || bar->style() != proxy() || !bar->isVisible() || widget->isWindow() ||
+          !option->state.testFlag(State_Horizontal) || widget->y() != bar->geometry().bottom() + 1) {
+        break;
+      }
+      painter->save();
+      painter->setClipRect(option->rect.adjusted(0, 1, 0, 0), Qt::IntersectClip);
+      QProxyStyle::drawControl(element, option, painter, widget);
+      painter->restore();
+      return;
+    }
+    case CE_MenuBarEmptyArea: {
+      // QMenuBar clips this pass to the gaps and margins, including the full bottom edge.
+      QRect edge = option->rect;
+      edge.setTop(edge.bottom());
+      painter->fillRect(edge, option->palette.brush(QPalette::Mid));
+      return;
+    }
     case CE_MenuBarItem: {
-      if ((option->state & (State_Selected | State_Sunken)) != 0U) {
+      const auto* item = qstyleoption_cast<const QStyleOptionMenuItem*>(option);
+      if (item == nullptr) {
+        break;
+      }
+      const bool enabled = item->state.testFlag(State_Enabled);
+      const bool highlighted = enabled && (item->state & (State_Selected | State_Sunken));
+      QPalette palette = item->palette;
+      if (!enabled) {
+        palette.setCurrentColorGroup(QPalette::Disabled);
+        if (!palette.isBrushSet(QPalette::Disabled, QPalette::ButtonText)) {
+          palette.setColor(QPalette::Disabled, QPalette::ButtonText, tokens().textDisabled);
+        }
+      }
+      if (highlighted) {
         painter->save();
         painter->setRenderHint(QPainter::Antialiasing);
         painter->setPen(Qt::NoPen);
-        painter->setBrush(option->palette.color(QPalette::Highlight));
-        const QRectF panel_rect = option->rect.adjusted(1, 1, -1, -1);
-        painter->drawRoundedRect(panel_rect, controlRadius(panel_rect), controlRadius(panel_rect));
+        painter->setBrush(palette.brush(QPalette::Highlight));
+        const QRectF panel = item->rect.adjusted(1, 1, -1, -1);
+        const auto radius = controlRadius(panel);
+        painter->drawRoundedRect(panel, radius, radius);
+        // Alt navigation sets HasFocus on every item, but only the current one is
+        // selected. A sunken item has handed keyboard navigation to its popup.
+        if (item->state.testFlag(State_HasFocus) && !item->state.testFlag(State_Sunken)) {
+          painter->setBrush(Qt::NoBrush);
+          painter->setPen(QPen{tokens().borderFocus, 2});
+          painter->drawRoundedRect(panel, radius, radius);
+        }
         painter->restore();
       }
-      QProxyStyle::drawControl(element, option, painter, widget);
+      // Fusion paints a square panel and an item-local baseline even for idle items.
+      if (!item->icon.isNull()) {
+        const int size = pixelMetric(PM_SmallIconSize, item, widget);
+        const auto rect = alignedRect(item->direction, Qt::AlignCenter, QSize{size, size}, item->rect);
+        item->icon.paint(painter, rect, Qt::AlignCenter, enabled ? QIcon::Normal : QIcon::Disabled);
+      } else {
+        int flags = Qt::AlignCenter | Qt::TextSingleLine | Qt::TextShowMnemonic;
+        if (!proxy()->styleHint(SH_UnderlineShortcut, item, widget)) {
+          flags |= Qt::TextHideMnemonic;
+        }
+        drawItemText(painter, item->rect, flags, palette, enabled, item->text,
+                     highlighted ? QPalette::HighlightedText : QPalette::ButtonText);
+      }
       return;
     }
     case CE_ProgressBar:
