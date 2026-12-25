@@ -75,6 +75,95 @@ only. Compare matched rounds within each pass. Both Quick reference programs
 still load shared HoloNight controls. See the baseline for W1–W8 definitions,
 instrumentation limits and how to interpret scheduler proxies.
 
+## Installed application startup
+
+[P1](sdd/application-startup/README.md) found a 49 ms cold style difference
+in the installed Quick demo. The split platform plugin improved warm Widgets
+medians but failed the second confidence interval and changed late Quick
+style selection. Production remains unchanged. Investigate icon palette
+construction in [P2](performance-roadmap.md#p2--control-and-icon-creation).
+
+Run the installed Widgets demo, Quick demo and controls gallery through
+`perf:application-startup`. The synthetic `perf:startup` task is unchanged.
+Use NumPy and a quiet Labwc Wayland session with one 125% output at 59.997 Hz,
+the GTX 1660 SUPER, `wlr-randr` and `nvidia-smi`. Leave the desktop visible.
+Run each command separately and keep builds, tests and traces outside timing.
+Allow several minutes and hundreds of windows for a full run.
+
+```sh
+task perf:build
+python3 -m unittest discover -s benchmarks
+task perf:application-startup -- --smoke --scale 1.25
+task perf:application-startup -- --smoke
+task perf:application-startup -- --diagnostics
+task perf:application-startup -- --callgrind quick
+task perf:application-startup
+task perf:application-startup -- --report build/perf/startup-<run-id>
+```
+
+Only the native full run supplies timing evidence. Diagnostics use strace,
+readelf and ldd. Inspect `preflight/reference/<case>/<app>/` for the file trace,
+private cache paths, dependency list, loader and QML logs and monotonic probe
+markers. Callgrind uses offscreen software for one application across A/B/C.
+Use `cpu/<case>/inclusive.txt` to locate work, never to estimate Wayland latency.
+
+Keep the printed directory for offline replay. Inspect `metadata.json` and
+`samples.jsonl` before interpreting `report.json`. Each pass/application/cache
+group reports distributions and paired differences. Positive latency differences
+mean slower launches. The interval is in the metric's original units and
+`paired_pct` is the median of round percentages. Discard an entire failed run
+and retain its directory. External window mapping is unavailable on Labwc.
+
+For same-build noise install the unchanged build twice in fresh directories.
+Keep the original untouched. Repeat the comparison with a new candidate
+prefix after rebuilding with the same compiler, settings and dependencies.
+Supply `--changed lib/relative/path.so` once per reviewed library difference.
+The comparison measures C, with the same probes and identical executables.
+
+```sh
+cmake --install build/profile --prefix "$PWD/build/perf/p1-original"
+cmake --install build/profile --prefix "$PWD/build/perf/p1-repeat"
+task perf:application-startup -- --baseline build/perf/p1-original --candidate build/perf/p1-repeat
+```
+
+To reproduce the Widgets diagnostic, copy the original into a fresh prefix
+with only the platform plugin replaced by the benchmark split plugin. This
+layout handles the explicit Widgets case only. Never install it for normal use.
+
+```sh
+python3 - <<'PYTHON'
+from pathlib import Path
+import shutil
+
+root = Path("build/perf")
+target = root / "p1-split"
+shutil.copytree(root / "p1-original", target, ignore=shutil.ignore_patterns("libqholonight.so"))
+shutil.copy2(root / "prefix/lib/qt6/split/platformthemes/libqholonight.so",
+             target / "lib/qt6/plugins/platformthemes")
+PYTHON
+task perf:application-startup -- --baseline build/perf/p1-original --candidate build/perf/p1-split \
+  --widgets-only --changed lib/qt6/plugins/platformthemes/libqholonight.so
+```
+
+For the full split comparison, keep both plugins available so Quick can
+delegate. The runner checks both plugin origins for Quick and only the split
+platform plugin for Widgets. The final test reproduces the late-load style
+difference documented in the [P1 decision](sdd/application-startup/README.md).
+
+```sh
+python3 - <<'PYTHON'
+from pathlib import Path
+import shutil
+
+root = Path("build/perf")
+for name in ("p1-control", "p1-trial"):
+    shutil.copytree(root / "p1-original", root / name)
+    shutil.copytree(root / "prefix/lib/qt6/split", root / name / "lib/qt6/split")
+PYTHON
+task perf:application-startup -- --baseline build/perf/p1-control --candidate build/perf/p1-trial --split-candidate
+python3 benchmarks/test_split.py SplitTests.test_restore_style_before_late_load
+```
+
 ## Desktop memory footprint
 
 [P3](sdd/memory-footprint/README.md) found that bounded SVG reads retained

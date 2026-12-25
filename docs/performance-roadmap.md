@@ -1,6 +1,6 @@
 # Everyday desktop performance roadmap
 
-**P1 application startup is next.** After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
+**P2 control and icon creation is next.** After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
 [P3](sdd/memory-footprint/README.md) reduced the memory retained by cached SVGs.
 Two matched passes saved 6.66 and 9.41 MiB private across the three applications.
 Keep milestone IDs stable and investigate one area at a time.
@@ -9,8 +9,8 @@ Keep milestone IDs stable and investigate one area at a time.
 |---|---|---|
 | P0 complete | Representative workloads | Establish the cost attributable to HoloNight |
 | P3 complete | Memory footprint | Compact retained SVG buffers |
-| P1 next | Application startup | Shorten the wait for a usable window |
-| P2 | Control and icon creation | Make everyday interfaces cheaper to construct |
+| P1 complete | Application startup | Preserve style selection and retain the installed launch benchmark |
+| P2 next | Control and icon creation | Make everyday interfaces cheaper to construct |
 | P4 | Interaction | Keep navigation, scrolling, resizing and animations smooth |
 | P5 | Idle resources | Reduce background CPU use and wakeups |
 | P6 | Object lifecycle | Prevent overhead from accumulating during long sessions |
@@ -26,13 +26,18 @@ Keep appearance fixed. Live switching remains deferred.
 
 ## P1 — Application startup
 
-Separate cold and warm launches. Trace platform theme initialization,
-dependency loading, appearance configuration, palette setup, QML engine
-and style initialization, then first window construction and presentation.
-Keep [discovery optimization](sdd/platform-discovery-affinity/README.md)
-suspended unless new evidence shows a meaningful recoverable cost.
+The [Labwc startup study](sdd/application-startup/README.md) measured a
+49 ms cold Quick style difference in both passes. The experimental dependency
+split accelerated Widgets but changed the style of a late Quick load.
+Keep production selection unchanged and [discovery replacement](sdd/platform-discovery-affinity/README.md)
+suspended. Use [installed startup](performance.md#installed-application-startup)
+to check future changes.
 
 ## P2 — Control and icon creation
+
+Start with repeated theme resolution and palette construction under
+`HnIconPalette::colors()`. Confirm the frequency and native cost before
+changing caching or invalidation.
 
 Measure standard Qt Quick Controls and shared HoloNight controls, including
 repeated creation of menus, dialogs and delegates. Check unnecessary objects,
