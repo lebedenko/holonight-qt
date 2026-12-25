@@ -106,6 +106,29 @@ and 100%, dark above light. Startup toolbar crops matched pixel for pixel
 in the Widgets demo, Okular (welcome and PDF), Dolphin and Kate in isolated
 dark sessions at 100%.
 
+### Menu-bar and toolbar acceptance
+
+The style now paints menu-bar items and adjoining toolbars in private
+helpers. Focused clang-tidy passed for the style and menu-bar fixture,
+including the 25-point complexity limit for `drawControl()`. The fixture
+checks that a one-pixel gap, a hidden menu bar or a different style
+restores Fusion's top rule. A shared edge leaves the rest of the toolbar
+unchanged.
+
+On Qt 6.12.1, all 29 focused tests passed at each combination of Dark
+and Light with 100%, 125%, 150% and 200% scaling. The menu-bar and
+toolbar fixtures exercised Inter 10 and 16 pt in both layout directions.
+All 32 before/after crops of the combined controls matched pixel for
+pixel (`build/gate/matrix/`). The same held for the top of each window
+in isolated X11 sessions at 100% with application fonts in both schemes
+(`build/gate/before-*` and `build/gate/after-*`). These covered the
+Widgets demo, Okular welcome screen and open PDF, Dolphin and Kate.
+
+All seven Widgets checks passed. The first container run exposed one
+more short loop name in the flat toolbar focus test. After renaming it,
+`task test` and `task check` both passed all 116 tests. The container
+also passed formatting, clang-tidy, QML checks and REUSE lint.
+
 ## P3 — Keep regression coverage representative
 
 The P1 fixture in `tests/test_style_toolbar.cpp` combines editable zoom,

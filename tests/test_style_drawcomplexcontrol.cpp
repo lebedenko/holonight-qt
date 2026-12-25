@@ -454,9 +454,9 @@ TEST_F(DrawComplexTest, FlatKeyboardFocusPaintsOnlyOneRingWhenEnabled) {
     style_.drawComplexControl(QStyle::CC_ToolButton, &opt, &painter);
     painter.end();
 
-    for (int y = 0; y < image.height(); ++y) {
-      const bool edge = y == 1 || y == image.height() - 2;
-      EXPECT_EQ(qAlpha(image.pixel(image.width() / 2, y)) != 0, enabled && edge) << y;
+    for (int row = 0; row < image.height(); ++row) {
+      const bool edge = row == 1 || row == image.height() - 2;
+      EXPECT_EQ(qAlpha(image.pixel(image.width() / 2, row)) != 0, enabled && edge) << row;
     }
     EXPECT_EQ(image.pixel(1, 1), 0U);
   }

@@ -21,7 +21,8 @@ class MnemonicStyle : public HoloniightStyle {
 
   int styleHint(StyleHint hint, const QStyleOption* option, const QWidget* widget,
                 QStyleHintReturn* data) const override {
-    return hint == SH_UnderlineShortcut ? underline : HoloniightStyle::styleHint(hint, option, widget, data);
+    return hint == SH_UnderlineShortcut ? static_cast<int>(underline)
+                                        : HoloniightStyle::styleHint(hint, option, widget, data);
   }
 };
 
@@ -65,9 +66,9 @@ TEST_P(MenuBarTest, OneContinuousSeparatorAndRoundedOpenItem) {
     const auto background = bar->palette().color(QPalette::Window);
     const auto idle = bar->grab().toImage();
     const auto scale = idle.devicePixelRatio();
-    for (int x = 0; x < idle.width(); ++x) {
-      ASSERT_EQ(idle.pixelColor(x, idle.height() - 1), bar->palette().color(QPalette::Mid));
-      ASSERT_EQ(idle.pixelColor(x, qFloor(rect.bottom() * scale)), background);
+    for (int column = 0; column < idle.width(); ++column) {
+      ASSERT_EQ(idle.pixelColor(column, idle.height() - 1), bar->palette().color(QPalette::Mid));
+      ASSERT_EQ(idle.pixelColor(column, qFloor(rect.bottom() * scale)), background);
     }
     // The adjoining toolbar must not add Fusion's bright rule below the separator.
     const auto rows = window.grab().toImage();
@@ -80,6 +81,45 @@ TEST_P(MenuBarTest, OneContinuousSeparatorAndRoundedOpenItem) {
               bar->palette().color(QPalette::Highlight));
     QTest::keyClick(file, Qt::Key_Escape);
     QTest::keyClick(bar, Qt::Key_Escape);
+  }
+}
+
+TEST_P(MenuBarTest, ToolbarRuleRequiresAdjacentVisibleMatchingMenuBar) {
+  MnemonicStyle otherStyle;
+  for (auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+    window.setLayoutDirection(direction);
+    QApplication::processEvents();
+    const int adjacent = bar->geometry().bottom() + 1;
+    ASSERT_EQ(tools->y(), adjacent);
+    QStyleOptionToolBar option;
+    option.initFrom(tools);
+    option.state |= QStyle::State_Horizontal;
+    option.toolBarArea = Qt::TopToolBarArea;
+    const auto render = [&](const QStyle* renderer) {
+      QImage image(option.rect.size(), QImage::Format_ARGB32_Premultiplied);
+      image.fill(Qt::transparent);
+      QPainter painter(&image);
+      renderer->drawControl(QStyle::CE_ToolBar, &option, &painter, tools);
+      painter.end();
+      return image;
+    };
+
+    const auto fusion = render(style.baseStyle());
+    const auto joined = render(&style);
+    ASSERT_NE(joined, fusion);
+    const auto belowEdge = option.rect.adjusted(0, 1, 0, 0);
+    EXPECT_EQ(joined.copy(belowEdge), fusion.copy(belowEdge));
+
+    tools->move(tools->x(), adjacent + 1);
+    EXPECT_EQ(render(&style), fusion);
+    tools->move(tools->x(), adjacent);
+    bar->setStyle(&otherStyle);
+    EXPECT_EQ(render(&style), fusion);
+    bar->setStyle(&style);
+    bar->hide();
+    tools->move(tools->x(), bar->geometry().bottom() + 1);
+    EXPECT_EQ(render(&style), fusion);
+    bar->show();
   }
 }
 

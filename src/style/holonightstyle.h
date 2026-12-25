@@ -50,6 +50,8 @@ class HoloniightStyle : public QProxyStyle {
  private:
   bool drawShapedFrameImpl(const QStyleOption* option, QPainter* painter) const;
   bool drawMenuItemImpl(const QStyleOption* option, QPainter* painter, const QWidget* widget) const;
+  bool drawToolBarImpl(const QStyleOption* option, QPainter* painter, const QWidget* widget) const;
+  bool drawMenuBarItemImpl(const QStyleOption* option, QPainter* painter, const QWidget* widget) const;
   void drawPanelToolButtonImpl(const QStyleOption* option, QPainter* painter, const QWidget* widget) const;
   void drawFrameImpl(const QStyleOption* option, QPainter* painter, const QWidget* widget) const;
   [[nodiscard]] static QRect scrollBarGrooveRect(QRect rect, bool horizontal);
