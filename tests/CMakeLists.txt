@@ -126,6 +126,7 @@ set_property(TEST holonight_style_primitive_tests PROPERTY
 add_executable(holonight_style_complex_tests
     main.cpp
     test_style_drawcomplexcontrol.cpp
+    test_style_toolbar.cpp
 )
 
 set_target_properties(holonight_style_complex_tests PROPERTIES AUTOMOC ON)
@@ -135,6 +136,7 @@ target_include_directories(holonight_style_complex_tests PRIVATE
 )
 
 target_link_libraries(holonight_style_complex_tests PRIVATE
+    Qt6::Test
     holonight_style_impl
     holonight_theme
     holonight_theme_catalog

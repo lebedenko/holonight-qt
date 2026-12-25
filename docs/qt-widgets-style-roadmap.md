@@ -1,13 +1,13 @@
 # Qt Widgets style roadmap
 
-Proposed · 2026-12-25 · [Okular findings and reproducer](okular-widget-style-bug.md)
+In progress · 2026-12-25 · [Okular findings and reproducer](okular-widget-style-bug.md)
 
-Start with the reproducible editor defect. Keep later visual refinements in
-separate changes so they can be evaluated across applications. Use the
-existing Widgets style, palette tokens and inherited font. Keep Qt Quick,
-application layouts and icon assets outside this work.
+Keep visual refinements in separate changes so they can be evaluated
+across applications. Use the existing Widgets style, palette tokens and
+inherited font. Keep Qt Quick, application layouts and icon assets outside
+this work.
 
-## P0 — Restore editable combo box geometry and focus
+## P0 complete — Restore editable combo box geometry and focus
 
 - Add a regression using a real editable QComboBox at its size hint. Measure
   the child editor and render focused and unfocused states. Existing minimum
@@ -21,17 +21,23 @@ application layouts and icon assets outside this work.
 
 ## P1 — Align toolbar controls and menu behavior
 
-1. Compare size hints with actual content rectangles for line edits, push
-   buttons, tool buttons and spin boxes. Share existing metric helpers where
-   possible. Use font metrics for minimum size. Check page number and zoom
-   fields side by side. Review checkboxes, radio buttons and tabs only where
-   a measured mismatch remains.
-2. Give split buttons distinct main and menu rectangles for label painting,
-   hit testing, hover and press. Mirror them in right-to-left layouts. Verify
-   that a click on the arrow opens the menu without triggering the main action.
-3. Trace menu and toolbar painting through the proxy style. Avoid duplicate
-   separators and highlight overpainting. Evaluate showing mnemonics on Alt
-   or keyboard navigation while preserving shortcuts and accessibility settings.
+Line edits reserve their horizontal insets at the preferred size. Spin boxes
+measure the frame and stepper column from the edit field. Ordinary push and
+tool buttons already fit their labels at 10 and 16 pt. Review checkboxes,
+radio buttons and tabs only where a measured mismatch remains.
+
+Split buttons paint the label and pointer feedback inside the same mirrored
+rectangles Qt uses for clicks. The main action and menu remain independent.
+
+Defer menu-bar refinements to a separate review. Trace duplicate separators
+and highlight overpainting through the proxy style. Evaluate showing mnemonics
+on Alt or keyboard navigation while preserving shortcuts and accessibility
+settings.
+
+The next
+[performance P4](performance-roadmap.md) experiment compares Widgets W8
+Input → Feedback with and without menu dismissal on matched baseline and
+candidate builds. Measure latency and CPU separately before optimizing.
 
 For gallery experiments, start with a 32 logical pixel standard control,
 28–30 compact controls, a 40 toolbar, a 32 menu bar, 8 horizontal input padding,
@@ -52,10 +58,10 @@ increase the minimum sizes and avoid applying display scaling twice.
 
 ## P3 — Keep regression coverage representative
 
-Add a composed Widgets toolbar fixture with editable zoom, page navigation,
-a split button, an ordinary action and a checked tool. Pair geometry and
-interaction assertions with focused crops for visual review. Keep the P0
-regression in the first fix.
+The P1 fixture in `tests/test_style_toolbar.cpp` combines editable zoom,
+page navigation, a split button, an ordinary action and a checked tool.
+Pair its geometry and interaction assertions with focused crops for visual
+review. Retain the P0 caret and focus regression.
 
 | Local check | Acceptance |
 | --- | --- |

@@ -48,6 +48,7 @@ constexpr qreal kRadiusGroove = 3.0;    // progress-bar groove (not a control sh
 
 constexpr int kComboArrowWidth = 20;
 constexpr int kComboInset = 4;
+constexpr int kLineEditInset = 4;
 
 std::optional<QRect> editableComboRect(QStyle::ComplexControl control, const QStyleOptionComplex* option,
                                        QStyle::SubControl subControl) {
@@ -1593,16 +1594,26 @@ void HoloniightStyle::drawToolButtonImpl(const QStyleOption* option, QPainter* p
   const bool focused = (opt->state & State_HasFocus) != 0U;
   const bool idleFlatAutoRaise = isFlatAutoRaiseToolButton(opt, widget) && !hovered && !pressed && !checked;
 
-  QColor bgColor = Qt::transparent;
-  if (pressed || checked) {
-    bgColor = tok.surface;
-  } else if (hovered) {
-    bgColor = tok.surfaceHover;
-  }
-  painter->setPen(Qt::NoPen);
-  painter->setBrush(bgColor);
+  const bool split = opt->features.testFlag(QStyleOptionToolButton::MenuButtonPopup);
+  // Use the same mirrored subcontrols as Fusion's hit test and QToolButton's popup handling.
+  const QRect mainRect = split ? subControlRect(CC_ToolButton, opt, SC_ToolButton, widget) : opt->rect;
+  const QRect menuRect = split ? subControlRect(CC_ToolButton, opt, SC_ToolButtonMenu, widget) : QRect{};
   const QRectF panel_rect = opt->rect.adjusted(1, 1, -1, -1);
-  painter->drawRoundedRect(panel_rect, controlRadius(panel_rect), controlRadius(panel_rect));
+  const auto drawPart = [&](const QRect& rect, bool active, bool partChecked) {
+    if (!partChecked && !(active && (pressed || hovered))) {
+      return;
+    }
+    painter->save();
+    painter->setClipRect(rect, Qt::IntersectClip);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(partChecked || pressed ? tok.surface : tok.surfaceHover);
+    painter->drawRoundedRect(panel_rect, controlRadius(panel_rect), controlRadius(panel_rect));
+    painter->restore();
+  };
+  drawPart(mainRect, !split || opt->activeSubControls.testFlag(SC_ToolButton), checked);
+  if (split) {
+    drawPart(menuRect, opt->activeSubControls.testFlag(SC_ToolButtonMenu), false);
+  }
 
   if (focused && !idleFlatAutoRaise) {
     painter->setPen(QPen{tok.borderFocus, 1, Qt::DashLine});
@@ -1610,14 +1621,19 @@ void HoloniightStyle::drawToolButtonImpl(const QStyleOption* option, QPainter* p
     painter->drawRoundedRect(panel_rect, controlRadius(panel_rect), controlRadius(panel_rect));
   }
 
-  if ((opt->features & QStyleOptionToolButton::MenuButtonPopup) != 0U) {
-    const QRect menuRect = subControlRect(CC_ToolButton, opt, SC_ToolButtonMenu, widget);
+  if (split) {
+    const int divider = opt->direction == Qt::RightToLeft ? menuRect.right() : menuRect.left();
     painter->setPen(QPen{tok.borderPassive, 1});
-    painter->drawLine(menuRect.left(), opt->rect.top() + 3, menuRect.left(), opt->rect.bottom() - 3);
+    painter->drawLine(divider, opt->rect.top() + 3, divider, opt->rect.bottom() - 3);
     paintArrow(painter, menuRect, ArrowDirection::Down, tok.textPrimary);
   }
   painter->restore();
-  drawControl(CE_ToolButtonLabel, opt, painter, widget);
+  QStyleOptionToolButton label = *opt;
+  label.rect = mainRect;
+  if (split && !opt->activeSubControls.testFlag(SC_ToolButton)) {
+    label.state &= ~(State_MouseOver | State_Sunken);
+  }
+  drawControl(CE_ToolButtonLabel, &label, painter, widget);
 }
 
 void HoloniightStyle::drawGroupBoxImpl(const QStyleOption* option, QPainter* painter, const QWidget* widget) const {
@@ -1675,12 +1691,24 @@ QSize HoloniightStyle::sizeFromContents(ContentsType type, const QStyleOption* o
       }
       return {width + kComboArrowWidth + (2 * kComboInset), std::max(size.height() + (2 * kComboInset), 32)};
     }
+    case CT_LineEdit: {
+      QSize hint = QProxyStyle::sizeFromContents(type, option, size, widget);
+      if (!isFramelessComboEditor(widget)) {
+        hint.setWidth(size.width() + (2 * kLineEditInset));
+      }
+      return hint;
+    }
     case CT_SpinBox: {
-      constexpr int arrowWidth = 40;
-      constexpr int hPad = 8;
-      constexpr int vPad = 8;
-      constexpr int minH = 32;
-      return {size.width() + arrowWidth + hPad, (std::max)(size.height() + vPad, minH)};
+      const auto* spin = qstyleoption_cast<const QStyleOptionSpinBox*>(option);
+      if (spin == nullptr) {
+        break;
+      }
+      // Measure the frame and optional stepper column using the actual editor layout.
+      QStyleOptionSpinBox probe = *spin;
+      const int height = std::max(size.height() + 8, 32);
+      probe.rect = QRect{0, 0, size.width() + height, height};
+      const QRect field = subControlRect(CC_SpinBox, &probe, SC_SpinBoxEditField, widget);
+      return {size.width() + probe.rect.width() - field.width() + (2 * kLineEditInset), height};
     }
     default:
       break;
@@ -1696,7 +1724,7 @@ QRect HoloniightStyle::subElementRect(SubElement element, const QStyleOption* op
       if (isFramelessComboEditor(widget)) {
         return option->rect;
       }
-      return option->rect.adjusted(4, 0, -4, 0);
+      return option->rect.adjusted(kLineEditInset, 0, -kLineEditInset, 0);
 
     case SE_RadioButtonIndicator: {
       const int side = pixelMetric(PM_ExclusiveIndicatorWidth, option, widget);
