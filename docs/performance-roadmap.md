@@ -106,6 +106,28 @@ the earlier W8 tail. The experiment does not identify the cause of the
 Navigation versus Input difference or measure on-screen presentation.
 No menu optimization is indicated.
 
+**Widgets modal dialog probe.** A temporary build of the Widgets demo
+timed the Feedback tab's message box with the staged `6bd62da` plugins
+on headless Labwc at 1×. Each pass used three processes per configuration,
+three warm-ups and 20 measured opens per process. The second pass reversed
+the configuration order. The table gives the median of process medians
+in ms for pass one / pass two across 360 measured opens.
+
+| Configuration | Click to Show | Show to end of first dialog paint | OK to return |
+|---|---|---|---|
+| Fusion | 1.20 / 1.19 | 5.06 / 6.00 | 0.35 / 0.35 |
+| Fusion with HoloNight platform theme | 1.71 / 1.73 | 5.28 / 6.89 | 0.35 / 0.36 |
+| HoloNight style and platform theme | 1.82 / 1.83 | 7.11 / 5.77 | 0.36 / 0.35 |
+
+Creation includes button dispatch and setup through delivery of the
+dialog's Show event. First paint includes event-loop waiting and excludes
+presentation. The probe clicked OK 50 ms after paint and excluded that
+delay from dismissal. The platform theme added about 0.5 ms before Show
+in both passes and the style added about 0.1 ms. Paint ordering changed
+between passes and dismissal stayed close. These exploratory runs overlapped
+local builds. Repeat on an idle machine and profile setup before considering
+a production change. Local probe and samples are in `build/p2/modal/`.
+
 Check scrolling and delegate recycling, keyboard focus, hover, press and
 selection feedback, popup transitions, resizing and layout recalculation.
 Measure frame pacing and missed frames on Wayland. Revisit
