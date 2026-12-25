@@ -4,10 +4,13 @@
 #include "../style/holonightstyle.h"
 
 #include <QApplication>
+#include <QComboBox>
 #include <QDockWidget>
+#include <QLineEdit>
 #include <QMainWindow>
 #include <QPainter>
 #include <QPixmap>
+#include <QSpinBox>
 #include <QSplitter>
 #include <QStyleOption>
 #include <QStyleOptionButton>
@@ -34,6 +37,109 @@ QColor pixelColorAfterDrawControl(HoloniightStyle* style, QStyle::ControlElement
   style->drawControl(element, opt, &painter);
   painter.end();
   return image.pixelColor(opt->rect.center());
+}
+
+TEST_F(DrawComplexTest, EditableComboShowsEntireValueAtBothCaretPositions) {
+  for (const int points : {10, 16}) {
+    for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+      for (const bool icon : {false, true}) {
+        SCOPED_TRACE(::testing::Message() << points << " pt, direction " << direction << ", icon " << icon);
+        QComboBox box;
+        box.setStyle(&style_);
+        box.setFont(QFont{"Inter", points});
+        box.setLayoutDirection(direction);
+        box.setEditable(true);
+        auto* edit = box.lineEdit();
+        edit->setStyle(&style_);
+        QPixmap swatch{16, 16};
+        swatch.fill(Qt::black);
+        box.addItem(icon ? QIcon{swatch} : QIcon{}, QStringLiteral("Fit Width"));
+        if (icon) {
+          box.setSizeAdjustPolicy(QComboBox::AdjustToContents);
+        }
+        box.setFixedSize(box.sizeHint());
+        box.show();
+        box.setFocus();
+        QApplication::processEvents();
+        edit->deselect();
+        QStyleOptionFrame frame;
+        frame.initFrom(edit);
+        const QRect contents = style_.subElementRect(QStyle::SE_LineEditContents, &frame, edit);
+        const int advance = edit->fontMetrics().horizontalAdvance(edit->text());
+        EXPECT_EQ(contents, edit->rect());
+        EXPECT_GE(contents.width() - edit->textMargins().left() - edit->textMargins().right(), advance + 5);
+        EXPECT_GE(contents.height(), edit->fontMetrics().height());
+        edit->home(false);
+        box.grab();
+        const int start = edit->inputMethodQuery(Qt::ImCursorRectangle).toRect().center().x();
+        edit->end(false);
+        box.grab();
+        const int end = edit->inputMethodQuery(Qt::ImCursorRectangle).toRect().center().x();
+        EXPECT_NEAR(end - start, advance, 1);
+      }
+    }
+  }
+}
+
+TEST_F(DrawComplexTest, ComboArrowAndFieldDoNotOverlap) {
+  for (const bool editable : {false, true}) {
+    for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+      QStyleOptionComboBox opt;
+      opt.editable = editable;
+      opt.direction = direction;
+      opt.rect = QRect{7, 9, 140, 32};
+      const auto field = style_.subControlRect(QStyle::CC_ComboBox, &opt, QStyle::SC_ComboBoxEditField);
+      const auto arrow = style_.subControlRect(QStyle::CC_ComboBox, &opt, QStyle::SC_ComboBoxArrow);
+      EXPECT_TRUE(opt.rect.contains(field));
+      EXPECT_TRUE(opt.rect.contains(arrow));
+      EXPECT_FALSE(field.intersects(arrow));
+      EXPECT_EQ(arrow.left() < field.left(), direction == Qt::RightToLeft);
+      EXPECT_EQ(style_.hitTestComplexControl(QStyle::CC_ComboBox, &opt, arrow.center()), QStyle::SC_ComboBoxArrow);
+    }
+  }
+}
+
+TEST_F(DrawComplexTest, ComboOwnsTheOnlyEditorOutline) {
+  QComboBox box;
+  box.setStyle(&style_);
+  box.setEditable(true);
+  auto* edit = box.lineEdit();
+  edit->setStyle(&style_);
+  box.resize(box.sizeHint());
+  box.show();
+  box.setFocus();
+  QApplication::processEvents();
+  ASSERT_TRUE(box.hasFocus());
+  const auto focused = box.grab().toImage();
+  box.clearFocus();
+  const auto resting = box.grab().toImage();
+  EXPECT_NE(focused, resting);
+
+  QLineEdit standalone;
+  QSpinBox spin;
+  auto* spinEdit = spin.findChild<QLineEdit*>();
+  ASSERT_NE(spinEdit, nullptr);
+  for (auto* editor : {edit, &standalone, spinEdit}) {
+    for (const bool framed : {false, true}) {
+      editor->setFrame(framed);
+      const bool embedded = editor == edit && !framed;
+      QStyleOptionFrame opt;
+      opt.initFrom(editor);
+      opt.rect = pixmap_.rect();
+      opt.state |= QStyle::State_HasFocus;
+      const auto contents = style_.subElementRect(QStyle::SE_LineEditContents, &opt, editor);
+      EXPECT_EQ(contents, embedded ? opt.rect : opt.rect.adjusted(4, 0, -4, 0));
+      for (const auto primitive : {QStyle::PE_FrameLineEdit, QStyle::PE_PanelLineEdit}) {
+        QImage image{opt.rect.size(), QImage::Format_ARGB32_Premultiplied};
+        image.fill(Qt::transparent);
+        const auto blank = image;
+        QPainter painter{&image};
+        style_.drawPrimitive(primitive, &opt, &painter, editor);
+        painter.end();
+        EXPECT_EQ(image == blank, embedded);
+      }
+    }
+  }
 }
 
 TEST_F(DrawComplexTest, ComboBox_Normal) {

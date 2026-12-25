@@ -16,10 +16,12 @@
 
 #include <QAbstractItemView>
 #include <QApplication>
+#include <QComboBox>
 #include <QDockWidget>
 #include <QFrame>
 #include <QGraphicsScene>
 #include <QGraphicsView>
+#include <QLineEdit>
 #include <QMenu>
 #include <QPainter>
 #include <QPainterPath>
@@ -37,11 +39,45 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <optional>
 
 namespace {
 constexpr qreal kCheckboxRadius = 3.0;  // at the standard 16px indicator size
 constexpr qreal kRadiusTight = 2.0;     // tight radius for item-view selection/focus rings
 constexpr qreal kRadiusGroove = 3.0;    // progress-bar groove (not a control shape)
+
+constexpr int kComboArrowWidth = 20;
+constexpr int kComboInset = 4;
+
+std::optional<QRect> editableComboRect(QStyle::ComplexControl control, const QStyleOptionComplex* option,
+                                       QStyle::SubControl subControl) {
+  if (control != QStyle::CC_ComboBox ||
+      (subControl != QStyle::SC_ComboBoxArrow && subControl != QStyle::SC_ComboBoxEditField)) {
+    return std::nullopt;
+  }
+  const auto* combo = qstyleoption_cast<const QStyleOptionComboBox*>(option);
+  if (combo == nullptr || !combo->editable) {
+    return std::nullopt;
+  }
+  const QRect bounds = combo->rect;
+  const int arrow = std::min(kComboArrowWidth, bounds.width());
+  QRect field = bounds;
+  if (subControl == QStyle::SC_ComboBoxArrow) {
+    field.setLeft(bounds.right() - arrow + 1);
+  } else {
+    field.adjust(kComboInset, kComboInset, -arrow - kComboInset, -kComboInset);
+  }
+  return QStyle::visualRect(combo->direction, bounds, field);
+}
+
+bool isFramelessComboEditor(const QWidget* widget) {
+  const auto* edit = qobject_cast<const QLineEdit*>(widget);
+  if (edit == nullptr || edit->hasFrame()) {
+    return false;
+  }
+  const auto* combo = qobject_cast<const QComboBox*>(edit->parentWidget());
+  return combo != nullptr && combo->lineEdit() == edit;
+}
 
 enum class SurfaceRole : uint8_t {
   Window,
@@ -1093,6 +1129,9 @@ void HoloniightStyle::drawPrimitive(PrimitiveElement element, const QStyleOption
       return;
 
     case PE_FrameLineEdit: {
+      if (isFramelessComboEditor(widget)) {
+        return;
+      }
       const bool focused = (option->state & State_HasFocus) != 0U;
       const qreal borderWidth = 1.0;
       drawInputPanel(painter, option->rect, option->palette.color(QPalette::Base),
@@ -1246,6 +1285,9 @@ void HoloniightStyle::drawPrimitive(PrimitiveElement element, const QStyleOption
       return;
 
     case PE_PanelLineEdit: {
+      if (isFramelessComboEditor(widget)) {
+        return;
+      }
       const bool focused = (option->state & State_HasFocus) != 0U;
       const bool enabled = (option->state & State_Enabled) != 0U;
       const int borderWidth = 1;
@@ -1358,6 +1400,9 @@ QRect HoloniightStyle::scrollBarGrooveRect(QRect rect, bool horizontal) {
 
 QRect HoloniightStyle::subControlRect(ComplexControl control, const QStyleOptionComplex* option, SubControl subControl,
                                       const QWidget* widget) const {
+  if (const auto rect = editableComboRect(control, option, subControl)) {
+    return *rect;
+  }
   if (control == CC_ScrollBar) {
     const auto* opt = qstyleoption_cast<const QStyleOptionSlider*>(option);
     if (opt == nullptr) {
@@ -1613,11 +1658,22 @@ QSize HoloniightStyle::sizeFromContents(ContentsType type, const QStyleOption* o
                                         const QWidget* widget) const {
   switch (type) {
     case CT_ComboBox: {
-      constexpr int arrowWidth = 20;
-      constexpr int hPad = 8;
-      constexpr int vPad = 8;
-      constexpr int minH = 32;
-      return {size.width() + arrowWidth + hPad, (std::max)(size.height() + vPad, minH)};
+      int width = size.width();
+      const auto* combo = qstyleoption_cast<const QStyleOptionComboBox*>(option);
+      if (combo != nullptr && combo->editable) {
+        // Qt can cache the empty hint when installing the editor, before the first item arrives.
+        const auto* box = qobject_cast<const QComboBox*>(widget);
+        if (box != nullptr && box->count() == 0) {
+          width += combo->fontMetrics.averageCharWidth();
+        }
+        // Qt's model hint can be narrower than the editor's text advance. The icon occupies
+        // a leading text margin inside the editor, including Qt's four-pixel gap.
+        const int icon = combo->currentIcon.isNull() ? 0 : combo->iconSize.width() + 4;
+        width = std::max(width, combo->fontMetrics.horizontalAdvance(combo->currentText) + icon);
+        // QLineEdit keeps two pixels on either side of the text, plus room for the caret.
+        width += 4 + pixelMetric(PM_TextCursorWidth, option, widget) + 1;
+      }
+      return {width + kComboArrowWidth + (2 * kComboInset), std::max(size.height() + (2 * kComboInset), 32)};
     }
     case CT_SpinBox: {
       constexpr int arrowWidth = 40;
@@ -1637,6 +1693,9 @@ QSize HoloniightStyle::sizeFromContents(ContentsType type, const QStyleOption* o
 QRect HoloniightStyle::subElementRect(SubElement element, const QStyleOption* option, const QWidget* widget) const {
   switch (element) {
     case SE_LineEditContents:
+      if (isFramelessComboEditor(widget)) {
+        return option->rect;
+      }
       return option->rect.adjusted(4, 0, -4, 0);
 
     case SE_RadioButtonIndicator: {

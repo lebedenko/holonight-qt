@@ -1,6 +1,6 @@
 # Okular exposes clipping and duplicate borders in editable Qt Widgets controls
 
-Open · 2026-12-25 · [Remediation roadmap](qt-widgets-style-roadmap.md)
+Editable combo fixed · 2026-12-25 · [Remediation roadmap](qt-widgets-style-roadmap.md)
 
 ## Impact and reproduction
 
@@ -48,7 +48,25 @@ for name in ("holonight", "Fusion"):
 PY
 ```
 
-## Measured results
+## Fix and verification
+
+The editable combo now reserves a 20-pixel arrow and a 4-pixel inset on
+each side of the edit field in logical coordinates. Its preferred width
+also accounts for the line edit's internal margins, caret and text rounding.
+Qt can cache the empty size hint when installing the editor, so that hint
+includes one additional average character. For models populated later,
+use Qt's `AdjustToContents` policy when the hint must follow changing text
+or icons. The frameless child uses the full field and leaves both panel
+and frame painting to the combo. Standalone editors retain their insets.
+
+The Qt 6.12.1 offscreen regression exercises Inter at 10 and 16 pt, both
+directions and both caret positions, with and without icons. It passed
+at 100%, 125%, 150% and 200%. At 125% under Xvfb, Okular displayed
+“Fit Width” on the welcome screen and with a PDF open. Home and End
+kept the full value visible inside one focus outline. Dolphin and Kate
+also loaded the build-tree style for a toolbar review.
+
+## Original measurements
 
 Logical pixels from the installed style. Source reviewed at `7bc245f`.
 
@@ -61,7 +79,7 @@ HoloNight leaves 9 fewer logical pixels than the text needs even before
 accounting for the caret. At the preferred size the entire value should
 remain readable, with one focus outline around the composite control.
 
-## Where to investigate
+## Original causes
 
 In [holonightstyle.cpp](../src/style/holonightstyle.cpp), compare these paths.
 
