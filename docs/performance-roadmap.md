@@ -1,6 +1,6 @@
 # Everyday desktop performance roadmap
 
-**P4 interaction is next.** After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
+**P4 interaction is underway.** After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
 [P3](sdd/memory-footprint/README.md) reduced the memory retained by cached SVGs.
 Two matched passes saved 6.66 and 9.41 MiB private across the three applications.
 Keep milestone IDs stable and investigate one area at a time.
@@ -11,7 +11,7 @@ Keep milestone IDs stable and investigate one area at a time.
 | P3 complete | Memory footprint | Compact retained SVG buffers |
 | P1 complete | Application startup | Preserve style selection and retain the installed launch benchmark |
 | P2 complete | Control and icon creation | Make everyday interfaces cheaper to construct |
-| P4 next | Interaction | Keep navigation, scrolling, resizing and animations smooth |
+| P4 in progress | Interaction | Keep navigation, scrolling, resizing and animations smooth |
 | P5 | Idle resources | Reduce background CPU use and wakeups |
 | P6 | Object lifecycle | Prevent overhead from accumulating during long sessions |
 | Deferred indefinitely | Live theme switching | Reconsider only after exhausting the priorities above |
@@ -50,11 +50,35 @@ retained these cache semantics.
 
 ## P4 — Interaction
 
-Start with the warm Quick demo. P2 found a 2.5–2.7 ms longer first
-interaction even as first swap to usable time decreased. Vary input
-offset relative to the frame and separate CPU time from swap waits.
+Two exploratory passes used the existing staged HoloNight demos on
+headless Labwc at 60 Hz with llvmpipe for Quick. These timings describe
+one build. They cannot establish a regression between revisions or
+predict GPU presentation latency.
 
-Follow up the higher Widgets tab 3 p95 observed during P3 retention runs.
+For warm Quick W1, a temporary copy of the desktop probe delayed input
+relative to the first frame swap. Each pass rotated the three offsets
+over 12 launches each after warm-up. All 72 inputs landed within 1 ms
+of target. Values are medians in ms for pass one / pass two. Process
+CPU covers the W1 action across threads. The final column measures
+the interval from `afterRendering` to `frameSwapped` on the render thread.
+
+| Target offset | Input to next swap | Action CPU | Render end to swap |
+|---|---|---|---|
+| 8 ms | 26.51 / 26.47 | 59.78 / 59.20 | 16.12 / 16.08 |
+| 12 ms | 24.85 / 24.88 | 61.15 / 61.40 | 15.08 / 15.08 |
+| 16 ms | 24.84 / 24.83 | 60.87 / 60.52 | 15.12 / 15.15 |
+
+Earlier input increased the wait to the next swap even as action CPU
+fell. Compare matched offsets on hardware before attributing the P2
+difference to control creation.
+
+Widgets W8 visits Feedback (tab 3) twice per cycle. Across four processes
+per pass with 50 cycles each, the median within-process p95 was 2.29 /
+2.36 ms from Navigation and 5.47 / 5.47 ms after menu dismissal from
+Input. The latter path also had higher process CPU p95 (5.57 / 5.56 ms).
+Compare the same source tab with and without the menu in a matched
+build pair before drawing conclusions about the P3 tail.
+
 Check scrolling and delegate recycling, keyboard focus, hover, press and
 selection feedback, popup transitions, resizing and layout recalculation.
 Measure frame pacing and missed frames on Wayland. Revisit
