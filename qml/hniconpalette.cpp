@@ -11,6 +11,10 @@
 #include <QQmlEngine>
 
 HnIconPalette::HnIconPalette(QObject* parent) : QObject(parent) {}
+void HnIconPalette::invalidate() {
+  colors_.clear();
+  emit changed();
+}
 void HnIconPalette::setPalette(QQuickPalette* palette) {
   if (palette_ == palette) {
     return;
@@ -20,20 +24,20 @@ void HnIconPalette::setPalette(QQuickPalette* palette) {
   }
   palette_ = palette;
   if (palette_) {
-    connect(palette_, &QQuickPalette::changed, this, &HnIconPalette::changed);
-    connect(palette_, &QObject::destroyed, this, &HnIconPalette::changed);
+    connect(palette_, &QQuickPalette::changed, this, &HnIconPalette::invalidate);
+    connect(palette_, &QObject::destroyed, this, &HnIconPalette::invalidate);
   }
-  emit changed();
+  invalidate();
 }
 void HnIconPalette::componentComplete() {
   reader_ = Holonight::appearanceReaderForEngine(qmlEngine(this));
-  connect(reader_, &Holonight::AppearanceReader::paletteChanged, this, &HnIconPalette::changed);
+  connect(reader_, &Holonight::AppearanceReader::paletteChanged, this, &HnIconPalette::invalidate);
   qGuiApp->installEventFilter(this);
-  emit changed();
+  invalidate();
 }
 bool HnIconPalette::eventFilter(QObject* watched, QEvent* event) {
   if (watched == qGuiApp && event->type() == QEvent::ApplicationPaletteChange) {
-    emit changed();
+    invalidate();
   }
   return QObject::eventFilter(watched, event);
 }
@@ -41,9 +45,21 @@ QVariantMap HnIconPalette::colors() const {
   if (!reader_) {
     return {};
   }
-  const auto tokens = Holonight::ThemeResolver::resolve(reader_->appearance());
-  const auto defaults = Holonight::buildPalette(tokens);
-  auto palette = QGuiApplication::palette().resolve(defaults);
+  // appearanceChanged handlers can read before our paletteChanged connection runs.
+  if (revision_ != reader_->revision()) {
+    defaults_ = Holonight::buildPalette(Holonight::ThemeResolver::resolve(reader_->appearance()));
+    revision_ = reader_->revision();
+    colors_.clear();
+  }
+  const auto application = QGuiApplication::palette();
+  if (!colors_.isEmpty() && application_key_ == application.cacheKey() &&
+      application_mask_ == application.resolveMask()) {
+    return colors_;
+  }
+  application_key_ = application.cacheKey();
+  application_mask_ = application.resolveMask();
+  const auto& defaults = *defaults_;
+  auto palette = application.resolve(defaults);
   if (palette_) {
     palette = palette_->toQPalette().resolve(palette);
   }
@@ -62,7 +78,6 @@ QVariantMap HnIconPalette::colors() const {
 #else
     add("Accent", QPalette::Highlight);
 #endif
-    const auto application = QGuiApplication::palette();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 6, 0)
     result.insert(prefix + QStringLiteral("ExplicitAccent"),
                   application.isBrushSet(group, QPalette::Accent) ||
@@ -74,5 +89,6 @@ QVariantMap HnIconPalette::colors() const {
                       (palette_ && palette_->toQPalette().isBrushSet(group, QPalette::WindowText)) ||
                       palette.color(group, QPalette::WindowText) != defaults.color(group, QPalette::WindowText));
   }
-  return result;
+  colors_ = std::move(result);
+  return colors_;
 }

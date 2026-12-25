@@ -865,3 +865,94 @@ TEST_F(QmlSmoke, HnIcon_CandidatePixelsTrackLiveThemeAndArtwork) {
     QIcon::setFallbackThemeName("hicolor");
   }
 }
+
+TEST_F(QmlSmoke, IconPalette_ReadsCurrentValuesDuringAppearanceNotification) {
+  EnvGuard guard{"HOLONIGHT_APPEARANCE_FILE"};
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.filePath("appearance.toml");
+  writeAppearance(path);
+  qputenv("HOLONIGHT_APPEARANCE_FILE", path.toLocal8Bit());
+  QQmlComponent component(&engine_);
+  component.setData(R"(
+    import QtQuick
+    import Holonight.Core
+    Item {
+        property HnIconPalette subject: HnIconPalette {}
+        property color observed
+        property int notifications: 0
+        function reload() { HnAppearance.reload() }
+        Connections {
+            target: HnAppearance
+            function onAppearanceChanged() {
+                observed = subject.colors.Highlight
+                notifications++
+            }
+        }
+    }
+  )",
+                    QUrl());
+  std::unique_ptr<QObject> object(component.create());
+  ASSERT_TRUE(object) << component.errorString().toStdString();
+  auto* subject = object->property("subject").value<QObject*>();
+  ASSERT_TRUE(subject);
+  auto colors = [&] { return subject->property("colors").toMap(); };
+  const auto original = colors();
+  ASSERT_TRUE(QMetaObject::invokeMethod(object.get(), "reload"));
+  EXPECT_EQ(object->property("notifications").toInt(), 0);
+  EXPECT_TRUE(original.isSharedWith(colors()));
+  writeAppearance(path, "holonight-light", "cyan");
+  ASSERT_TRUE(QMetaObject::invokeMethod(object.get(), "reload"));
+  const auto updated = colors();
+  EXPECT_NE(original.value("Highlight"), updated.value("Highlight"));
+  EXPECT_EQ(object->property("observed"), updated.value("Highlight"));
+  writeAppearance(path, "holonight-light", "cyan", "Inter", 12, HoloNight::Config::ShapeStyle::Inherit, 1.5);
+  ASSERT_TRUE(QMetaObject::invokeMethod(object.get(), "reload"));
+  EXPECT_EQ(object->property("notifications").toInt(), 2);
+  EXPECT_EQ(colors(), updated);
+}
+
+TEST_F(QmlSmoke, IconPalette_InheritedAndLocalOverridesPreserveTabFocusAndAccessibility) {
+  QQmlComponent component(&engine_);
+  component.setData(R"(
+    import QtQuick
+    import Holonight.Core
+    import Holonight.Controls
+    Window {
+        width: 200
+        height: 100
+        palette.windowText: "#80445566"
+        property alias button: button
+        HnIconButton {
+            id: button
+            icon.source: "qrc:/qt/qml/Holonight/Controls/assets/edit.svg"
+            Accessible.name: "Edit"
+            readonly property bool accessibleButton: Accessible.role === Accessible.Button && Accessible.name === "Edit"
+            function setLocal() { palette.windowText = "transparent" }
+        }
+        function setInherited() { palette.windowText = "#408899aa" }
+    }
+  )",
+                    QUrl());
+  std::unique_ptr<QObject> root(component.create());
+  ASSERT_TRUE(root) << component.errorString().toStdString();
+  auto* window = qobject_cast<QQuickWindow*>(root.get());
+  ASSERT_TRUE(window);
+  auto* button = root->property("button").value<QQuickItem*>();
+  ASSERT_TRUE(button);
+  auto* icon = button->findChild<QObject*>("hnIconButtonIcon");
+  ASSERT_TRUE(icon);
+  window->show();
+  button->forceActiveFocus(Qt::TabFocusReason);
+  const auto size = button->size();
+  auto color = [&] { return icon->property("resolvedColor").value<QColor>(); };
+  EXPECT_EQ(color(), QColor("#80445566"));
+  ASSERT_TRUE(QMetaObject::invokeMethod(root.get(), "setInherited"));
+  EXPECT_EQ(color(), QColor("#408899aa"));
+  ASSERT_TRUE(QMetaObject::invokeMethod(button, "setLocal"));
+  EXPECT_EQ(color(), QColor(Qt::transparent));
+  EXPECT_EQ(size, button->size());
+  EXPECT_TRUE(button->property("accessibleButton").toBool());
+  EXPECT_EQ(window->activeFocusItem(), button);
+  EXPECT_TRUE(button->property("visualFocus").toBool());
+}

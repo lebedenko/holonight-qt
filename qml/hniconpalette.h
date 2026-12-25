@@ -9,6 +9,8 @@
 #include <QtQml/qqmlregistration.h>
 #include <QtQuick/private/qquickpalette_p.h>
 
+#include <optional>
+
 namespace Holonight {
 class AppearanceReader;
 }
@@ -33,6 +35,12 @@ class HnIconPalette : public QObject, public QQmlParserStatus {
   bool eventFilter(QObject* watched, QEvent* event) override;
 
  private:
+  void invalidate();
+  mutable std::optional<QPalette> defaults_;
+  mutable int revision_ = -1;
+  mutable qint64 application_key_ = 0;
+  mutable QPalette::ResolveMask application_mask_ = 0;
+  mutable QVariantMap colors_;
   QPointer<QQuickPalette> palette_;
   QPointer<Holonight::AppearanceReader> reader_;
 };

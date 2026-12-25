@@ -158,3 +158,78 @@ TEST(ControlPalette, AppearanceDefaultsRevalidateApplicationOverridesOnRead) {
   EXPECT_NE(object->property("colors").toMap().value("primary").value<QColor>(), QColor(Qt::transparent));
   QGuiApplication::setPalette(saved);
 }
+
+namespace {
+std::unique_ptr<QObject> iconPalette(QQmlEngine& engine) {
+  engine.addImportPath(QStringLiteral(HOLONIGHT_QML_IMPORT_PATH));
+  QQmlComponent component(&engine);
+  component.setData(R"(
+import QtQuick
+import Holonight.Core
+HnIconPalette {
+    property Palette first: Palette {
+        windowText: "#40112233"
+        disabled.windowText: "transparent"
+    }
+    property Palette second: Palette { windowText: "#778899" }
+    property color observed
+    palette: first
+    onChanged: if (colors.Text !== undefined) observed = colors.Text
+})",
+                    QUrl());
+  std::unique_ptr<QObject> object(component.beginCreate(engine.rootContext()));
+  EXPECT_TRUE(object) << component.errorString().toStdString();
+  if (object) {
+    EXPECT_TRUE(object->property("colors").toMap().isEmpty());
+    component.completeCreate();
+  }
+  return object;
+}
+}  // namespace
+
+TEST(IconPalette, ReusesOnlyWithinOneInstanceAndDetachesWrites) {
+  QQmlEngine engine;
+  QQmlEngine other;
+  auto first = iconPalette(engine);
+  auto second = iconPalette(engine);
+  auto third = iconPalette(other);
+  ASSERT_TRUE(first && second && third);
+  auto colors = first->property("colors").toMap();
+  const auto original = first->property("colors").toMap();
+  EXPECT_TRUE(colors.isSharedWith(original));
+  EXPECT_FALSE(colors.isSharedWith(second->property("colors").toMap()));
+  EXPECT_FALSE(colors.isSharedWith(third->property("colors").toMap()));
+  EXPECT_TRUE(colors.value("ExplicitText").toBool());
+  EXPECT_TRUE(colors.value("disabledExplicitText").toBool());
+  EXPECT_EQ(colors.value("Text").value<QColor>(), QColor("#40112233"));
+  EXPECT_EQ(colors.value("disabledText").value<QColor>(), QColor(Qt::transparent));
+  colors.insert("Text", QColor(Qt::red));
+  EXPECT_EQ(first->property("colors").toMap(), original);
+}
+
+TEST(IconPalette, InvalidatesBeforeNotificationAndDisconnectsReplacedSources) {
+  QQmlEngine engine;
+  auto object = iconPalette(engine);
+  ASSERT_TRUE(object);
+  auto* source = object->property("first").value<QObject*>();
+  auto* replacement = object->property("second").value<QObject*>();
+  ASSERT_TRUE(source && replacement);
+  source->setProperty("windowText", QColor("#80112233"));
+  EXPECT_EQ(object->property("observed").value<QColor>(), QColor("#80112233"));
+  object->setProperty("palette", object->property("second"));
+  EXPECT_EQ(object->property("observed").value<QColor>(), QColor("#778899"));
+  const auto current = object->property("colors").toMap();
+  source->setProperty("windowText", QColor(Qt::red));
+  EXPECT_TRUE(current.isSharedWith(object->property("colors").toMap()));
+  delete replacement;
+  EXPECT_FALSE(object->property("palette").value<QObject*>());
+  const auto saved = QGuiApplication::palette();
+  auto palette = saved;
+  palette.setColor(QPalette::WindowText, QColor("#50445566"));
+  QGuiApplication::setPalette(palette);
+  EXPECT_EQ(object->property("colors").toMap().value("Text").value<QColor>(), QColor("#50445566"));
+  palette.setColor(QPalette::WindowText, Qt::transparent);
+  QGuiApplication::setPalette(palette);
+  EXPECT_EQ(object->property("colors").toMap().value("Text").value<QColor>(), QColor(Qt::transparent));
+  QGuiApplication::setPalette(saved);
+}
