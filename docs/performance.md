@@ -75,6 +75,41 @@ only. Compare matched rounds within each pass. Both Quick reference programs
 still load shared HoloNight controls. See the baseline for W1–W8 definitions,
 instrumentation limits and how to interpret scheduler proxies.
 
+### Widgets menu dismissal
+
+Build the current desktop probe with `task perf:build`. Supply two staged
+install roots containing the Widgets demo in `bin/` and the HoloNight
+platform and style plugins in `lib/qt6/plugins/`. Both use the same probe
+from `build/profile`. For the [P4 comparison](performance-roadmap.md#p4--interaction),
+use `179673d` before and `6bd62da` after, built with identical settings.
+
+For headless Labwc runs, unset inherited `LABWC_PID`, use a private
+`XDG_RUNTIME_DIR` and track the child PID. Use `labwc -S` to let the
+compositor exit when the benchmark finishes. Never use `labwc -e` from
+the desktop environment. It can end the desktop session even when the
+Wayland socket points to the benchmark. If cleanup is necessary, verify
+the private child process before signaling it.
+
+```sh
+python3 benchmarks/menu_dismissal.py "$before" "$after" --smoke
+python3 benchmarks/menu_dismissal.py "$before" "$after"
+```
+
+Smoke runs two cycles per condition offscreen at 1.25×. The full run uses
+one Wayland display and a fixed HoloNight Dark appearance. Each pass rotates
+the four build/path combinations through four rounds of fresh processes.
+Pass two reverses each round. Each process clicks Feedback from Input 50
+times, either directly or immediately after opening File and pressing Escape.
+The return click resets the tab. The driver checks the action sequence and
+writes raw records to `samples.jsonl` in the printed directory.
+
+Only the Feedback click through the main-window paint callback contributes
+to the summary. The driver prints the median across processes for each
+process statistic, with elapsed time (`ms`, `p95_ms`) and process CPU
+(`cpu_ms`, `p95_cpu_ms`) reported separately. The p95 is the 48th sorted
+sample of 50. These timings exclude the menu actions themselves and end
+before any guarantee of presentation.
+
 ## Control and icon creation
 
 The [P2 study](sdd/control-creation/README.md) measured 5.04% and 5.38% faster

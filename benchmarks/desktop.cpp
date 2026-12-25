@@ -204,7 +204,7 @@ class Workload final : public QObject {
         [&] { return QApplication::focusWidget() && !edit->hasFocus(); });
     page(0);
   }
-  void lifecycle() {
+  void prepareMenu() {
     // A modal dialog can release its Wayland grab after Qt has hidden it.
     // Keep the handoff outside menu timing and require an active parent.
     if (QGuiApplication::platformName() == "wayland") {
@@ -212,6 +212,8 @@ class Workload final : public QObject {
       if (!window_->isActive()) window_->requestActivate();
       waitUntil("menu parent activation", [&] { return window_->isActive() && window_->isExposed(); });
     }
+  }
+  void dismissMenu() {
     auto* bar = main_->menuBar();
     auto* file = bar->actions().first();
     auto* menu = file->menu();
@@ -219,6 +221,20 @@ class Workload final : public QObject {
         "menu", [&] { menu->popup(bar->mapToGlobal(bar->actionGeometry(file).bottomLeft())); },
         [&] { return menu->isVisible() && menu->windowHandle()->isExposed(); }, false);
     action("dismiss", [&] { QTest::keyClick(menu, Qt::Key_Escape); }, [&] { return !menu->isVisible(); }, false);
+  }
+  void feedback(bool withMenu) {
+    auto* bar = widget<QTabBar>();
+    if (bar->currentIndex() != 0 || bar->tabText(0) != "Input" || bar->tabText(3) != "Feedback")
+      fail("expected Input to Feedback");
+    prepareMenu();
+    if (withMenu) dismissMenu();
+    if (QApplication::activePopupWidget() || bar->currentIndex() != 0) fail("unexpected state before Feedback");
+    page(3);
+    page(0);
+  }
+  void lifecycle() {
+    prepareMenu();
+    dismissMenu();
     page(3);
     for (auto* button : main_->findChildren<QPushButton*>()) {
       if (button->text() != "Open message box") continue;
@@ -440,6 +456,9 @@ class Workload final : public QObject {
     QJsonArray sizes;
     double start = millis(), cpu = millis(CLOCK_PROCESS_CPUTIME_ID);
     for (int step = 0; step < count_; ++step) {
+#ifdef DESKTOP_WIDGETS
+      if (scenario_ == "direct" || scenario_ == "dismiss") feedback(scenario_ == "dismiss");
+#endif
       if (scenario_ == "W1") page(1);
       if (scenario_ == "W3" || scenario_ == "W8") {
         int pages = 5;

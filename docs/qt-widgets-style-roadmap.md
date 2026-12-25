@@ -29,15 +29,15 @@ radio buttons and tabs only where a measured mismatch remains.
 Split buttons paint the label and pointer feedback inside the same mirrored
 rectangles Qt uses for clicks. The main action and menu remain independent.
 
-Defer menu-bar refinements to a separate review. Trace duplicate separators
+The [P4 comparison](performance-roadmap.md#p4--interaction) found no
+Input → Feedback latency penalty after menu dismissal on either side of
+the SVG change. Median process CPU rose slightly in both passes. Close
+the dismissal investigation without changing the style.
+
+Next, review menu-bar behavior. Trace duplicate separators
 and highlight overpainting through the proxy style. Evaluate showing mnemonics
 on Alt or keyboard navigation while preserving shortcuts and accessibility
 settings.
-
-The next
-[performance P4](performance-roadmap.md) experiment compares Widgets W8
-Input → Feedback with and without menu dismissal on matched baseline and
-candidate builds. Measure latency and CPU separately before optimizing.
 
 For gallery experiments, start with a 32 logical pixel standard control,
 28–30 compact controls, a 40 toolbar, a 32 menu bar, 8 horizontal input padding,

@@ -76,8 +76,35 @@ Widgets W8 visits Feedback (tab 3) twice per cycle. Across four processes
 per pass with 50 cycles each, the median within-process p95 was 2.29 /
 2.36 ms from Navigation and 5.47 / 5.47 ms after menu dismissal from
 Input. The latter path also had higher process CPU p95 (5.57 / 5.56 ms).
-Compare the same source tab with and without the menu in a matched
-build pair before drawing conclusions about the P3 tail.
+That comparison also changed the source tab.
+
+**Widgets menu dismissal investigation closed.** The
+[isolated experiment](performance.md#widgets-menu-dismissal) used the same
+Input → Feedback transition on both sides of P3. Both RelWithDebInfo
+builds used one probe, HoloNight Dark and a 900 × 692 raster window on
+the same headless Labwc output at 60 Hz and 1×. Both paths waited 150 ms
+on Input before the optional File menu and Escape. Timing began with the
+tab click and ended at the main-window paint callback.
+
+Each cell shows pass one / pass two in ms, taking the median of four
+process statistics per pass. Each process ran 50 cycles. The second pass
+reversed each round's order. All 1,600 forward transitions passed validation.
+
+| Revision | Path | Elapsed median | Elapsed p95 | CPU median | CPU p95 |
+|---|---|---|---|---|---|
+| `179673d` | Direct | 5.33 / 5.31 | 5.50 / 5.65 | 5.25 / 5.23 | 5.42 / 5.56 |
+| `179673d` | After dismissal | 5.24 / 5.28 | 5.46 / 5.52 | 5.33 / 5.37 | 5.57 / 5.56 |
+| `6bd62da` | Direct | 5.38 / 5.29 | 5.65 / 5.69 | 5.28 / 5.21 | 5.56 / 5.58 |
+| `6bd62da` | After dismissal | 5.26 / 5.20 | 5.43 / 5.36 | 5.36 / 5.31 | 5.53 / 5.46 |
+
+After dismissal, elapsed p95 was 0.04–0.33 ms lower in all four comparisons
+while median process CPU rose by 0.08–0.14 ms. P3's post-dismissal p95
+was 0.03 / 0.15 ms lower than the baseline, while direct p95 rose by
+0.15 / 0.04 ms. These small shifts give no evidence of a dismissal
+slowdown or a P3 regression on that path. The direct path alone reaches
+the earlier W8 tail. The experiment does not identify the cause of the
+Navigation versus Input difference or measure on-screen presentation.
+No menu optimization is indicated.
 
 Check scrolling and delegate recycling, keyboard focus, hover, press and
 selection feedback, popup transitions, resizing and layout recalculation.
