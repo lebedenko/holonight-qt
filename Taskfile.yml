@@ -145,6 +145,9 @@ tasks:
   perf:footprint:
     cmds:
     - python3 benchmarks/footprint.py {{.CLI_ARGS}}
+  perf:control-creation:
+    cmds:
+    - python3 benchmarks/control_creation.py {{.CLI_ARGS}}
   perf:application-startup:
     cmds:
     - python3 benchmarks/application_startup.py {{.CLI_ARGS}}

@@ -244,7 +244,14 @@ void measure(QJsonObject& result, QElapsedTimer& timer) {
 }
 }  // namespace
 
+void measureCreation(QJsonObject& result, QElapsedTimer& timer);
+
 void profileScene(QJsonObject& result, QElapsedTimer& timer) {
+  if (QCoreApplication::arguments().at(1) == "creation") {
+    measureCreation(result, timer);
+    publish(result);
+    return;
+  }
   if (QCoreApplication::arguments().at(1) == "memory") {
     const int cycles = qEnvironmentVariableIsSet("PERF_SMOKE") ? 6 : 25;
     for (int i = 0; i < cycles; ++i) {
