@@ -1,6 +1,6 @@
 # Everyday desktop performance roadmap
 
-**P2 control and icon creation is next.** After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
+**P4 interaction is next.** After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
 [P3](sdd/memory-footprint/README.md) reduced the memory retained by cached SVGs.
 Two matched passes saved 6.66 and 9.41 MiB private across the three applications.
 Keep milestone IDs stable and investigate one area at a time.
@@ -10,8 +10,8 @@ Keep milestone IDs stable and investigate one area at a time.
 | P0 complete | Representative workloads | Establish the cost attributable to HoloNight |
 | P3 complete | Memory footprint | Compact retained SVG buffers |
 | P1 complete | Application startup | Preserve style selection and retain the installed launch benchmark |
-| P2 next | Control and icon creation | Make everyday interfaces cheaper to construct |
-| P4 | Interaction | Keep navigation, scrolling, resizing and animations smooth |
+| P2 complete | Control and icon creation | Make everyday interfaces cheaper to construct |
+| P4 next | Interaction | Keep navigation, scrolling, resizing and animations smooth |
 | P5 | Idle resources | Reduce background CPU use and wakeups |
 | P6 | Object lifecycle | Prevent overhead from accumulating during long sessions |
 | Deferred indefinitely | Live theme switching | Reconsider only after exhausting the priorities above |
@@ -35,25 +35,24 @@ to check future changes.
 
 ## P2 — Control and icon creation
 
-Start with repeated theme resolution and palette construction under
-`HnIconPalette::colors()`. Confirm the frequency and native cost before
-changing caching or invalidation.
-
-Measure standard Qt Quick Controls and shared HoloNight controls, including
-repeated creation of menus, dialogs and delegates. Check unnecessary objects,
-bindings and repeated calculations. Track initial icon request evaluations,
-resolution, tinting and cache reuse separately from live theme changes.
-Preserve the [ControlPalette optimization](sdd/control-palette-cache/README.md)
-and skip the [rejected focus ring Loader experiment](sdd/button-focus-ring/README.md).
+The [paired creation study](sdd/control-creation/README.md) found 532
+palette builds on one Buttons & Actions page. Instance-local icon palette
+reuse reduced initial HoloNight creation by 5.04% and 5.38% and repeated
+creation by about 22%. Use the [creation probe](performance.md#control-and-icon-creation)
+to check future changes. Preserve ControlPalette and SVG cache behavior.
 
 ## P3 — Memory footprint
 
 [P3 measurements](sdd/memory-footprint/README.md) also showed 6.68 and 10.03 MiB
 of aggregate PSS savings. The reduction was concentrated in private dirty
-pages on a host with transparent huge pages enabled. Keep per-control
-palette allocation work under P2 and preserve the existing cache semantics.
+pages on a host with transparent huge pages enabled. The P2 study
+retained these cache semantics.
 
 ## P4 — Interaction
+
+Start with the warm Quick demo. P2 found a 2.5–2.7 ms longer first
+interaction even as first swap to usable time decreased. Vary input
+offset relative to the frame and separate CPU time from swap waits.
 
 Follow up the higher Widgets tab 3 p95 observed during P3 retention runs.
 Check scrolling and delegate recycling, keyboard focus, hover, press and

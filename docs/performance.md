@@ -75,13 +75,68 @@ only. Compare matched rounds within each pass. Both Quick reference programs
 still load shared HoloNight controls. See the baseline for W1–W8 definitions,
 instrumentation limits and how to interpret scheduler proxies.
 
+## Control and icon creation
+
+The [P2 study](sdd/control-creation/README.md) measured 5.04% and 5.38% faster
+initial creation of Buttons & Actions after caching icon palettes. P4 will
+check first interaction timing. Use the same Labwc host and
+NumPy dependency as P1. Run the profile preset with the P2 harness present
+on both sides. Install the original twice into fresh directories before
+editing the provider. Keep these stages unchanged.
+
+```sh
+task perf:build
+cmake --install build/profile --prefix "$PWD/build/perf/p2-original"
+cmake --install build/profile --prefix "$PWD/build/perf/p2-repeat"
+cmake --preset profile-qml
+cmake --build build/profile-qml --target profile_quick
+task perf:control-creation -- --baseline build/perf/p2-original --diagnose mixed
+task perf:control-creation -- --baseline build/perf/p2-original --diagnose named
+task perf:control-creation -- --baseline build/perf/p2-original --candidate build/perf/p2-repeat --scene mixed
+```
+
+Diagnostics require Valgrind, strace and qmlprofiler. Inspect inclusive
+instructions in `inclusive.txt`, event ranges and lookup outcomes in
+`attribution.json`, and path accesses in `files`. Run diagnostics separately
+from timing. Rebuild and install the candidate with the same configuration.
+Check every changed library. The example permits only the Core QML module.
+
+```sh
+cmake --build --preset profile
+cmake --install build/profile --prefix "$PWD/build/perf/p2-trial"
+set -- --baseline build/perf/p2-original --candidate build/perf/p2-trial \
+  --changed lib/qt6/qml/Holonight/Core/libholonight_core_qml.so
+task perf:control-creation -- "$@" --smoke --scale 1
+task perf:control-creation -- "$@" --smoke --scale 1.25
+task perf:control-creation -- "$@" --smoke
+task perf:control-creation -- "$@"
+task perf:application-startup -- "$@"
+task perf:control-creation -- --report build/perf/creation-<run-id>
+```
+
+Offscreen smoke compares PNGs at the requested scale. Native smoke verifies
+the desktop. The full comparison opens 3,192 windows and can take well over
+an hour. Repeat `--scene NAME` to split the matrix into independent runs.
+Leave the desktop quiet. The harness records warm-ups at index −1, then
+reuses private caches within a pass, build, style and workload. Each fresh
+process creates 25 pages. The initial page is measured separately from the
+median of the next 24. C selects HoloNight and B selects Fusion with the
+same platform theme and shared controls.
+
+Keep `metadata.json` and `samples.jsonl` together for offline replay.
+Positive `improvement_pct` in `report.json` means a reduction relative to
+baseline, the opposite sign to P1's candidate-minus-baseline results.
+`lifecycle.json` reports absolute growth and additional candidate growth
+in KiB or objects. Inspect both passes, including the second half of each
+process. Smoke, diagnostics and partial matrices cannot qualify a change.
+
 ## Installed application startup
 
 [P1](sdd/application-startup/README.md) found a 49 ms cold style difference
 in the installed Quick demo. The split platform plugin improved warm Widgets
 medians but failed the second confidence interval and changed late Quick
-style selection. Production remains unchanged. Investigate icon palette
-construction in [P2](performance-roadmap.md#p2--control-and-icon-creation).
+style selection. Production style selection remains unchanged. See [P2](#control-and-icon-creation)
+for the separate icon palette measurements.
 
 Run the installed Widgets demo, Quick demo and controls gallery through
 `perf:application-startup`. The synthetic `perf:startup` task is unchanged.
