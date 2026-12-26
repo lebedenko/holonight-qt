@@ -10,6 +10,7 @@
 #include <QMainWindow>
 #include <QPainter>
 #include <QPixmap>
+#include <QRadioButton>
 #include <QSpinBox>
 #include <QSplitter>
 #include <QStyleOption>
@@ -20,7 +21,9 @@
 #include <QStyleOptionSpinBox>
 #include <QStyleOptionToolButton>
 #include <QStyleOptionViewItem>
+#include <QTest>
 
+#include <algorithm>
 #include <gtest/gtest.h>
 
 class DrawComplexTest : public ::testing::Test {
@@ -548,6 +551,66 @@ TEST_F(DrawComplexTest, SubElementRect_CheckBoxIndicator_16x16) {
   const QRect result = style_.subElementRect(QStyle::SE_CheckBoxIndicator, &opt);
   EXPECT_EQ(result.width(), 16);
   EXPECT_EQ(result.height(), 16);
+}
+
+TEST_F(DrawComplexTest, RadioButtonPaintAndClicksFollowLayout) {
+  for (const int points : {10, 16}) {
+    for (const auto direction : {Qt::LeftToRight, Qt::RightToLeft}) {
+      for (const int extra : {0, 160}) {
+        SCOPED_TRACE(::testing::Message() << points << " pt, direction " << direction << ", extra " << extra);
+        QRadioButton radio{QStringLiteral("Default printer")};
+        radio.setStyle(&style_);
+        radio.setPalette(style_.standardPalette());
+        radio.setFont(QFont{"Inter", points});
+        radio.setLayoutDirection(direction);
+        radio.setFixedSize(radio.sizeHint() + QSize{extra, 0});
+        radio.show();
+        QApplication::processEvents();
+
+        QStyleOptionButton opt;
+        opt.initFrom(&radio);
+        opt.text = radio.text();
+        const QRect indicator = style_.subElementRect(QStyle::SE_RadioButtonIndicator, &opt, &radio);
+        const QRect contents = style_.subElementRect(QStyle::SE_RadioButtonContents, &opt, &radio);
+        const QRect clicks = style_.subElementRect(QStyle::SE_RadioButtonClickRect, &opt, &radio);
+        EXPECT_TRUE(clicks.contains(indicator));
+        EXPECT_FALSE(indicator.intersects(contents));
+        EXPECT_EQ(indicator.center().x() > contents.center().x(), direction == Qt::RightToLeft);
+        const int advance = radio.fontMetrics().horizontalAdvance(radio.text());
+        EXPECT_GE(contents.width(), advance);
+        EXPECT_GE(contents.height(), radio.fontMetrics().height());
+
+        const auto image = radio.grab().toImage();
+        const auto scale = image.devicePixelRatio();
+        EXPECT_EQ(image.pixelColor(indicator.center() * scale), opt.palette.color(QPalette::Base));
+        const QRect label = QStyle::alignedRect(direction, Qt::AlignLeading | Qt::AlignVCenter,
+                                                QSize{advance, contents.height()}, contents);
+        EXPECT_TRUE(clicks.contains(label.center()));
+        const auto ink = image.copy(QRect{label.topLeft() * scale, label.size() * scale});
+        int first = ink.width();
+        int last = -1;
+        for (int row = 0; row < ink.height(); ++row) {
+          for (int column = 0; column < ink.width(); ++column) {
+            if (ink.pixelColor(column, row) != opt.palette.color(QPalette::Window)) {
+              first = std::min(first, column);
+              last = std::max(last, column);
+            }
+          }
+        }
+        EXPECT_GT(last - first, ink.width() * 0.8);
+
+        QTest::mouseClick(&radio, Qt::LeftButton, Qt::NoModifier, indicator.center());
+        EXPECT_TRUE(radio.isChecked());
+        EXPECT_EQ(radio.grab().toImage().pixelColor(indicator.center() * scale),
+                  opt.palette.color(QPalette::HighlightedText));
+        radio.setAutoExclusive(false);  // Allow resetting the standalone button for the label click.
+        radio.setChecked(false);
+        EXPECT_FALSE(radio.isChecked());
+        QTest::mouseClick(&radio, Qt::LeftButton, Qt::NoModifier, label.center());
+        EXPECT_TRUE(radio.isChecked());
+      }
+    }
+  }
 }
 
 TEST_F(DrawComplexTest, SubElementRect_RadioButtonIndicator_16x16) {

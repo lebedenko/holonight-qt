@@ -904,9 +904,7 @@ void HoloniightStyle::drawRadioButtonImpl(const QStyleOption* option, QPainter* 
   }
   const auto& pal = option->palette;
   const bool checked = (opt->state & State_On) != 0U;
-  const int side = pixelMetric(PM_ExclusiveIndicatorWidth, option, widget);
-  const int top = option->rect.top() + ((option->rect.height() - side) / 2);
-  const QRect indicator{option->rect.left(), top, side, side};
+  const QRect indicator = subElementRect(SE_RadioButtonIndicator, option, widget);
   const QRectF borderRect = QRectF(indicator).adjusted(0.5, 0.5, -0.5, -0.5);
 
   painter->save();
@@ -922,7 +920,7 @@ void HoloniightStyle::drawRadioButtonImpl(const QStyleOption* option, QPainter* 
   painter->restore();
 
   QStyleOptionButton labelOpt = *opt;
-  labelOpt.rect.setLeft(indicator.right() + 6);
+  labelOpt.rect = subElementRect(SE_RadioButtonContents, option, widget);
   drawControl(CE_RadioButtonLabel, &labelOpt, painter, widget);
 }
 
@@ -1819,24 +1817,11 @@ QSize HoloniightStyle::sizeFromContents(ContentsType type, const QStyleOption* o
 // ── subElementRect ────────────────────────────────────────────────────────────
 
 QRect HoloniightStyle::subElementRect(SubElement element, const QStyleOption* option, const QWidget* widget) const {
-  switch (element) {
-    case SE_LineEditContents:
-      if (isFramelessComboEditor(widget)) {
-        return option->rect;
-      }
-      return option->rect.adjusted(kLineEditInset, 0, -kLineEditInset, 0);
-
-    case SE_RadioButtonIndicator: {
-      const int side = pixelMetric(PM_ExclusiveIndicatorWidth, option, widget);
-      const int top = option->rect.top() + ((option->rect.height() - side) / 2);
-      if (option->direction == Qt::RightToLeft) {
-        return {option->rect.right() - side - 2, top, side, side};
-      }
-      return {option->rect.left() + 2, top, side, side};
+  if (element == SE_LineEditContents) {
+    if (isFramelessComboEditor(widget)) {
+      return option->rect;
     }
-
-    default:
-      break;
+    return option->rect.adjusted(kLineEditInset, 0, -kLineEditInset, 0);
   }
   return QProxyStyle::subElementRect(element, option, widget);
 }

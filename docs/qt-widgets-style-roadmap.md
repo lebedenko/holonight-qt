@@ -1,6 +1,6 @@
 # Qt Widgets style roadmap
 
-In progress · 2026-12-25 · [Okular findings and reproducer](okular-widget-style-bug.md)
+In progress · 2026-12-26 · [Okular findings and reproducer](okular-widget-style-bug.md)
 
 Keep visual refinements in separate changes so they can be evaluated
 across applications. Use the existing Widgets style, palette tokens and
@@ -23,8 +23,23 @@ this work.
 
 Line edits reserve their horizontal insets at the preferred size. Spin boxes
 measure the frame and stepper column from the edit field. Ordinary push and
-tool buttons already fit their labels at 10 and 16 pt. Review checkboxes,
-radio buttons and tabs only where a measured mismatch remains.
+tool buttons already fit their labels at 10 and 16 pt. Review checkboxes
+and tabs only where a measured mismatch remains.
+
+Radio buttons painted the circle on the left even when Qt placed the click
+target on the right. At the preferred width the label could overlap the
+circle. At expanded widths the visible circle could fall outside the click
+target. Painting now uses `SE_RadioButtonIndicator` and `SE_RadioButtonContents`
+from the base style, which mirrors both with the click area. The existing
+indicator metrics, circular drawing and colors are unchanged.
+
+The real `QRadioButton` regression passed at preferred and expanded widths
+in Dark and Light with Inter 10 and 16 pt, both layout directions and 100%,
+125%, 150% and 200% scaling. It checks label visibility, indicator and label
+clicks, and unchecked and checked rendering. Both Widgets style suites passed.
+Reviewed the Widgets demo in both directions and KDE’s Proxy and Web Search
+Keywords dialogs in isolated dark sessions at 100%. Both `task test` and
+`task check` passed with 116 tests each.
 
 Split buttons paint the label and pointer feedback inside the same mirrored
 rectangles Qt uses for clicks. The main action and menu remain independent.
