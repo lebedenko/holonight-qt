@@ -106,34 +106,75 @@ the earlier W8 tail. The experiment does not identify the cause of the
 Navigation versus Input difference or measure on-screen presentation.
 No menu optimization is indicated.
 
-**Widgets modal dialog probe.** A temporary build of the Widgets demo
-timed the Feedback tab's message box with the staged `6bd62da` plugins
-on headless Labwc at 1×. Each pass used three processes per configuration,
-three warm-ups and 20 measured opens per process. The second pass reversed
-the configuration order. The table gives the median of process medians
-in ms for pass one / pass two across 360 measured opens.
+### P4.1 — Widgets modal dialogs
 
-| Configuration | Click to Show | Show to end of first dialog paint | OK to return |
-|---|---|---|---|
-| Fusion | 1.20 / 1.19 | 5.06 / 6.00 | 0.35 / 0.35 |
-| Fusion with HoloNight platform theme | 1.71 / 1.73 | 5.28 / 6.89 | 0.35 / 0.36 |
-| HoloNight style and platform theme | 1.82 / 1.83 | 7.11 / 5.77 | 0.36 / 0.35 |
+The temporary `6bd62da` probe suggested extra setup work but overlapped
+local builds. The [installed benchmark](performance.md#widgets-modal-dialogs)
+repeated the experiment on `019e5b0` (RelWithDebInfo, Qt 6.12.1, Core
+i9-9900K) with HoloNight Dark on private headless Labwc, Pixman, 60 Hz,
+1×. Each pass rotated three fresh processes per configuration. Each
+process opened the Feedback information box 23 times. All 360 measured
+opens after warm-up passed the dialog checks. A separate 125% offscreen
+smoke test passed all three configurations.
 
-Creation includes button dispatch and setup through delivery of the
-dialog's Show event. First paint includes event-loop waiting and excludes
-presentation. The probe clicked OK 50 ms after paint and excluded that
-delay from dismissal. The platform theme added about 0.5 ms before Show
-in both passes and the style added about 0.1 ms. Paint ordering changed
-between passes and dismissal stayed close. These exploratory runs overlapped
-local builds. Repeat on an idle machine and profile setup before considering
-a production change. Local probe and samples are in `build/p2/modal/`.
+Values are milliseconds for pass one / pass two. Each column gives the
+median across processes of the indicated statistic. A is Fusion alone,
+B adds HoloNight platform integration and C also uses the HoloNight style.
+
+| Case | Phase | Elapsed median | Elapsed p95 | CPU median | CPU p95 |
+|---|---|---|---|---|---|
+| A | setup | 3.151 / 3.125 | 3.323 / 3.267 | 3.103 / 3.076 | 3.211 / 3.222 |
+| A | paint | 2.713 / 2.690 | 3.775 / 3.696 | 2.823 / 2.829 | 3.798 / 3.817 |
+| A | dismiss | 0.691 / 0.658 | 0.750 / 0.767 | 0.678 / 0.664 | 0.898 / 0.914 |
+| B | setup | 3.710 / 4.116 | 4.454 / 5.426 | 3.723 / 4.056 | 4.443 / 5.332 |
+| B | paint | 1.576 / 2.678 | 4.787 / 4.094 | 1.629 / 2.832 | 4.909 / 4.217 |
+| B | dismiss | 0.299 / 0.518 | 0.499 / 0.708 | 0.296 / 0.522 | 0.519 / 0.723 |
+| C | setup | 4.653 / 4.702 | 5.152 / 5.407 | 4.583 / 4.628 | 5.075 / 5.452 |
+| C | paint | 3.342 / 3.372 | 3.875 / 3.871 | 3.505 / 3.471 | 4.028 / 3.997 |
+| C | dismiss | 0.694 / 0.723 | 0.764 / 0.778 | 0.693 / 0.718 | 0.830 / 0.860 |
+
+Setup covers button dispatch through Show. Paint includes waiting through
+a queued callback after first dialog paint, a later boundary than the
+temporary probe. Dismissal covers OK through return, excluding the 50 ms
+dwell. CPU includes all process threads. Neither input delivery from a
+device nor on-screen presentation is measured.
+
+In the planned run (about 92% host CPU idle), B added 0.56 / 0.99 ms
+of median elapsed setup over A and C added another 0.94 / 0.59 ms over B.
+C exceeded A by 1.50 / 1.58 ms elapsed and 1.48 / 1.55 ms CPU. C's
+paint median was 0.63 / 0.68 ms higher than A's, with dismissal within
+0.07 ms. The first round was unusually fast across all cases. A second
+complete run (90% idle) put B above A by 2.12 / 2.28 ms but C minus A
+changed sign (−0.60 / +2.31 ms). A CPU-pinned diagnostic overlapped
+heavy background work and is excluded. With three processes per case
+and variable host speeds, the timing differences are too unstable to
+assign a fixed cost to the style or predict the savings.
+
+A separate Callgrind run used a temporary copy of the benchmark plugin
+with collection toggled only from click to Show on opens four through six.
+The three setups together took 9.91 / 15.63 / 16.73 million instructions
+in A / B / C. In B and C, `HnIconEngine::scaledPixmap` led to
+`IconRenderer::renderSvg` and `recolorSvg` (8.70 / 8.68 million inclusive).
+PCRE2 JIT compilation alone accounted for 7.58 / 7.57 million instructions
+(48% / 45% of setup). These nested counts overlap. Instruction shares
+cannot predict elapsed savings.
+
+**Proposed P4.2 — reuse SVG color-role expressions.** In
+`src/icons/iconrenderer.cpp`, `colorDeclarations` constructs a new
+`QRegularExpression` for each valid role on every recoloring. Test reuse
+of the eight fixed patterns while keeping colors and matches local to
+each call. Require identical recoloring and rendered output across palettes,
+states and scales, then repeat the profile and balanced timings. Keep the
+change only if setup improves without a cold-start or memory regression.
+No production change is part of P4.1.
+
+### Remaining interaction work
 
 The [Widgets keyboard checks](qt-widgets-style-roadmap.md#keyboard-focus-on-form-controls)
 confirmed missing radio focus and clipped checkbox outlines. Tab navigation
 passed without a painting change. These rendering checks establish interaction
-correctness only. Next, repeat the three modal configurations above on an idle
-machine, isolating platform-theme and style setup costs before profiling.
-Then measure scrolling and resize frame pacing.
+correctness only. Measure scrolling and resize frame pacing after the
+focused icon investigation.
 
 Check scrolling and delegate recycling, keyboard focus, hover, press and
 selection feedback, popup transitions, resizing and layout recalculation.

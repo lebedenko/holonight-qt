@@ -65,6 +65,69 @@ void waitUntil(const QString& name, Predicate ready) {
   }
 }
 
+#ifdef DESKTOP_WIDGETS
+struct Stamp {
+  double elapsed = millis();
+  double cpu = millis(CLOCK_PROCESS_CPUTIME_ID);
+
+  QJsonObject since(const QString& phase, Stamp start) const {
+    return {{"action", phase}, {"ms", elapsed - start.elapsed}, {"cpu_ms", cpu - start.cpu}};
+  }
+};
+
+class ModalProbe final : public QObject {
+ public:
+  void measure(QPushButton* button, QJsonArray& actions) {
+    QTimer deadline;
+    connect(&deadline, &QTimer::timeout, this, [] { fail("modal timeout"); });
+    deadline.start(3000);
+    qApp->installEventFilter(this);
+    const Stamp start;
+    button->click();
+    const Stamp end;
+    qApp->removeEventFilter(this);
+    if (!clicked_ || box_ || QApplication::activeModalWidget()) fail("modal did not close");
+    actions.append(shown_.since("setup", start));
+    actions.append(painted_.since("paint", shown_));
+    actions.append(end.since("dismiss", dismiss_));
+  }
+
+ private:
+  QPointer<QMessageBox> box_;
+  Stamp shown_, painted_, dismiss_;
+  bool queued_ = false;
+  bool clicked_ = false;
+
+  bool eventFilter(QObject* object, QEvent* event) override {
+    if (event->type() == QEvent::Show) {
+      if (auto* box = qobject_cast<QMessageBox*>(object)) {
+        shown_ = Stamp{};
+        if (box_ || box->icon() != QMessageBox::Information) fail("unexpected message box");
+        box_ = box;
+      }
+    }
+    if (object == box_ && event->type() == QEvent::Paint && !queued_) {
+      queued_ = true;
+      // Sample after paint dispatch, before starting the deliberate dwell.
+      QTimer::singleShot(0, this, [this] {
+        painted_ = Stamp{};
+        QTimer::singleShot(50, this, [this] {
+          if (!box_ || box_ != QApplication::activeModalWidget() || !box_->isVisible() ||
+              !box_->windowHandle()->isExposed())
+            fail("inactive message box");
+          auto* ok = box_->button(QMessageBox::Ok);
+          if (!ok || !ok->isVisible() || !ok->isEnabled()) fail("missing OK");
+          clicked_ = true;
+          dismiss_ = Stamp{};
+          ok->click();
+        });
+      });
+    }
+    return false;
+  }
+};
+#endif
+
 class Workload final : public QObject {
  public:
   Workload() {
@@ -231,6 +294,19 @@ class Workload final : public QObject {
     if (QApplication::activePopupWidget() || bar->currentIndex() != 0) fail("unexpected state before Feedback");
     page(3);
     page(0);
+  }
+  void modal() {
+    page(3);
+    QTest::qWait(300);
+    for (auto* button : main_->findChildren<QPushButton*>()) {
+      if (button->text() != "Open message box" || !button->isVisible() || !button->isEnabled()) continue;
+      for (int i = 0; i < count_; ++i) {
+        ModalProbe().measure(button, actions_);
+        QTest::qWait(80);
+      }
+      return;
+    }
+    fail("message button");
   }
   void lifecycle() {
     prepareMenu();
@@ -455,6 +531,9 @@ class Workload final : public QObject {
     last_ = 0;
     QJsonArray sizes;
     double start = millis(), cpu = millis(CLOCK_PROCESS_CPUTIME_ID);
+#ifdef DESKTOP_WIDGETS
+    if (scenario_ == "modal") modal();
+#endif
     for (int step = 0; step < count_; ++step) {
 #ifdef DESKTOP_WIDGETS
       if (scenario_ == "direct" || scenario_ == "dismiss") feedback(scenario_ == "dismiss");

@@ -110,6 +110,43 @@ process statistic, with elapsed time (`ms`, `p95_ms`) and process CPU
 sample of 50. These timings exclude the menu actions themselves and end
 before any guarantee of presentation.
 
+### Widgets modal dialogs
+
+Use the same profile build, NumPy and Labwc precautions as above. Smoke
+runs three warm-ups and two measured opens per configuration offscreen at
+125%. For the full [P4.1 study](performance-roadmap.md#p41--widgets-modal-dialogs),
+stop builds and profilers first. The subshell isolates the compositor from
+the desktop. Keep the printed samples directory for analysis.
+
+```sh
+task perf:build
+python3 benchmarks/modal_dialog.py --smoke
+(
+  unset DISPLAY WAYLAND_DISPLAY LABWC_PID XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME
+  XDG_RUNTIME_DIR="$(mktemp -d)" || exit 1
+  export XDG_RUNTIME_DIR
+  export HOME="$XDG_RUNTIME_DIR" WLR_BACKENDS=headless WLR_RENDERER=pixman
+  export WLR_LIBINPUT_NO_DEVICES=1 QT_SCALE_FACTOR=1
+  dbus-run-session -- labwc -C "$XDG_RUNTIME_DIR" -S "python3 benchmarks/modal_dialog.py"
+)
+```
+
+A uses Fusion alone, B adds the HoloNight platform theme and C also
+selects the HoloNight style. Each round launches three fresh Widgets demos.
+Pass one runs ABC, BCA, CAB. Pass two reverses each round. Check for six
+summary lines and 18 records in `samples.jsonl`. Each record includes the
+Feedback tab selection and all 23 opens, including three warm-ups excluded
+from statistics. Each summary reports the median of three process medians
+and the median of three process p95s (19th sorted value of 20) for each
+phase in elapsed and process CPU milliseconds.
+
+Setup starts at the programmatic button click and ends on delivery of
+the information box's Show event. Paint ends at the first queued callback
+after the box's first Paint event. This includes event-loop scheduling and
+can include child painting. It does not measure compositor presentation.
+After a 50 ms timer the probe clicks OK and times the return from the
+original click. The timer and 80 ms between opens are outside these phases.
+
 ## Control and icon creation
 
 The [P2 study](sdd/control-creation/README.md) measured 5.04% and 5.38% faster
