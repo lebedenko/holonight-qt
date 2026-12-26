@@ -725,7 +725,8 @@ TEST_F(DrawPrimitiveTest, KeyboardFocusFollowsCheckboxIndicator) {
   QPainter painter{&image};
   style_.drawControl(QStyle::CE_CheckBox, &opt, &painter);
   painter.end();
-  EXPECT_GT(image.pixelColor(indicator.center().x(), indicator.top() - 2).alpha(), 80);
+  EXPECT_GT(image.pixelColor(indicator.center().x(), indicator.top()).alpha(), 80);
+  EXPECT_EQ(image.pixelColor(indicator.center().x(), indicator.top() - 1).alpha(), 0);
   EXPECT_EQ(image.pixelColor(indicator.left() - 2, indicator.top() - 2).alpha(), 0);
   EXPECT_EQ(image.pixelColor(100, indicator.top() - 2).alpha(), 0);
 }

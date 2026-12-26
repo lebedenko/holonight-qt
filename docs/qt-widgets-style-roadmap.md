@@ -19,12 +19,11 @@ this work.
   one focus ring. Test standalone framed and frameless line edits, noneditable
   combos, spin boxes, icons and right-to-left layout for regressions.
 
-## P1 — Align toolbar controls and menu behavior
+## P1 complete — Align toolbar controls and menu behavior
 
 Line edits reserve their horizontal insets at the preferred size. Spin boxes
 measure the frame and stepper column from the edit field. Ordinary push and
-tool buttons already fit their labels at 10 and 16 pt. Review checkboxes
-and tabs only where a measured mismatch remains.
+tool buttons already fit their labels at 10 and 16 pt.
 
 Radio buttons painted the circle on the left even when Qt placed the click
 target on the right. At the preferred width the label could overlap the
@@ -71,6 +70,19 @@ For gallery experiments, start with a 32 logical pixel standard control,
 12 button padding, 4 item spacing and a 24 arrow area. Compare 18 and 20 icons
 against the current 16. Treat these as trial values. Allow larger fonts to
 increase the minimum sizes and avoid applying display scaling twice.
+
+### Keyboard focus on form controls
+
+On Qt 6.12.1, Tab changed zero pixels on both checked and unchecked
+radio buttons at all four scales. A checkbox at its preferred width lost
+the outer side of its focus outline because the indicator touches the
+widget boundary. Both controls now paint a two-pixel focus ring inside
+the indicator with a contrasting inner edge. The ring requires enabled
+keyboard focus. Qt still supplies the indicator, label and click rectangles.
+
+A real `QTabWidget` showed focus on the current tab and moved selection
+with mirrored arrow keys. Both labels fit when the bar had room for both
+tabs. The existing tab painter and Qt's overflow behavior remain unchanged.
 
 ## P2 complete — Toolbar surfaces and states
 
@@ -150,6 +162,18 @@ The P1 fixture in `tests/test_style_toolbar.cpp` combines editable zoom,
 page navigation, a split button, an ordinary action and a checked tool.
 Pair its geometry and interaction assertions with focused crops for visual
 review. Retain the P0 caret and focus regression.
+
+`tests/test_style_keyboard.cpp` exercises Tab and Backtab between real
+controls, Space, pointer activation, checkbox states and tab selection.
+The offscreen matrix passed 96 cases on Qt 6.12.1 across Dark and Light,
+Inter 10 and 16 pt, LTR and RTL, and 100%, 125%, 150% and 200% scaling.
+Each indicator check samples all four sides of the ring at the size hint.
+All seven Widgets checks passed. In isolated dark X11 sessions at 100%,
+Tab moved the ring between enabled controls in the Widgets demo, Dolphin
+General and KDE Web Search Keywords. The local screenshots are in
+`build/keyboard/`. KDE Proxy uses Qt Quick on this system and was excluded
+from the Widgets results. Both `task test` and `task check` passed all 116
+tests. Container formatting, clang-tidy, QML checks and REUSE also passed.
 
 | Local check | Acceptance |
 | --- | --- |

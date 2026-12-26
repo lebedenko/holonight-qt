@@ -128,6 +128,13 @@ between passes and dismissal stayed close. These exploratory runs overlapped
 local builds. Repeat on an idle machine and profile setup before considering
 a production change. Local probe and samples are in `build/p2/modal/`.
 
+The [Widgets keyboard checks](qt-widgets-style-roadmap.md#keyboard-focus-on-form-controls)
+confirmed missing radio focus and clipped checkbox outlines. Tab navigation
+passed without a painting change. These rendering checks establish interaction
+correctness only. Next, repeat the three modal configurations above on an idle
+machine, isolating platform-theme and style setup costs before profiling.
+Then measure scrolling and resize frame pacing.
+
 Check scrolling and delegate recycling, keyboard focus, hover, press and
 selection feedback, popup transitions, resizing and layout recalculation.
 Measure frame pacing and missed frames on Wayland. Revisit

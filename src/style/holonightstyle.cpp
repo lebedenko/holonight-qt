@@ -840,7 +840,22 @@ void HoloniightStyle::drawPushButtonBevelImpl(const QStyleOption* option, QPaint
 }
 
 namespace {
-void paintCheckboxIndicator(const QStyleOption& option, QPainter* painter) {
+bool hasKeyboardFocus(const QStyleOption& option) {
+  return option.state.testFlag(QStyle::State_Enabled) && option.state.testFlag(QStyle::State_HasFocus) &&
+         option.state.testFlag(QStyle::State_KeyboardFocusChange);
+}
+
+// The indicator can touch the widget edge. Keep both strokes inside it.
+void paintIndicatorFocus(QPainter* painter, const QRect& indicator, qreal radius, const QColor& focus,
+                         const QColor& edge) {
+  painter->setBrush(Qt::NoBrush);
+  painter->setPen(QPen{edge, 1.0});
+  painter->drawRoundedRect(QRectF(indicator).adjusted(2.5, 2.5, -2.5, -2.5), radius - 2.5, radius - 2.5);
+  painter->setPen(QPen{focus, 2.0});
+  painter->drawRoundedRect(QRectF(indicator).adjusted(1, 1, -1, -1), radius - 1, radius - 1);
+}
+
+void paintCheckboxIndicator(const QStyleOption& option, QPainter* painter, const QColor& focus = {}) {
   QPalette::ColorGroup group = QPalette::Inactive;
   if (!option.state.testFlag(QStyle::State_Enabled)) {
     group = QPalette::Disabled;
@@ -875,7 +890,10 @@ void paintCheckboxIndicator(const QStyleOption& option, QPainter* painter) {
       painter->drawPath(check);
     }
   }
-  if (option.state.testFlag(QStyle::State_HasFocus) && option.state.testFlag(QStyle::State_KeyboardFocusChange)) {
+  if (focus.isValid() && hasKeyboardFocus(option)) {
+    paintIndicatorFocus(painter, option.rect, radius, focus, palette.color(group, QPalette::Window));
+  } else if (!focus.isValid() && option.state.testFlag(QStyle::State_HasFocus) &&
+             option.state.testFlag(QStyle::State_KeyboardFocusChange)) {
     painter->setPen(QPen{palette.color(group, QPalette::Highlight), 1.0});
     painter->setBrush(Qt::NoBrush);
     painter->drawRoundedRect(rect.adjusted(-2, -2, 2, 2), radius + 2, radius + 2);
@@ -891,7 +909,7 @@ void HoloniightStyle::drawCheckBoxImpl(const QStyleOption* option, QPainter* pai
   }
   QStyleOption indicator = *option;
   indicator.rect = subElementRect(SE_CheckBoxIndicator, option, widget);
-  paintCheckboxIndicator(indicator, painter);
+  paintCheckboxIndicator(indicator, painter, tokens().borderFocus);
   QStyleOptionButton label = *opt;
   label.rect = subElementRect(SE_CheckBoxContents, option, widget);
   drawControl(CE_CheckBoxLabel, &label, painter, widget);
@@ -916,6 +934,9 @@ void HoloniightStyle::drawRadioButtonImpl(const QStyleOption* option, QPainter* 
     painter->setPen(Qt::NoPen);
     painter->setBrush(pal.color(QPalette::HighlightedText));
     painter->drawEllipse(QRectF(indicator).adjusted(4.5, 4.5, -4.5, -4.5));
+  }
+  if (hasKeyboardFocus(*opt)) {
+    paintIndicatorFocus(painter, indicator, indicator.width() / 2.0, tokens().borderFocus, pal.color(QPalette::Window));
   }
   painter->restore();
 
