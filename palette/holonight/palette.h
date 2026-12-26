@@ -73,14 +73,14 @@ struct ColorTokens {
   QColor selectionIndicator;  // High-emphasis selected edge/check indicator
 
   // Canonical overlays/effects
-  QColor glowCyanSoft;     // #00e0ff33  Soft cyan glow
-  QColor glowBlueSoft;     // #7aa2f733  Soft blue glow
-  QColor glowVioletSoft;   // #bb9af733  Soft violet glow
-  QColor scrim;            // #00000099  Modal/scrim overlay
-  QColor glassTint;        // #161925cc  Translucent glass tint
-  QColor hoverOverlay;     // #00e0ff1a  10% cyan overlay for hover
-  QColor pressedOverlay;   // #00e0ff26  15% cyan overlay for press
-  QColor disabledOverlay;  // #10131f80  Disabled state overlay
+  QColor glowCyanSoft;     // #00e0ff alpha 0x33  Soft cyan glow
+  QColor glowBlueSoft;     // #7aa2f7 alpha 0x33  Soft blue glow
+  QColor glowVioletSoft;   // #bb9af7 alpha 0x33  Soft violet glow
+  QColor scrim;            // #000000 alpha 0x99  Modal/scrim overlay
+  QColor glassTint;        // #161925 alpha 0xcc  Translucent glass tint
+  QColor hoverOverlay;     // #00e0ff alpha 0x1a  10% cyan overlay for hover
+  QColor pressedOverlay;   // #00e0ff alpha 0x26  15% cyan overlay for press
+  QColor disabledOverlay;  // #10131f alpha 0x80  Disabled state overlay
   QColor focusRing;        // #00e0ff  Keyboard focus ring
   QColor shadow;           // #000000  Drop-shadow base; alpha applied at paint time
 

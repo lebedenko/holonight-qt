@@ -243,6 +243,17 @@ TEST(ThemeResolver, EveryCatalogAccentPreservesFocusAndReadableSelection) {
       const auto tok = Holonight::ThemeResolver::resolve(makeConfig(Holonight::ColorMode::Dark, accent.id, variant.id));
       EXPECT_EQ(tok.primary, accent.color);
       EXPECT_EQ(tok.borderActive, accent.id == Holonight::defaultAccentId() ? base.borderActive : tok.primary);
+      EXPECT_EQ(tok.borderHover, base.borderHover);
+      EXPECT_EQ(tok.hoverOverlay, base.hoverOverlay);
+      EXPECT_EQ(tok.pressedOverlay, base.pressedOverlay);
+      EXPECT_EQ(tok.disabledOverlay, base.disabledOverlay);
+      if (accent.id == Holonight::defaultAccentId()) {
+        EXPECT_EQ(tok.glowCyanSoft, base.glowCyanSoft);
+        EXPECT_EQ(tok.glowBlueSoft, base.glowBlueSoft);
+        EXPECT_EQ(tok.glowVioletSoft, base.glowVioletSoft);
+      } else {
+        expectDerivedAccent(tok, accent.color);
+      }
       EXPECT_EQ(tok.borderFocus, base.borderFocus);
       EXPECT_EQ(tok.focusRing, base.focusRing);
       EXPECT_EQ(tok.background, base.background);

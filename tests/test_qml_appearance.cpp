@@ -195,6 +195,50 @@ TEST_F(QmlSmoke, HoloniightPalette_ReloadEmitsNotificationOnChange) {
   EXPECT_GE(object->property("changedCount").toInt(), 1);
 }
 
+TEST_F(QmlSmoke, HoloniightPalette_TranslucentColorsFollowLiveSchemeChanges) {
+  EnvGuard guard{"HOLONIGHT_APPEARANCE_FILE"};
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const QString path = dir.filePath(QStringLiteral("appearance.toml"));
+  writeAppearance(path);
+  qputenv("HOLONIGHT_APPEARANCE_FILE", path.toLocal8Bit());
+
+  QQmlComponent comp{&engine_};
+  comp.setData(R"(
+    import QtQuick
+    import Holonight.Core
+    QtObject {
+      readonly property color border: HoloniightPalette.borderHover
+      readonly property color hover: HoloniightPalette.hoverOverlay
+      readonly property color pressed: HoloniightPalette.pressedOverlay
+      readonly property color disabled: HoloniightPalette.disabledOverlay
+      function reload() { HoloniightPalette.reload() }
+    }
+  )",
+               QUrl{});
+  ASSERT_EQ(comp.status(), QQmlComponent::Ready) << comp.errorString().toStdString();
+  std::unique_ptr<QObject> object{comp.create()};
+  ASSERT_NE(object, nullptr);
+
+  const auto expectDark = [&] {
+    EXPECT_EQ(object->property("border").value<QColor>(), QColor(86, 215, 255, 85));
+    EXPECT_EQ(object->property("hover").value<QColor>(), QColor(86, 215, 255, 18));
+    EXPECT_EQ(object->property("pressed").value<QColor>(), QColor(86, 215, 255, 34));
+    EXPECT_EQ(object->property("disabled").value<QColor>(), QColor(12, 17, 24, 128));
+  };
+  expectDark();
+  writeAppearance(path, "holonight-light", "violet");
+  ASSERT_TRUE(QMetaObject::invokeMethod(object.get(), "reload"));
+  EXPECT_EQ(object->property("border").value<QColor>(), QColor(0, 168, 216, 51));
+  EXPECT_EQ(object->property("hover").value<QColor>(), QColor(0, 168, 216, 18));
+  EXPECT_EQ(object->property("pressed").value<QColor>(), QColor(0, 168, 216, 34));
+  EXPECT_EQ(object->property("disabled").value<QColor>(), QColor(231, 238, 245, 128));
+
+  writeAppearance(path);
+  ASSERT_TRUE(QMetaObject::invokeMethod(object.get(), "reload"));
+  expectDark();
+}
+
 TEST_F(QmlSmoke, HoloniightPalette_ReloadUsesCanonicalLightScheme) {
   EnvGuard guard = EnvGuard{"HOLONIGHT_APPEARANCE_FILE"};
   QTemporaryDir dir;

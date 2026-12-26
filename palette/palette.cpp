@@ -78,11 +78,12 @@ QColor shifted(const QColor& base, double delta) {
   return result;
 }
 
-QColor colorWithAlpha(const QString& value, int alpha) {
-  QColor color = QColor{value};
+QColor colorWithAlpha(QColor color, int alpha) {
   color.setAlpha(alpha);
   return color;
 }
+
+QColor colorWithAlpha(const QString& value, int alpha) { return colorWithAlpha(QColor{value}, alpha); }
 
 ColorTokens holoNightDarkTokens() {
   ColorTokens tok;
@@ -106,19 +107,25 @@ ColorTokens holoNightDarkTokens() {
   tok.borderSubtle = QColor{QStringLiteral("#263241")};
   tok.borderPassive = QColor{QStringLiteral("#36465A")};
   tok.borderStrong = QColor{QStringLiteral("#53677F")};
-  tok.borderHover = QColor{QStringLiteral("#56D7FF55")};
   tok.borderFocus = QColor{QStringLiteral("#56D7FF")};
+  tok.borderHover = colorWithAlpha(tok.borderFocus, 0x55);
   tok.borderActive = QColor{QStringLiteral("#5EA2FF")};
   tok.borderUrgent = QColor{QStringLiteral("#FF718C")};
 
-  tok.glowCyanSoft = QColor{QStringLiteral("#56D7FF33")};
-  tok.glowBlueSoft = QColor{QStringLiteral("#5EA2FF30")};
-  tok.glowVioletSoft = QColor{QStringLiteral("#9A8CFF30")};
-  tok.scrim = QColor{QStringLiteral("#00000088")};
-  tok.glassTint = QColor{QStringLiteral("#18212DD8")};
-  tok.hoverOverlay = QColor{QStringLiteral("#56D7FF12")};
-  tok.pressedOverlay = QColor{QStringLiteral("#56D7FF22")};
-  tok.disabledOverlay = QColor{QStringLiteral("#0C111880")};
+  tok.accentCyan = QColor{QStringLiteral("#56D7FF")};
+  tok.accentBlue = QColor{QStringLiteral("#5EA2FF")};
+  tok.accentViolet = QColor{QStringLiteral("#9A8CFF")};
+  tok.brandForeground = QColor{QStringLiteral("#9A8CFF")};
+  tok.accentYellow = QColor{QStringLiteral("#F2C46B")};
+
+  tok.glowCyanSoft = colorWithAlpha(tok.accentCyan, 0x33);
+  tok.glowBlueSoft = colorWithAlpha(tok.accentBlue, 0x30);
+  tok.glowVioletSoft = colorWithAlpha(tok.accentViolet, 0x30);
+  tok.scrim = colorWithAlpha(QStringLiteral("#000000"), 0x88);
+  tok.glassTint = colorWithAlpha(tok.surfaceElevated, 0xd8);
+  tok.hoverOverlay = colorWithAlpha(tok.accentCyan, 0x12);
+  tok.pressedOverlay = colorWithAlpha(tok.accentCyan, 0x22);
+  tok.disabledOverlay = colorWithAlpha(tok.background, 0x80);
   tok.focusRing = QColor{QStringLiteral("#56D7FF")};
   tok.shadow = QColor{0x00, 0x00, 0x00};
 
@@ -126,12 +133,6 @@ ColorTokens holoNightDarkTokens() {
   tok.warning = QColor{QStringLiteral("#F2C46B")};
   tok.success = QColor{QStringLiteral("#79D97F")};
   tok.onError = QColor{QStringLiteral("#081018")};
-
-  tok.accentCyan = QColor{QStringLiteral("#56D7FF")};
-  tok.accentBlue = QColor{QStringLiteral("#5EA2FF")};
-  tok.accentViolet = QColor{QStringLiteral("#9A8CFF")};
-  tok.brandForeground = QColor{QStringLiteral("#9A8CFF")};
-  tok.accentYellow = QColor{QStringLiteral("#F2C46B")};
 
   tok.workspaceOccupied = QColor{QStringLiteral("#18212D")};
   tok.workspaceActive = QColor{QStringLiteral("#202B39")};
@@ -178,19 +179,25 @@ ColorTokens holoNightLightTokens() {
   tok.borderSubtle = QColor{QStringLiteral("#D6DEE8")};
   tok.borderPassive = QColor{QStringLiteral("#B7C3D2")};
   tok.borderStrong = QColor{QStringLiteral("#8898AB")};
-  tok.borderHover = QColor{QStringLiteral("#00A8D833")};
   tok.borderFocus = QColor{QStringLiteral("#00A8D8")};
+  tok.borderHover = colorWithAlpha(tok.borderFocus, 0x33);
   tok.borderActive = QColor{QStringLiteral("#3E7BDB")};
   tok.borderUrgent = QColor{QStringLiteral("#D84A68")};
 
-  tok.glowCyanSoft = QColor{QStringLiteral("#00A8D833")};
-  tok.glowBlueSoft = QColor{QStringLiteral("#3E7BDB30")};
-  tok.glowVioletSoft = QColor{QStringLiteral("#7566D430")};
-  tok.scrim = QColor{QStringLiteral("#1B253399")};
-  tok.glassTint = QColor{QStringLiteral("#FFFFFFCC")};
-  tok.hoverOverlay = QColor{QStringLiteral("#00A8D812")};
-  tok.pressedOverlay = QColor{QStringLiteral("#00A8D822")};
-  tok.disabledOverlay = QColor{QStringLiteral("#E7EEF580")};
+  tok.accentCyan = QColor{QStringLiteral("#00A8D8")};
+  tok.accentBlue = QColor{QStringLiteral("#3E7BDB")};
+  tok.accentViolet = QColor{QStringLiteral("#7566D4")};
+  tok.brandForeground = QColor{QStringLiteral("#685BBD")};
+  tok.accentYellow = QColor{QStringLiteral("#C38A1C")};
+
+  tok.glowCyanSoft = colorWithAlpha(tok.accentCyan, 0x33);
+  tok.glowBlueSoft = colorWithAlpha(tok.accentBlue, 0x30);
+  tok.glowVioletSoft = colorWithAlpha(tok.accentViolet, 0x30);
+  tok.scrim = colorWithAlpha(tok.textPrimary, 0x99);
+  tok.glassTint = colorWithAlpha(tok.surfaceRaised, 0xcc);
+  tok.hoverOverlay = colorWithAlpha(tok.accentCyan, 0x12);
+  tok.pressedOverlay = colorWithAlpha(tok.accentCyan, 0x22);
+  tok.disabledOverlay = colorWithAlpha(tok.background, 0x80);
   tok.focusRing = QColor{QStringLiteral("#00A8D8")};
   tok.shadow = QColor{0x00, 0x00, 0x00};
 
@@ -198,12 +205,6 @@ ColorTokens holoNightLightTokens() {
   tok.warning = QColor{QStringLiteral("#C38A1C")};
   tok.success = QColor{QStringLiteral("#3E9449")};
   tok.onError = QColor{QStringLiteral("#FFFFFF")};
-
-  tok.accentCyan = QColor{QStringLiteral("#00A8D8")};
-  tok.accentBlue = QColor{QStringLiteral("#3E7BDB")};
-  tok.accentViolet = QColor{QStringLiteral("#7566D4")};
-  tok.brandForeground = QColor{QStringLiteral("#685BBD")};
-  tok.accentYellow = QColor{QStringLiteral("#C38A1C")};
 
   tok.workspaceOccupied = QColor{QStringLiteral("#DCE5F0")};
   tok.workspaceActive = QColor{QStringLiteral("#CFDCEB")};
@@ -749,7 +750,7 @@ ColorTokens holoNightCyberLTokens() {
   tok.glassTint = QColor{0xFF, 0xFF, 0xFF, 0xCC};
   tok.hoverOverlay = QColor{0x0E, 0x9B, 0xD6, 0x14};
   tok.pressedOverlay = QColor{0x0E, 0x9B, 0xD6, 0x1F};
-  tok.disabledOverlay = QColor{QStringLiteral("#EAF0F799")};
+  tok.disabledOverlay = colorWithAlpha(tok.background, 0x99);
   tok.focusRing = QColor{QStringLiteral("#008FC4")};
   tok.shadow = QColor{QStringLiteral("#000000")};
 

@@ -110,7 +110,7 @@ TEST(SemanticAppearance, CompositesDisabledOverlayOntoViewSurface) {
   const Holonight::ColorTokens tokens = Holonight::ThemeResolver::resolve(input);
   const Holonight::SemanticAppearance result = Holonight::resolveSemanticAppearance(input);
 
-  EXPECT_EQ(result.disabled_surface, sourceOverOpaque(tokens.disabledOverlay, tokens.surface));
+  EXPECT_EQ(result.disabled_surface, sourceOverOpaque(QColor(12, 17, 24, 128), tokens.surface));
   EXPECT_EQ(result.disabled_surface.alpha(), 255);
 }
 

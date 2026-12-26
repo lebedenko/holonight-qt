@@ -12,7 +12,9 @@ the live `HoloniightPalette` singleton. The values below are the resolved values
 Use the live palette for QML and the installed style for Widgets. The tables below describe
 the base scheme before accent or explicit palette overrides.
 
-Hex values use `#RRGGBB` for opaque colors and `#RRGGBBAA` for colors with alpha.
+The tables list RGB and alpha separately. Qt reads eight-digit color strings as `#AARRGGBB`,
+with alpha first. In palette definitions, use `colorWithAlpha(tok.borderFocus, 0x55)` or
+`QColor::setAlpha()` to apply opacity explicitly.
 
 ## Default scheme token reference
 
@@ -25,8 +27,8 @@ Hex values use `#RRGGBB` for opaque colors and `#RRGGBBAA` for colors with alpha
 | `surfaceElevated` | `#18212D` | Cards, alternate rows, elevated content groups | Primary actions |
 | `surfaceRaised` | `#1E2836` | Buttons, toolbars, panels, menus, popovers | Page background |
 | `surfaceHover` | `#253243` | Opaque hover fill where an overlay is unsuitable | Selected or focused state |
-| `surfaceSelected` | `#5EA2FF24` | Quiet card and thumbnail selection | Filled primary actions |
-| `surfaceSelectedHover` | `#5EA2FF33` | Hovered state for a quiet selected surface | Unselected hover state |
+| `surfaceSelected` | `#5EA2FF`, alpha `0x24` | Quiet card and thumbnail selection | Filled primary actions |
+| `surfaceSelectedHover` | `#5EA2FF`, alpha `0x33` | Hovered state for a quiet selected surface | Unselected hover state |
 | `surfaceInverse` | `#F3F6FA` | Tooltips and deliberately inverse surfaces | General light panels |
 
 ### Text and content
@@ -64,7 +66,7 @@ Bind custom slot text to the row’s `contentForeground` or `secondaryForeground
 | `borderSubtle` | `#263241` | Hairlines, decorative dividers, low-emphasis grouping |
 | `borderPassive` | `#36465A` | Normal control and frame borders, separators |
 | `borderStrong` | `#53677F` | High-emphasis neutral boundaries |
-| `borderHover` | `#56D7FF55` | Hover border overlay |
+| `borderHover` | `#56D7FF`, alpha `0x55` | Hover border overlay |
 | `borderFocus` | `#56D7FF` | Keyboard focus border |
 | `borderActive` | `#5EA2FF` | Current, selected, or active border |
 | `borderUrgent` | `#FF718C` | Invalid, destructive, critical, or urgent border |
@@ -74,14 +76,14 @@ Bind custom slot text to the row’s `contentForeground` or `secondaryForeground
 
 | Token | Default | Alpha | Use for |
 | --- | --- | ---: | --- |
-| `glowCyanSoft` | `#56D7FF33` | 20% | Subtle cyan glow |
-| `glowBlueSoft` | `#5EA2FF30` | 19% | Subtle primary-blue glow |
-| `glowVioletSoft` | `#9A8CFF30` | 19% | Subtle special/tertiary glow |
-| `scrim` | `#00000088` | 53% | Blocking modal backdrop |
-| `glassTint` | `#18212DD8` | 85% | Translucent glass surface tint |
-| `hoverOverlay` | `#56D7FF12` | 7% | Hover layer over the current surface |
-| `pressedOverlay` | `#56D7FF22` | 13% | Pressed layer over the current surface |
-| `disabledOverlay` | `#0C111880` | 50% | Optional disabled-state wash |
+| `glowCyanSoft` | `#56D7FF` | `0x33` (20%) | Subtle cyan glow |
+| `glowBlueSoft` | `#5EA2FF` | `0x30` (19%) | Subtle primary-blue glow |
+| `glowVioletSoft` | `#9A8CFF` | `0x30` (19%) | Subtle special/tertiary glow |
+| `scrim` | `#000000` | `0x88` (53%) | Blocking modal backdrop |
+| `glassTint` | `#18212D` | `0xD8` (85%) | Translucent glass surface tint |
+| `hoverOverlay` | `#56D7FF` | `0x12` (7%) | Hover layer over the current surface |
+| `pressedOverlay` | `#56D7FF` | `0x22` (13%) | Pressed layer over the current surface |
+| `disabledOverlay` | `#0C1118` | `0x80` (50%) | Optional disabled-state wash |
 | `focusRing` | `#56D7FF` | 100% | Keyboard focus ring; matches the base `borderFocus` |
 | `shadow` | `#000000` | 100% | Shadow base; set opacity and blur in the renderer |
 
