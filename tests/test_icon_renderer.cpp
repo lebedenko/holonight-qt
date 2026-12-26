@@ -25,7 +25,9 @@
 #include <QUrlQuery>
 
 #include <array>
+#include <barrier>
 #include <gtest/gtest.h>
+#include <thread>
 #include <unistd.h>
 
 namespace {
@@ -1090,13 +1092,65 @@ TEST(IconRenderer, ParsedStyleIdAndUntaggedDeclarationsRemainIndependent) {
   EXPECT_FALSE(Holonight::IconRenderer::hasSemanticRoles("<svg><!-- <path class='ColorScheme-Accent'/> --></svg>"));
 }
 
-TEST(IconRenderer, PreservesCssCommentsAndReplacesRepeatedColorDeclarations) {
+TEST(IconRenderer, RecolorsAllRolesWithoutChangingOtherCssBytes) {
   const QByteArray svg = R"(<svg><style id='current-color-scheme'><![CDATA[
     /* .ColorScheme-Text{color:#123456} */
     .ColorScheme-Text{color: /* keep */ #111111; fill: #abcdef; color:#222222 !important; opacity:0.7}
+    .ColorScheme-Highlight { color:#333333 }
+    .ColorScheme-PositiveText{color:#444444}
+    .ColorScheme-NeutralText{color:#555555}
+    .ColorScheme-NegativeText{color:#666666}
+    .ColorScheme-Accent{color:#777777}
+    .ColorScheme-Background{color:#888888}
+    .ColorScheme-HighlightedText{color:#999999}
   ]]></style></svg>)";
-  const auto themed = Holonight::IconRenderer::applySemanticColors(svg, semanticColors());
-  EXPECT_EQ(themed, QByteArray(svg).replace("#111111", "#ff0000").replace("#222222", "#ff0000"));
+  auto colors = semanticColors();
+  colors.accent = Qt::cyan;
+  colors.background = Qt::black;
+  colors.highlightedText = Qt::white;
+  const QByteArray expected = R"(<svg><style id='current-color-scheme'><![CDATA[
+    /* .ColorScheme-Text{color:#123456} */
+    .ColorScheme-Text{color: /* keep */ #ff0000; fill: #abcdef; color:#ff0000 !important; opacity:0.7}
+    .ColorScheme-Highlight { color:#00ff00 }
+    .ColorScheme-PositiveText{color:#0000ff}
+    .ColorScheme-NeutralText{color:#ffff00}
+    .ColorScheme-NegativeText{color:#ff00ff}
+    .ColorScheme-Accent{color:#00ffff}
+    .ColorScheme-Background{color:#000000}
+    .ColorScheme-HighlightedText{color:#ffffff}
+  ]]></style></svg>)";
+  EXPECT_EQ(Holonight::IconRenderer::applySemanticColors(svg, colors), expected);
+}
+
+TEST(IconRenderer, UsesOnlyCurrentPaletteForRepeatedRecoloring) {
+  const QByteArray svg = R"(<svg><style id='current-color-scheme'>
+    .ColorScheme-Text{color:#111111}.ColorScheme-Accent{color:#222222}
+  </style></svg>)";
+  auto first = semanticColors();
+  auto second = semanticColors(Qt::blue);
+  second.accent = Qt::green;
+  const auto red = QByteArray(svg).replace("#111111", "#ff0000");
+  const auto blue = QByteArray(svg).replace("#111111", "#0000ff").replace("#222222", "#00ff00");
+  EXPECT_EQ(Holonight::IconRenderer::applySemanticColors(svg, first), red);
+  EXPECT_EQ(Holonight::IconRenderer::applySemanticColors(svg, second), blue);
+  EXPECT_EQ(Holonight::IconRenderer::applySemanticColors(svg, first), red);
+  EXPECT_EQ(Holonight::IconRenderer::applySemanticColors(svg, {}), svg);
+  EXPECT_EQ(Holonight::IconRenderer::applySemanticColors(svg, second), blue);
+}
+
+TEST(IconRenderer, ConcurrentRecoloringKeepsPalettesIndependent) {
+  const QByteArray svg = R"(<svg><style id='current-color-scheme'>.ColorScheme-Text{color:#111111}</style></svg>)";
+  std::barrier start{2};
+  const auto check = [&](const QColor& color) {
+    const auto colors = semanticColors(color);
+    const auto expected = QByteArray(svg).replace("#111111", color.name().toLatin1());
+    for (int i = 0; i < 32; ++i) {
+      start.arrive_and_wait();
+      EXPECT_EQ(Holonight::IconRenderer::applySemanticColors(svg, colors), expected);
+    }
+  };
+  const std::jthread worker{check, Qt::red};
+  check(Qt::blue);
 }
 
 TEST(IconRenderer, RetainsGradientsAndCombinesSemanticAlphaWithAuthoredOpacity) {

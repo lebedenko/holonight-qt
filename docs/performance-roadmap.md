@@ -159,22 +159,98 @@ PCRE2 JIT compilation alone accounted for 7.58 / 7.57 million instructions
 (48% / 45% of setup). These nested counts overlap. Instruction shares
 cannot predict elapsed savings.
 
-**Proposed P4.2 — reuse SVG color-role expressions.** In
-`src/icons/iconrenderer.cpp`, `colorDeclarations` constructs a new
-`QRegularExpression` for each valid role on every recoloring. Test reuse
-of the eight fixed patterns while keeping colors and matches local to
-each call. Require identical recoloring and rendered output across palettes,
-states and scales, then repeat the profile and balanced timings. Keep the
-change only if setup improves without a cold-start or memory regression.
-No production change is part of P4.1.
+### P4.2 — Reuse SVG color-role expressions
+
+Compare `4597ee5` with a function-local table of eight regular expressions
+and color member pointers in `colorDeclarations`. Colors and matches stay
+local to each call. Invalid colors still leave authored declarations intact.
+
+Build each revision in a separate Ninja tree with RelWithDebInfo,
+`BUILD_TESTS`, `BUILD_DEMO` and `BUILD_BENCHMARKS` enabled. Install into
+separate local prefixes. Use the baseline desktop probe for both, select
+each prefix's libraries and plugins, and check the mapped plugin paths
+and style in every process. Use the P4.1 machine, appearance and private
+compositor settings above, pinning the Widgets process to logical CPU 6.
+
+Run 12 baseline-versus-baseline pairs in C first. Then rotate ABC, BCA,
+CAB for 12 rounds per pass, reversing case order in pass two. Alternate
+build order by round and invert it in pass two. For each fresh process,
+save the first open separately and use the [P4.1 timings](../benchmarks/modal_dialog.py)
+after three warm-ups for 20 measured opens (2,880 total). Compare process
+medians and process p95s separately. Report median paired percentage changes
+and bootstrap the median of paired millisecond differences within each pass
+using [5,000 draws with seed 20261224](../benchmarks/desktop_report.py).
+
+Host CPU saturation began during the first noise check. We discarded
+that attempt. For the repeat, require at least 75% host idle for
+one second before each pair and during each process, retrying the whole
+pair if either misses the threshold. Keep builds and profiling separate.
+
+Host idle averaged 94% during the accepted modal run. Same-build C setup
+differed by 0.1% (95% interval −0.0005 to +0.018 ms). The table gives
+baseline → candidate medians across processes in ms. Savings and their
+95% intervals use paired rounds, so they can differ from the difference
+between the two medians.
+
+| Case | Pass | Setup | Setup p95 | CPU setup | CPU setup p95 | Elapsed saving | 95% interval (ms) |
+|---|---|---|---|---|---|---|---|
+| A | 1 | 3.139 → 3.126 | 3.309 → 3.339 | 3.091 → 3.086 | 3.250 → 3.268 | 0.3% | −0.004 to 0.028 |
+| A | 2 | 3.137 → 3.142 | 3.317 → 3.318 | 3.088 → 3.083 | 3.252 → 3.251 | <0.1% | −0.021 to 0.021 |
+| B | 1 | 4.335 → 2.753 | 4.588 → 2.870 | 4.257 → 2.706 | 4.494 → 2.819 | 36.5% | 1.575 to 1.656 |
+| B | 2 | 4.319 → 2.754 | 4.453 → 2.818 | 4.252 → 2.707 | 4.373 → 2.772 | 36.3% | 1.553 to 1.578 |
+| C | 1 | 4.685 → 3.141 | 4.883 → 3.291 | 4.611 → 3.089 | 4.790 → 3.222 | 32.9% | 1.532 to 1.563 |
+| C | 2 | 4.689 → 3.139 | 4.908 → 3.353 | 4.614 → 3.082 | 4.811 → 3.284 | 33.0% | 1.190 to 1.553 |
+
+With P4.1 Callgrind collection limited to click through Show on opens
+four to six, setup fell from 15.49 to 7.53 million instructions in B
+and 16.53 to 8.56 million in C. Neither candidate profile contained
+`pcre2_jit_compile_16` (7.57 million instructions each before). A stayed
+near 9.9 million.
+
+First-open setup changed by +2.6% / +1.2% in B and +0.8% / +0.6% in C.
+C paint changed by −2.3% / +1.8% and dismissal by +0.5% / +2.1%, with
+both elapsed and CPU p95 increases below 3%. B paint improved by
+11.5% / 17.2%, but dismissal rose 16.1% / 5.1% (p95 +10.5% / +6.1%).
+The B dismissal increase exceeded 10% only in pass one (0.437 → 0.515 ms).
+A separate profile of three dismissals counted 1.088 → 1.086 million
+instructions. In a diagnostic with 100 ms of CPU work immediately before
+timing OK (12 B pairs, three warm-ups and ten measured opens), both
+medians were 0.194 ms, with a paired interval of −0.008 to +0.002 ms.
+The difference was sensitive to the preceding workload. This changed
+dwell condition does not rule out a small slowdown at the original dwell.
+
+Fresh Widgets W1 processes used the same paired schedule. Startup through
+the first interaction and first visual callback varied widely. B startup
+rose 9.4% / 11.6% with both intervals spanning zero, while even A appeared
+35–42% faster. C first visual timing changed by +26.6% / +24.3% in the
+modal runs and −16.0% / −18.6% in W1, all intervals spanning zero.
+
+Repeating W1 with 100 ms of CPU work on the pinned core
+before each launch raised its median reported frequency from 0.8 to
+4.8 GHz. Paired changes in startup, first visual and CPU time were then
+within 0.5% in every case. These diagnostics suggest sensitivity to CPU
+speed and cannot predict latency on an idle desktop.
+
+Private memory and PSS from `smaps_rollup` after W1 and after 23 opens
+changed by at most 0.1% (rounded paired medians). In C after repeated
+opens, median private memory stayed near 25,420 KiB and PSS near
+39,090 KiB. Both installations passed the 125% offscreen smoke test.
+Raw pixels matched for all 108 images from the renderer, Widgets engine
+and Quick provider using the eight-role fixture, light and dark palettes,
+normal, selected and disabled states, sizes 24 and 32, and 1×, 1.25× and 2×.
+
+**Decision — keep expression reuse.** Both C passes saved about 1.55 ms
+per warmed setup, well above noise and the 5% threshold. B improved
+consistently and A showed no systematic change. This result applies to
+repeated setup in the installed demo. Desktop presentation, coordinated
+installation and cross-project acceptance remain deferred.
 
 ### Remaining interaction work
 
 The [Widgets keyboard checks](qt-widgets-style-roadmap.md#keyboard-focus-on-form-controls)
 confirmed missing radio focus and clipped checkbox outlines. Tab navigation
 passed without a painting change. These rendering checks establish interaction
-correctness only. Measure scrolling and resize frame pacing after the
-focused icon investigation.
+correctness only. Next, measure scrolling and resize frame pacing.
 
 Check scrolling and delegate recycling, keyboard focus, hover, press and
 selection feedback, popup transitions, resizing and layout recalculation.

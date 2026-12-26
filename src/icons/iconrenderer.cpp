@@ -92,22 +92,25 @@ struct Declaration {
 };
 
 QList<Declaration> colorDeclarations(const QString& parsed_css, const IconSemanticColors& colors) {
-  const std::array roles{
-      std::pair{QStringLiteral("Text"), colors.text},
-      std::pair{QStringLiteral("Highlight"), colors.highlight},
-      std::pair{QStringLiteral("PositiveText"), colors.positive},
-      std::pair{QStringLiteral("NeutralText"), colors.neutral},
-      std::pair{QStringLiteral("NegativeText"), colors.negative},
-      std::pair{QStringLiteral("Accent"), colors.accent},
-      std::pair{QStringLiteral("Background"), colors.background},
-      std::pair{QStringLiteral("HighlightedText"), colors.highlightedText},
+  const auto role = [](const QString& name, QColor IconSemanticColors::* member) {
+    return std::pair{QRegularExpression{QStringLiteral("\\.ColorScheme-%1\\s*\\{([^}]*)\\}").arg(name)}, member};
+  };
+  static const std::array roles{
+      role(QStringLiteral("Text"), &IconSemanticColors::text),
+      role(QStringLiteral("Highlight"), &IconSemanticColors::highlight),
+      role(QStringLiteral("PositiveText"), &IconSemanticColors::positive),
+      role(QStringLiteral("NeutralText"), &IconSemanticColors::neutral),
+      role(QStringLiteral("NegativeText"), &IconSemanticColors::negative),
+      role(QStringLiteral("Accent"), &IconSemanticColors::accent),
+      role(QStringLiteral("Background"), &IconSemanticColors::background),
+      role(QStringLiteral("HighlightedText"), &IconSemanticColors::highlightedText),
   };
   QList<Declaration> declarations;
-  for (const auto& [name, value] : roles) {
+  for (const auto& [rule, member] : roles) {
+    const auto& value = colors.*member;
     if (!value.isValid()) {
       continue;
     }
-    const QRegularExpression rule{QStringLiteral("\\.ColorScheme-%1\\s*\\{([^}]*)\\}").arg(name)};
     auto rules = rule.globalMatch(parsed_css);
     while (rules.hasNext()) {
       const auto block = rules.next();
