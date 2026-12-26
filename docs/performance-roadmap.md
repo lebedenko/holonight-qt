@@ -294,15 +294,58 @@ one or two refresh periods. These are queued paint callbacks. Physical
 presentation and missed frames remain unmeasured. Keep tree, table and
 scrollbar geometry unchanged. See the [Widgets checks](qt-widgets-style-roadmap.md#item-view-scrolling).
 
+### P4.4 — Widgets window resizing
+
+The [resize probe](performance.md#widgets-window-resizing) completed two
+matched passes on Qt 6.12.1, CPU 6, headless Labwc with Pixman, 60 Hz,
+1× and Dark. All 8,640 steps in 72 processes reached the requested size.
+A is Fusion, B adds the HoloNight platform plugin and C uses full HoloNight.
+Cells show pass one / pass two medians across six processes, in milliseconds.
+
+| Page | Case | CPU | Elapsed | Request median | Request p95 | Interval median | Interval p95 |
+|---|---|---|---|---|---|---|---|
+| Input | A | 433.8 / 471.9 | 436.2 / 474.7 | 3.36 / 3.48 | 4.26 / 4.90 | 3.37 / 3.49 | 4.28 / 4.91 |
+| Input | B | 473.2 / 497.6 | 475.8 / 500.5 | 3.57 / 3.75 | 4.61 / 5.09 | 3.58 / 3.76 | 4.63 / 5.10 |
+| Input | C | 461.5 / 494.7 | 463.9 / 497.5 | 3.54 / 3.65 | 4.42 / 5.04 | 3.55 / 3.66 | 4.46 / 5.06 |
+| Navigation | A | 747.8 / 733.0 | 751.7 / 736.6 | 4.77 / 4.77 | 6.09 / 5.89 | 5.82 / 5.80 | 7.32 / 7.10 |
+| Navigation | B | 864.9 / 847.5 | 869.1 / 851.6 | 5.81 / 5.74 | 7.12 / 6.66 | 6.86 / 6.81 | 8.20 / 7.99 |
+| Navigation | C | 783.9 / 761.1 | 787.8 / 764.8 | 5.09 / 5.03 | 6.29 / 5.93 | 6.18 / 6.07 | 7.51 / 7.07 |
+
+Of 8,568 callback intervals, nine exceeded one refresh period (A/B/C
+totals of 2/3/4) and none exceeded two. These are application timings.
+Physical frame presentation remains unmeasured. Full HoloNight used
+6.4% / 4.8% more CPU on Input and 4.8% / 3.8% more on Navigation than
+plain Fusion. Request p95 rose by 0.04–0.21 ms. Both CPU and request p95
+were lower with C than B on both pages in both passes.
+
+Splitting by direction, the C versus A p95 gap on Input was larger
+while growing (+0.56 / +0.28 ms) than shrinking (+0.02 / +0.10 ms).
+On Navigation the growing gap was +0.12 / +0.18 ms, while shrinking
+changed sign. Separate offscreen Callgrind runs covered setup and one
+40-step cycle in `Workload::run` per case. In C, painting and flushing
+accounted for 75% / 83% of instructions on Input / Navigation.
+`QLayout::activate` and `QBoxLayout::setGeometry` each accounted for
+under 2%. Style sub-element geometry reached 20% / 12%. Navigation
+icon resolution reached 19%, while SVG rendering took under 0.1%.
+Inclusive costs overlap. C executed fewer instructions overall than A
+on both pages, so these profiles cannot explain the Wayland timing gap
+by instruction counts alone.
+
+**Decision — keep production behavior unchanged.** The profiles did
+not isolate redundant layout work or a safe change with a reproducible
+5% CPU or elapsed-time gain. Caching geometry or bypassing live icon
+resolution would introduce invalidation risks. The [layout checks](qt-widgets-style-roadmap.md#window-resizing)
+found no resize defect requiring a fix.
+
 ### Remaining interaction work
 
 The [Widgets keyboard checks](qt-widgets-style-roadmap.md#keyboard-focus-on-form-controls)
 confirmed missing radio focus and clipped checkbox outlines. Tab navigation
 passed without a painting change. These rendering checks establish interaction
-correctness only. Next, measure resize frame pacing.
+correctness only.
 
 Check delegate recycling, keyboard focus, hover, press and
-selection feedback, popup transitions, resizing and layout recalculation.
+selection feedback, popup transitions, Quick resizing and layout recalculation.
 Measure frame pacing and missed frames on Wayland. Revisit
 [surface geometry](sdd/surface-resize/README.md) only if representative
 workloads reveal a visible problem.

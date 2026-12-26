@@ -197,6 +197,25 @@ after Page Down. Kate's document switcher matched with 75 documents open.
 The only screenshot difference was a status-bar highlight outside the list.
 Local captures are under `build/p43/`.
 
+### Window resizing
+
+The [P4.4 study](performance-roadmap.md#p44--widgets-window-resizing)
+covers the Input and Navigation pages with their toolbar and dock.
+All 32 offscreen cases in `tests/test_style_resize.cpp` passed on Qt 6.12.1
+with Dark and Light, Inter 10 and 16 pt, LTR and RTL, and 100%, 125%,
+150% and 200% scaling. Three shrink and restore cycles check that the
+editor keeps focus and selected text, the selected row stays visible,
+controls fit and the scrollbar appears, responds and retracts. The
+original toolbar, dock, page, editor, list and viewport geometry returns
+after each cycle.
+
+At 100% in a private Dark Wayland session, the demo kept its toolbar
+and dock visible at 780 × 600 and 900 × 680. The scroll areas exposed
+less content at the smaller size. Dolphin reflowed from four columns
+to three and back with the same file selected. Kate kept the active
+document visible as tabs overflowed. No new overlap or clipping was
+apparent. Local captures are under `build/p44/`.
+
 | Local check | Acceptance |
 | --- | --- |
 | Offscreen at 100%, 125%, 150% and 200% | No clipping, overlapping labels or duplicate outlines at normal and enlarged font sizes |

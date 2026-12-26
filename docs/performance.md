@@ -75,6 +75,44 @@ only. Compare matched rounds within each pass. Both Quick reference programs
 still load shared HoloNight controls. See the baseline for W1–W8 definitions,
 instrumentation limits and how to interpret scheduler proxies.
 
+### Widgets window resizing
+
+Build with `task perf:build`. Use a quiet Wayland session that honors client
+sizes. For private headless Labwc, follow the precautions under menu dismissal.
+
+```sh
+python3 benchmarks/scrolling.py --resize --smoke
+python3 benchmarks/scrolling.py --resize
+```
+
+The [P4.4 study](performance-roadmap.md#p44--widgets-window-resizing)
+shares the scrolling runner's fixed Dark configuration, plugin checks and
+display checks. Each pass runs six rounds per page in fresh processes,
+rotating Fusion, Fusion with HoloNight platform integration and full HoloNight.
+Pass two reverses each round. Smoke runs one round per page offscreen at 125%.
+
+The probe settles the Widgets demo on Input or Navigation at 900 × 680
+logical pixels. It shrinks by 6 × 4 per step to 780 × 600 in 20 steps,
+reverses and repeats for three cycles. W6 retains its original two sizes.
+Each request waits for the first queued callback after a main-window paint.
+Follow-up repaints within a step do not count as additional samples.
+Reject unexpected widget or window sizes, display changes, incomplete
+sequences and invalid times.
+
+The printed directory contains `samples.jsonl` with requested actions,
+observed sizes, 120 request-to-callback latencies and 119 callback intervals
+per process. The `resize` summary reports process CPU and elapsed milliseconds
+for the loop, median and nearest-rank p95 for both series (`latency_*` for
+requests), and counts of intervals strictly longer than one or two refresh
+periods. Console results are medians across processes. This unpaced test
+measures application callbacks. It cannot count missed presentations or
+reproduce compositor-driven interactive dragging.
+
+In two 60 Hz headless Wayland passes, full HoloNight added 0.04–0.21 ms
+to request p95 versus plain Fusion. It ran faster than Fusion with the
+same platform plugin. Profiling found no change with a demonstrated 5%
+CPU or elapsed-time saving, so P4.4 keeps production behavior unchanged.
+
 ### Widgets item-view scrolling
 
 Build with `task perf:build`. Follow the private Labwc precautions below

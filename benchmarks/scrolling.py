@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
-"""Measure incremental scrolling in each Widgets demo item view."""
+"""Measure incremental scrolling or resizing in the Widgets demo."""
 
 import argparse
 import json
@@ -16,9 +16,14 @@ from probe import BASE, PREFIX
 from report import summarize
 
 
-def schedule(smoke):
+def schedule(smoke, resize=False):
+    scenarios = (
+        ("resize-input", "resize-navigation")
+        if resize
+        else ("scroll-list", "scroll-tree", "scroll-table")
+    )
     for run in range(1 if smoke else 2):
-        for view in ("list", "tree", "table"):
+        for scenario in scenarios:
             for index in range(1 if smoke else 6):
                 offset = index % 3
                 order = "ABC"[offset:] + "ABC"[:offset]
@@ -26,10 +31,10 @@ def schedule(smoke):
                     yield dict(
                         run=run + 1,
                         round=index,
-                        scenario="scroll-" + view,
+                        scenario=scenario,
                         app="widgets",
                         case=case,
-                        count=40 if smoke else 120,
+                        count=40 if smoke and not resize else 120,
                     )
 
 
@@ -52,20 +57,34 @@ def comparison(smoke):
                     )
 
 
-def timings(row):
+def resize_timings(row):
+    depths = [*range(1, 21), *range(19, -1, -1)] * 3
+    sizes = [[900 - 6 * depth, 680 - 4 * depth] for depth in depths]
+    if (row["width"], row["height"]) != (900, 680) or row["sizes"] != sizes:
+        raise ValueError("Unexpected resize geometry")
+    return timings(row, resize=True)
+
+
+def timings(row, resize=False):
     frames = row["frames"]
     expected = (["down"] * 20 + ["up"] * 20) * (row["count"] // 40)
+    if resize:
+        expected = (["shrink"] * 20 + ["grow"] * 20) * 3
     actions = [a["action"] for a in row["actions"]]
-    if actions != expected or len(frames) != row["count"] - 1:
-        raise ValueError("Incomplete scrolling sequence or unexpected paint count")
-    elapsed = row["end"] - row["start"]
-    if not all(
-        math.isfinite(v) and v > 0 for v in [*frames, elapsed, row["cpu_ms"], row["hz"]]
+    if (
+        actions != expected
+        or len(actions) != row["count"]
+        or len(frames) != row["count"] - 1
     ):
-        raise ValueError("Invalid scrolling measurement")
+        raise ValueError("Incomplete action sequence or unexpected paint count")
+    elapsed = row["end"] - row["start"]
+    latency = [a["ms"] for a in row["actions"]] if resize else []
+    values = [*frames, *latency, elapsed, row["cpu_ms"], row["hz"]]
+    if not all(math.isfinite(v) and v > 0 for v in values):
+        raise ValueError("Invalid timing measurement")
     _, middle, p95, *_ = summarize(frames)
     period = 1000 / row["hz"]
-    return dict(
+    result = dict(
         cpu_ms=row["cpu_ms"],
         elapsed_ms=elapsed,
         median_ms=middle,
@@ -73,19 +92,28 @@ def timings(row):
         over_one=sum(t > period for t in frames),
         over_two=sum(t > 2 * period for t in frames),
     )
+    if resize:
+        _, mid, tail, *_ = summarize(latency)
+        result.update(latency_median_ms=mid, latency_p95_ms=tail)
+    return result
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true", help="offscreen at 1.25x")
-    parser.add_argument(
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument(
+        "--resize", action="store_true", help="resize Input and Navigation"
+    )
+    mode.add_argument(
         "--before",
         type=Path,
         help="compare list scrolling against this staged install root",
     )
     args = parser.parse_args()
-    jobs = comparison(args.smoke) if args.before else schedule(args.smoke)
-    directory = BASE / datetime.now().strftime("scroll-%Y%m%d-%H%M%S-%f")
+    jobs = comparison(args.smoke) if args.before else schedule(args.smoke, args.resize)
+    workload = "resize" if args.resize else "scroll"
+    directory = BASE / datetime.now().strftime(f"{workload}-%Y%m%d-%H%M%S-%f")
     directory.mkdir(mode=0o700, parents=True)
     print(directory, flush=True)
     environments = {}
@@ -123,11 +151,11 @@ def main():
             if display is not None and current != display:
                 raise ValueError(f"Display changed from {display} to {current}")
             display = current
-            row["scroll"] = timings(row)
+            row[workload] = resize_timings(row) if args.resize else timings(row)
             print(json.dumps(row), file=output, flush=True)
             groups[
                 job["run"], job["scenario"], case, job.get("build", "current")
-            ].append(row["scroll"])
+            ].append(row[workload])
     for group, rows in sorted(groups.items()):
         print(*group, {key: median(r[key] for r in rows) for key in rows[0]})
         if group[-1] == "before":

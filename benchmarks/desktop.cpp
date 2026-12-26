@@ -173,9 +173,12 @@ class Workload final : public QObject {
         diagnostic("window show");
       }
     }
-    if (event->type() == QEvent::Paint) {
+    if (event->type() == QEvent::Paint && !resize_paint_recorded_) {
       auto* widget = qobject_cast<QWidget*>(object);
-      if (widget && widget->window() == main_ && !queued_ && (!viewport_ || widget == viewport_)) {
+      if (widget != nullptr && widget->window() == main_ && !queued_ &&
+          (paint_target_ == nullptr || widget == paint_target_)) {
+        // A resize can trigger several repaints. Sample only the first main-window paint per request.
+        resize_paint_recorded_ = paint_target_ == main_;
         queued_ = true;
         QTimer::singleShot(0, this, [this] {
           queued_ = false;
@@ -229,7 +232,49 @@ class Workload final : public QObject {
 #ifdef DESKTOP_WIDGETS
   QMainWindow* main_ = nullptr;
   bool queued_ = false;
-  QWidget* viewport_ = nullptr;
+  bool resize_paint_recorded_ = false;
+  QWidget* paint_target_ = nullptr;
+
+  void prepareResize(QJsonObject& result) {
+    if (scenario_ == "resize-navigation") {
+      page(2);
+    }
+    paint_target_ = main_;
+    main_->resize(900, 680);
+    QTest::qWait(150);
+    waitUntil("resize setup paint", [&] { return !queued_; });
+    if (main_->size() != QSize(900, 680) || window_->size() != main_->size()) {
+      fail("resize setup");
+    }
+    result["width"] = main_->width();
+    result["height"] = main_->height();
+  }
+
+  void resizeStep(int step, const QJsonObject& result, QJsonArray& sizes) {
+    const int phase = step % 40;
+    const int depth = 20 - qAbs(phase - 19);
+    const QSize target(900 - (6 * depth), 680 - (4 * depth));
+    resize_paint_recorded_ = false;
+    const double request = millis();
+    main_->resize(target);
+    waitUntil("resize paint", [&] { return last_ >= request; });
+    if (queued_ || frames_.size() != step || main_->size() != target || window_->size() != target) {
+      fail(QString("resize step %1 pending %2 intervals %3 width %4 height %5")
+               .arg(step)
+               .arg(queued_)
+               .arg(frames_.size())
+               .arg(window_->width())
+               .arg(window_->height()));
+    }
+    auto* screen = window_->screen();
+    if (screen->name() != result["screen"].toString() || window_->devicePixelRatio() != result["dpr"].toDouble() ||
+        screen->refreshRate() != result["hz"].toDouble()) {
+      fail("display changed during resize");
+    }
+    sizes.append(QJsonArray{window_->width(), window_->height()});
+    const QString direction = phase < 20 ? "shrink" : "grow";
+    actions_.append(QJsonObject{{"action", direction}, { "ms", last_ - request }});
+  }
 
   QScrollBar* prepareScroll() {
     page(2);
@@ -241,7 +286,7 @@ class Workload final : public QObject {
     view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     auto* bar = view->verticalScrollBar();
     bar->setValue(0);
-    viewport_ = view->viewport();
+    paint_target_ = view->viewport();
     QTest::qWait(100);
     if (bar->value() != 0 || bar->maximum() < 80 || queued_)
       fail(QString("scroll setup %1 %2 %3").arg(bar->value()).arg(bar->maximum()).arg(queued_));
@@ -548,6 +593,10 @@ class Workload final : public QObject {
     }
 #ifdef DESKTOP_WIDGETS
     auto* bar = scenario_.startsWith("scroll-") ? prepareScroll() : nullptr;
+    const bool resizing = scenario_ == "resize-input" || scenario_ == "resize-navigation";
+    if (resizing) {
+      prepareResize(result);
+    }
 #endif
     frames_ = QJsonArray();
     actions_ = QJsonArray();
@@ -559,6 +608,9 @@ class Workload final : public QObject {
 #endif
     for (int step = 0; step < count_; ++step) {
 #ifdef DESKTOP_WIDGETS
+      if (resizing) {
+        resizeStep(step, result, sizes);
+      }
       if (bar) {
         const bool down = step % 40 < 20;
         const int next = bar->value() + (down ? 4 : -4);
