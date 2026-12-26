@@ -175,6 +175,28 @@ General and KDE Web Search Keywords. The local screenshots are in
 from the Widgets results. Both `task test` and `task check` passed all 116
 tests. Container formatting, clang-tidy, QML checks and REUSE also passed.
 
+### Item-view scrolling
+
+The [P4.3 study](performance-roadmap.md#p43--widgets-item-view-scrolling)
+found extra work painting repeated file icons in the list. Reusing the last
+small SVG reduced full HoloNight list CPU by 20.2% and 18.9% across two
+matched Wayland passes. Whole-run p95 rose by up to 0.142 ms in C. No
+item layout, selection painting or scrollbar dimension changed.
+
+On Qt 6.12.1, all 96 offscreen cases in `tests/test_style_itemviews.cpp`
+passed across Dark and Light, Inter 10 and 16 pt, LTR and RTL, and 100%,
+125%, 150% and 200% scaling. The list, tree and table tests move selection
+past the viewport, click the check indicator, verify icon and text painting
+in mirrored rectangles, operate the scrollbar and restore the selected row.
+The icon regression also replaces artwork and changes device ratio while
+keeping the physical image size fixed.
+
+Before and after captures in isolated Dark Wayland sessions at 100% matched
+pixel for pixel for the Widgets demo Navigation tab and Dolphin Details
+after Page Down. Kate's document switcher matched with 75 documents open.
+The only screenshot difference was a status-bar highlight outside the list.
+Local captures are under `build/p43/`.
+
 | Local check | Acceptance |
 | --- | --- |
 | Offscreen at 100%, 125%, 150% and 200% | No clipping, overlapping labels or duplicate outlines at normal and enlarged font sizes |

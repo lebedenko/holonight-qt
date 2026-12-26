@@ -14,6 +14,7 @@
 #include <QPixmap>
 
 #include <algorithm>
+#include <array>
 
 namespace Holonight {
 namespace {
@@ -52,6 +53,38 @@ namespace {
   return resolveIconColors(colors(QPalette::Active), colors(QPalette::Disabled), state);
 }
 
+// Adjacent item delegates often paint the same small SVG. Resolve the asset
+// and live palette first so theme, file and color changes remain observable.
+QImage renderIcon(const ResolvedIcon& asset, QSize pixels, const IconSemanticColors& colors) {
+  const bool symbolic = asset.name.endsWith(QStringLiteral("-symbolic"));
+  if (pixels.width() > 128 || pixels.height() > 128 || asset.revision.isEmpty() ||
+      !asset.path.endsWith(QStringLiteral(".svg"), Qt::CaseInsensitive)) {
+    return IconRenderer::renderImage(asset.path, asset.bytes, pixels, colors, true, symbolic);
+  }
+
+  struct Entry {
+    QByteArray revision;
+    std::array<QColor, 8> roles;
+    bool symbolic;
+    QImage image;
+  };
+  static thread_local Entry last{};
+  const std::array roles{
+      colors.text,     colors.highlight, colors.positive,   colors.neutral,
+      colors.negative, colors.accent,    colors.background, colors.highlightedText,
+  };
+  if (last.image.size() != pixels || last.revision != asset.revision || last.symbolic != symbolic ||
+      last.roles != roles) {
+    last = {
+        .revision = asset.revision,
+        .roles = roles,
+        .symbolic = symbolic,
+        .image = IconRenderer::renderImage(asset.path, asset.bytes, pixels, colors, true, symbolic),
+    };
+  }
+  return last.image;
+}
+
 }  // namespace
 
 void HnIconEngine::refreshAppearance() {
@@ -88,8 +121,7 @@ QPixmap HnIconEngine::scaledPixmap(const QSize& size, QIcon::Mode mode, QIcon::S
   if (asset.path.isEmpty()) {
     return {};
   }
-  QImage image = IconRenderer::renderImage(asset.path, asset.bytes, pixels, colorsForMode(mode), true,
-                                           asset.name.endsWith(QStringLiteral("-symbolic")));
+  QImage image = renderIcon(asset, pixels, colorsForMode(mode));
   if (image.isNull()) {
     return {};
   }

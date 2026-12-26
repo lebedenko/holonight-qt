@@ -772,6 +772,24 @@ TEST(HnIconImageProvider, SeparatesSymbolicMaskFromOrdinaryArtworkWithIdenticalB
   EXPECT_EQ(provider.cacheSize(), 2);
 }
 
+TEST(HnIconEngine, RepeatedSvgTracksArtworkAndDeviceRatio) {
+  QTemporaryDir dir;
+  ASSERT_TRUE(dir.isValid());
+  const auto path = dir.filePath("item.svg");
+  Holonight::HnIconEngine engine{path};
+  for (const auto& color : {QColor{Qt::blue}, QColor{Qt::red}}) {
+    writeFile(path, QByteArray{"<svg xmlns='http://www.w3.org/2000/svg' width='16' height='16'>"
+                               "<rect width='16' height='16' fill='"} +
+                        color.name().toUtf8() + "'/></svg>");
+    for (int scale : {1, 2, 1}) {
+      const auto image = engine.scaledPixmap(QSize{16, 16} / scale, QIcon::Normal, QIcon::Off, scale).toImage();
+      EXPECT_EQ(image.size(), QSize(16, 16));
+      EXPECT_EQ(image.devicePixelRatio(), scale);
+      EXPECT_EQ(image.pixelColor(8, 8), color);
+    }
+  }
+}
+
 TEST(HnIconEngine, SelectsSizeModeAndPaletteFromInheritedTheme) {
   QTemporaryDir dir;
   ASSERT_TRUE(dir.isValid());

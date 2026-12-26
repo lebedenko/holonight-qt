@@ -245,14 +245,63 @@ consistently and A showed no systematic change. This result applies to
 repeated setup in the installed demo. Desktop presentation, coordinated
 installation and cross-project acceptance remain deferred.
 
+### P4.3 — Widgets item-view scrolling
+
+The [incremental probe](performance.md#widgets-item-view-scrolling) ran on
+Qt 6.12.1, CPU 6, Labwc headless Wayland with Pixman, 60 Hz, 1× and a
+900 × 692 demo window. Both passes used the same Dark configuration.
+For each view, six rounds rotated A (Fusion), B (Fusion with HoloNight
+platform integration) and C (full HoloNight), reversing order in pass two.
+Each cell below gives the two process medians in milliseconds for 120 steps.
+
+| View | Case | CPU | Elapsed | Median interval | p95 interval |
+|---|---|---|---|---|---|
+| List | A | 64.2 / 69.9 | 64.9 / 70.8 | 0.335 / 0.347 | 1.321 / 1.378 |
+| List | B | 96.6 / 95.9 | 97.6 / 96.8 | 0.502 / 0.501 | 2.338 / 2.298 |
+| List | C | 78.2 / 92.9 | 78.7 / 93.9 | 0.473 / 0.481 | 1.208 / 2.164 |
+| Tree | A | 76.0 / 75.3 | 76.8 / 76.1 | 0.386 / 0.387 | 1.548 / 1.547 |
+| Tree | B | 74.5 / 74.9 | 75.3 / 75.7 | 0.377 / 0.375 | 1.549 / 1.493 |
+| Tree | C | 67.7 / 61.5 | 68.4 / 62.1 | 0.341 / 0.277 | 1.253 / 1.033 |
+| Table | A | 74.1 / 74.3 | 74.9 / 75.2 | 0.363 / 0.366 | 1.478 / 1.512 |
+| Table | B | 77.0 / 76.3 | 77.8 / 77.1 | 0.386 / 0.388 | 1.510 / 1.460 |
+| Table | C | 68.8 / 69.9 | 69.6 / 70.6 | 0.341 / 0.363 | 1.318 / 1.358 |
+
+Only the list repeatedly cost more with full HoloNight. It repeats the same
+file icon. In a separate offscreen Callgrind run collecting inside
+`QListView::paintEvent`, C spent 42% of instructions resolving icons and
+34% rendering images. Item sub-element geometry accounted for 24% inclusive.
+These paths overlap. Reusing a rendered SVG preserves live asset lookup and
+avoids changing geometry or file invalidation.
+
+**Decision — reuse one small SVG image per thread in the Widgets icon engine.**
+The entry holds up to 128 × 128 pixels (64 KiB of ARGB data). It matches
+the content revision, pixel size, symbolic treatment and eight resolved
+colors. Each request assigns its own device ratio. Raster images and larger
+SVGs bypass reuse. This test measures repeated artwork, so it cannot predict
+savings for a directory of unique thumbnails.
+
+Two further passes alternated baseline and candidate order over ten matched
+pairs per case per pass, with 400 list steps per process. Median paired CPU
+fell 17.1% / 17.2% in B and 20.2% / 18.9% in C, clearing the 5% threshold.
+C improved in 9 of 10 pairs each time. Elapsed time fell 20.1% / 18.9%
+and median intervals fell 26.7% / 26.0% in C.
+
+There was a tail cost. C process p95 medians rose from 1.233 to 1.349 ms
+and 1.207 to 1.349 ms. B rose from 1.257 to 1.291 and 1.246 to 1.325 ms.
+Excluding the first 40 intervals as a diagnostic, C p95 fell from 0.598
+to 0.451 and 0.593 to 0.471 ms. Neither study recorded any intervals over
+one or two refresh periods. These are queued paint callbacks. Physical
+presentation and missed frames remain unmeasured. Keep tree, table and
+scrollbar geometry unchanged. See the [Widgets checks](qt-widgets-style-roadmap.md#item-view-scrolling).
+
 ### Remaining interaction work
 
 The [Widgets keyboard checks](qt-widgets-style-roadmap.md#keyboard-focus-on-form-controls)
 confirmed missing radio focus and clipped checkbox outlines. Tab navigation
 passed without a painting change. These rendering checks establish interaction
-correctness only. Next, measure scrolling and resize frame pacing.
+correctness only. Next, measure resize frame pacing.
 
-Check scrolling and delegate recycling, keyboard focus, hover, press and
+Check delegate recycling, keyboard focus, hover, press and
 selection feedback, popup transitions, resizing and layout recalculation.
 Measure frame pacing and missed frames on Wayland. Revisit
 [surface geometry](sdd/surface-resize/README.md) only if representative

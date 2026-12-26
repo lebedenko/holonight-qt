@@ -75,6 +75,37 @@ only. Compare matched rounds within each pass. Both Quick reference programs
 still load shared HoloNight controls. See the baseline for W1–W8 definitions,
 instrumentation limits and how to interpret scheduler proxies.
 
+### Widgets item-view scrolling
+
+Build with `task perf:build`. Follow the private Labwc precautions below
+for headless Wayland. Run on an otherwise idle host.
+
+```sh
+python3 benchmarks/scrolling.py --smoke
+python3 benchmarks/scrolling.py
+python3 benchmarks/scrolling.py --before "$before"
+```
+
+The default run measures the demo list, tree and table independently under
+Fusion, Fusion with the platform plugin and full HoloNight. Each process
+opens Navigation, enables per-pixel scrolling on one view and settles before
+timing. It moves four logical pixels per step, 20 down and 20 up, three
+times. The probe waits for a queued callback after each viewport paint.
+W5 still jumps between endpoints. Smoke uses one cycle offscreen at 125%.
+
+For the [P4.3 comparison](performance-roadmap.md#p43--widgets-item-view-scrolling),
+supply the staged pre-change install root in `$before` with the same build
+settings. The current probe drives both installs. This mode tests just the
+list with platform integration and either style, alternating build order
+over ten pairs and ten cycles per process in each of two passes.
+
+The printed directory contains `samples.jsonl`. Summaries give the median
+of each process statistic. CPU and elapsed cover the whole measured loop.
+Paint intervals exclude the first step and use nearest-rank p95. Counts
+use strict thresholds of one and two reported refresh periods without
+slack. The unpaced loop measures callback throughput, with no compositor
+presentation feedback.
+
 ### Widgets menu dismissal
 
 Build the current desktop probe with `task perf:build`. Supply two staged

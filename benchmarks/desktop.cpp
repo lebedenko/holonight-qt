@@ -30,6 +30,7 @@
 #include <QScrollBar>
 #include <QTabBar>
 #include <QTableWidget>
+#include <QTreeWidget>
 #else
 #include <QOpenGLFunctions>
 #include <QQuickItem>
@@ -174,7 +175,7 @@ class Workload final : public QObject {
     }
     if (event->type() == QEvent::Paint) {
       auto* widget = qobject_cast<QWidget*>(object);
-      if (widget && widget->window() == main_ && !queued_) {
+      if (widget && widget->window() == main_ && !queued_ && (!viewport_ || widget == viewport_)) {
         queued_ = true;
         QTimer::singleShot(0, this, [this] {
           queued_ = false;
@@ -228,6 +229,25 @@ class Workload final : public QObject {
 #ifdef DESKTOP_WIDGETS
   QMainWindow* main_ = nullptr;
   bool queued_ = false;
+  QWidget* viewport_ = nullptr;
+
+  QScrollBar* prepareScroll() {
+    page(2);
+    QAbstractItemView* view = nullptr;
+    if (scenario_ == "scroll-list") view = widget<QListWidget>();
+    if (scenario_ == "scroll-tree") view = widget<QTreeWidget>();
+    if (scenario_ == "scroll-table") view = widget<QTableWidget>();
+    if (!view) fail("unknown item view");
+    view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
+    auto* bar = view->verticalScrollBar();
+    bar->setValue(0);
+    viewport_ = view->viewport();
+    QTest::qWait(100);
+    if (bar->value() != 0 || bar->maximum() < 80 || queued_)
+      fail(QString("scroll setup %1 %2 %3").arg(bar->value()).arg(bar->maximum()).arg(queued_));
+    return bar;
+  }
+
   template <class T>
   T* widget() {
     for (auto* w : main_->findChildren<T*>())
@@ -526,6 +546,9 @@ class Workload final : public QObject {
       QTest::qWait(100);
 #endif
     }
+#ifdef DESKTOP_WIDGETS
+    auto* bar = scenario_.startsWith("scroll-") ? prepareScroll() : nullptr;
+#endif
     frames_ = QJsonArray();
     actions_ = QJsonArray();
     last_ = 0;
@@ -536,6 +559,11 @@ class Workload final : public QObject {
 #endif
     for (int step = 0; step < count_; ++step) {
 #ifdef DESKTOP_WIDGETS
+      if (bar) {
+        const bool down = step % 40 < 20;
+        const int next = bar->value() + (down ? 4 : -4);
+        action(down ? "down" : "up", [&] { bar->setValue(next); }, [&] { return bar->value() == next; });
+      }
       if (scenario_ == "direct" || scenario_ == "dismiss") feedback(scenario_ == "dismiss");
 #endif
       if (scenario_ == "W1") page(1);
