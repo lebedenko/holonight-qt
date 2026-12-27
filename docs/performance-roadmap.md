@@ -1,8 +1,9 @@
 # Everyday desktop performance roadmap
 
-**P4 interaction has reopened for P4.10. P5 — Idle resources waits for its outcome.**
+**P4 interaction is complete. P5 — Idle resources is next.**
 The [hardware study](#p49--hardware-backed-wayland-frame-pacing-and-presentation)
-identified a separate Quick scrolling investigation. After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
+led to a [Navigation list change](#p410--quick-scrolling-and-delegate-lifecycle)
+that reduced presentation p95 by 34.5%. After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
 [P3](sdd/memory-footprint/README.md) reduced the memory retained by cached SVGs.
 Two matched passes saved 6.66 and 9.41 MiB private across the three applications.
 Keep milestone IDs stable and investigate one area at a time.
@@ -13,7 +14,7 @@ Keep milestone IDs stable and investigate one area at a time.
 | P3 complete | Memory footprint | Compact retained SVG buffers |
 | P1 complete | Application startup | Preserve style selection and retain the installed launch benchmark |
 | P2 complete | Control and icon creation | Make everyday interfaces cheaper to construct |
-| P4 open | Interaction | Keep navigation, scrolling, resizing and animations smooth |
+| P4 complete | Interaction | Keep navigation, scrolling, resizing and animations smooth |
 | P5 | Idle resources | Reduce background CPU use and wakeups |
 | P6 | Object lifecycle | Prevent overhead from accumulating during long sessions |
 | Deferred indefinitely | Live theme switching | Reconsider only after exhausting the priorities above |
@@ -580,11 +581,11 @@ intact. Keep existing layouts, loaders and caches.
 
 ### P4.9 — Hardware-backed Wayland frame pacing and presentation
 
-**Complete. Investigate Quick Navigation scrolling separately.** The
+**Complete. P4.10 covers Quick Navigation scrolling.** The
 95th percentile of request-to-presentation latency increased by about one
 refresh period in both passes when HoloNight integration was enabled.
 The increase appeared with Fusion and persisted with the HoloNight style.
-Keep production behavior unchanged until profiling isolates a cause.
+Production behavior remained unchanged during P4.9.
 
 The [presentation probe](sdd/wayland-presentation/README.md) at `19d5335`
 ran on 2026-12-27 (local run `presentation-20261227-211124-258792`).
@@ -669,13 +670,113 @@ representative workloads reveal a visible problem.
 
 ### P4.10 — Quick scrolling and delegate lifecycle
 
-**Open.** At baseline `6dc74f1`, the P4.9 Navigation traversal covered
+**Complete.** The demo now sets `cacheBuffer: 640` on the Navigation
+ListView only (`d492079`). The fixed bound covers all 21 rows at the
+measured geometry. Larger fonts can still require incremental buffering.
+Reuse, model, typography, layout and interaction remain unchanged.
+
+At baseline `6dc74f1`, the P4.9 Navigation traversal covered
 374 / 500 / 584 logical pixels in A / B / C. Across 1,440 measured
 updates per case, 5.1 / 19.2 / 23.3% exceeded 40 ms. Each coincided
 with a slow swap. Repeatable positions near the beginning suggest a
 cache boundary, but swap waiting could also explain the pattern.
 The [experiment design](sdd/quick-scrolling/README.md) separates
-geometry, delegate lifetime and rendering before any demo change.
+geometry, delegate lifetime and render-stage timing.
+
+#### Screening on 2026-12-27
+
+Physical preflight validated Wayland associations. At `39b2dc6`,
+diagnostics (`quick-scrolling-20261227-215338-191311`) and screening
+(`quick-scrolling-20261227-215510-714425`) used the P4.9 desktop.
+Every process had at least 94% host idle time. No round needed a retry.
+All values below are exploratory medians of three fresh processes.
+Estimated multi-refresh fractions use timestamps because Labwc returned
+zero sequence counters. No measured updates were discarded.
+
+| Traversal | A / B / C presentation p95 (ms) |
+|---|---|
+| G0 native | 32.43 / 47.51 / 47.62 |
+| G1 fixed 374 px | 63.76 / 47.43 / 47.33 |
+| G2 fixed 36 px rows and 200 × 172 viewport | 47.87 / 47.65 / 47.62 |
+| G3 also Inter 12 pt | 47.62 / 48.36 / 47.66 |
+
+A had the same traversal in G0 and G1 yet two G1 processes exceeded
+63 ms p95. Treat travel-only results cautiously. With matched geometry,
+the three cases clustered near 48 ms. Matching the font made little
+difference. The native C and fixture V0 p95 differed by 0.02 ms.
+
+| C policy | Presentation p95 (ms) | Estimated multi | Scroll CPU (ms) | Elapsed (ms) | Diagnostic private (KiB) |
+|---|---:|---:|---:|---:|---:|
+| V0 default 320 px | 47.60 | 23.53% | 453 | 2567 | 102180 |
+| V1 reuse | 47.66 | 11.76% | 275 | 2334 | 97184 |
+| V2 zero, control only | 31.03 | 0% | 631 | 2017 | 108972 |
+| V3 640 px | 31.14 | 0% | 234 | 2017 | 97992 |
+| V4 584 px | 31.29 | 0% | 232 | 2019 | 98356 |
+| V5 640 px and reuse | 31.13 | 0% | 233 | 2017 | 97792 |
+
+With the default buffer, all 86 of 360 measured updates over 40 ms
+spent over 10 ms before synchronization (60), between render end and
+swap (37), or both (11). Synchronization and rendering each stayed
+under 0.5 ms. Diagnostics localized delays to outward steps 2–9 and
+return steps 36–40 near cache replenishment. V0 created 66 delegates
+and destroyed 52 including warm-up. V1 created 21 and reused 45 times.
+V2 created 129 yet avoided the delays at higher CPU cost. The timing
+implicates incremental buffering and frame pacing. Creation count alone
+cannot explain the stalls. V3–V5 kept 21 rows live with no turnover.
+V5 and V3 ranked first for confirmation. V5 had no reuse events.
+
+All four eligible policies matched V0 across 192 offscreen Navigation
+crop comparisons at four scales with both styles and native and 18 pt
+text. Fusion already elided long labels at 18 pt. Pointer selection,
+keyboard, highlight and scrollbar checks passed. In 100 forced layout
+cycles, V0 returned to 14 live delegates and each candidate retained
+21. The diagnostic memory samples include lifecycle instrumentation.
+
+#### Confirmation
+
+In `quick-scrolling-20261227-220044-467947`, each pass compared six
+fresh processes per policy per case. V3 achieved C presentation p95
+of 31.18 / 31.30 ms. The paired improvements were 34.70 / 34.64%,
+with 95% intervals for the differences of [−17.16, −16.30] and
+[−16.91, −16.34] ms. Both candidates had zero C discards and zero
+estimated gaps. V5 minus V3 p95 differences had intervals of
+[−0.23, 0.75] and [−0.60, 0.50] ms. Adding reuse showed no reliable
+benefit. Select the single 640 px buffer for staged validation.
+
+#### Final staged validation
+
+The [profiling commands](performance.md#quick-navigation-scrolling-p410)
+compared the saved installation from `6dc74f1` with the actual demo change.
+The timing run `quick-scrolling-20261227-223520-226687` used six fresh
+matched pairs per case per pass, reversing order for pass two. Host
+idle remained above 92% per process. All rounds passed on the first
+attempt. Each entry below shows pass one / pass two. Times are ms.
+Intervals use 5,000 paired bootstrap draws with seed 20261224.
+
+| Full HoloNight | Original | 640 px buffer |
+|---|---:|---:|
+| Request to presentation p95 | 47.59 / 47.57 | 31.17 / 31.17 |
+| Median latency | 30.90 / 30.90 | 30.90 / 30.89 |
+| Estimated multi-refresh intervals | 24.4% / 24.8% | 0% / 0% |
+| Discarded updates | 0 / 0 | 0 / 0 |
+| Scrolling CPU | 444.67 / 453.00 | 227.38 / 237.15 |
+| Elapsed | 2542.78 / 2569.53 | 2018.04 / 2018.38 |
+
+Paired p95 improved by 34.54 / 34.53%. The 95% intervals for optimized
+minus original were [−16.58, −15.17] / [−16.55, −16.31] ms. All 12
+optimized C launches individually met the 35 ms target. Labwc supplied
+no usable refresh counters, so the zero estimated gaps cannot establish
+counter-confirmed delivery. Fusion p95 improved by 28.70 / 30.82% in A
+and 34.02 / 34.60% in B. Across cases the largest paired startup increase
+was 4.89% (A, second pass). First opening increased by at most 1.10%.
+No case exceeded the 5% regression limit.
+
+Separate memory launches (`quick-scrolling-20261227-223215-973809`)
+measured six pairs per case. Median paired private memory changes were
++180 / −240 / −3464 KiB for A / B / C. C median PSS fell from 146938 to
+143397.5 KiB. These are whole-process measurements after scrolling.
+They include allocator and rendering costs and do not isolate row size.
+The single buffer change passed all gates. P4 is closed.
 
 ## P5 — Idle resources
 
