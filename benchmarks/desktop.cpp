@@ -35,6 +35,7 @@
 #include <QTreeWidget>
 #else
 #include "quick_resize.h"
+#include "quick_scrolling.h"
 
 #include <QOpenGLFunctions>
 #include <QQuickItem>
@@ -304,6 +305,7 @@ class Workload final : public QObject {
             probe_->setup(view);
             probe_->pending = &probe_->steps[0];
           }
+          if (scenario_ == "presentation-scrolling") Scrolling::observe(view, probe_.get());
           connect(
               view, &QQuickWindow::afterSynchronizing, this,
               [this] {
@@ -764,6 +766,9 @@ class Workload final : public QObject {
 #else
     QQuickItem* list = nullptr;
     QQuickItem* button = nullptr;
+    const bool scrolling = scenario_ == "presentation-scrolling";
+    const bool detail = scrolling && qEnvironmentVariableIsSet("SCROLL_DETAIL");
+    double nativeRange = 0;
     double origin = 0;
     double range = 0;
     if (input) {
@@ -786,7 +791,13 @@ class Workload final : public QObject {
       });
       if (!list) fail("navigation list");
       origin = list->property("originY").toDouble();
-      range = list->property("contentHeight").toDouble() - list->height();
+      nativeRange = list->property("contentHeight").toDouble() - list->height();
+      range = scrolling && qEnvironmentVariableIsSet("SCROLL_SHORT") ? 374 : nativeRange;
+      if (scrolling) {
+        result["open_ms"] = actions_.last().toObject()["ms"];
+        Scrolling::describe(list, result);
+        if (detail) result["initial"] = Scrolling::snapshot(list);
+      }
       if (qAbs(list->property("contentY").toDouble() - origin) > 0.01) fail("initial scroll");
       result["origin"] = origin;
       result["range"] = range;
@@ -833,10 +844,13 @@ class Workload final : public QObject {
         if (gallery_)
           return main_->property("currentPageIndex").toInt() == 5 && main_->contentItem()->size() == QSizeF(size);
         return qAbs(list->property("contentY").toDouble() - origin - range * distance / 20) < 0.01 &&
-               qAbs(list->property("contentHeight").toDouble() - list->height() - range) < 0.01;
+               qAbs(list->property("contentHeight").toDouble() - list->height() - nativeRange) < 0.01;
       };
 #endif
       step.call = Presentation::now() - step.request;
+#ifndef DESKTOP_WIDGETS
+      if (detail) step.state["polish"] = bool(QQuickItemPrivate::get(list)->polishScheduled);
+#endif
       if (window_->size() != size) fail("operation target");
       probe_->verify = matches;
       probe_->pending = &step;
@@ -854,6 +868,7 @@ class Workload final : public QObject {
       step.state["position"] = bar->value();
 #else
       if (list) step.state["position"] = list->property("contentY").toDouble();
+      if (detail) step.state["snapshot"] = Scrolling::snapshot(list);
       if (input) step.state["page"] = "Text";
 #endif
     }
@@ -873,6 +888,11 @@ class Workload final : public QObject {
     for (int i = input ? 0 : 1; i <= count; ++i) steps.append(probe_->record(i, screen));
     probe_->close();
     result["steps"] = steps;
+#ifndef DESKTOP_WIDGETS
+    if (detail && !probe_->hardware && qEnvironmentVariableIsSet("SCROLL_CAPTURE"))
+      result["cycles"] = Scrolling::check(list, range, qEnvironmentVariable("SCROLL_CAPTURE"),
+                                          qEnvironmentVariableIsSet("SCROLL_STRESS"));
+#endif
     sendRecord(result);
     if (getchar() == '+') qApp->quit();
   }

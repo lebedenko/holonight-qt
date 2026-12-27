@@ -118,3 +118,7 @@ foreach(kind widgets quick)
     target_link_libraries(desktop_quick PRIVATE Qt6::Quick Qt6::QuickPrivate Qt6::QuickControls2 Qt6::OpenGL)
   endif()
 endforeach()
+
+# Load a generated copy of the demo for geometry and lifecycle experiments.
+qt_add_executable(scrolling_fixture scrolling_fixture.cpp)
+target_link_libraries(scrolling_fixture PRIVATE Qt6::Quick Qt6::QuickControls2)

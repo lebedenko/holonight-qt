@@ -117,7 +117,9 @@ def launch(job, env, log):
     return row
 
 
-def collect(directory, mode, groups):
+def collect(directory, mode, groups, *, runner=None, validator=None):
+    runner = runner or launch
+    validator = validator or validate
     envs = {}
     for group in groups:
         for job in group:
@@ -161,9 +163,9 @@ def collect(directory, mode, groups):
                         if trace:
                             env["WAYLAND_DEBUG"] = "client"
                         log = directory / f"{name}-{attempt}-{i}.log"
-                        row = launch(job, env, log)
+                        row = runner(job, env, log)
                         rows.append(row)
-                        validate(row, PREFIX)
+                        validator(row, PREFIX)
                         if trace:
                             check_trace(log.read_text(), row["steps"])
                 except (

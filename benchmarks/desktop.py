@@ -57,7 +57,7 @@ def mapped(process, launch):
 
 
 @contextmanager
-def application(app, env, job=None, prefix=PREFIX, *, wrapper=(), stderr=None):
+def application(app, env, job=None, prefix=PREFIX, *, wrapper=(), stderr=None, executable=None):
     options = env.copy()
     if job:
         kind = "widgets" if app == "widgets" else "quick"
@@ -68,7 +68,7 @@ def application(app, env, job=None, prefix=PREFIX, *, wrapper=(), stderr=None):
             DESKTOP_COUNT=str(job["count"]),
             DESKTOP_APP=app,
         )
-    binary = prefix.parent / "bin" / ("holonight_" + APPS[app])
+    binary = executable or prefix.parent / "bin" / ("holonight_" + APPS[app])
     launch = time.monotonic() * 1000
     with subprocess.Popen(
         [*wrapper, binary], env=options, stderr=stderr, stdin=subprocess.PIPE, stdout=subprocess.PIPE

@@ -790,3 +790,67 @@ for rejections. Session and build metadata, schedule.json, samples.jsonl
 and report.json / report.md stay under the printed build/perf directory.
 Replace the run ID above to regenerate both reports offline. Only the full
 two-pass run supports a decision.
+
+## Quick Navigation scrolling (P4.10)
+
+Use the [experiment design](sdd/quick-scrolling/README.md) and the P4.9
+physical desktop settings above. Run from the component root. Keep all
+builds, checks and captures outside quiet windows.
+
+```sh
+task perf:build
+task perf:quick-scrolling -- --smoke
+task perf:quick-scrolling -- --preflight
+# Reserve a quiet window for diagnostics and screening.
+task perf:quick-scrolling -- --diagnostics
+task perf:quick-scrolling -- --desktop
+task perf:quick-scrolling -- --report build/perf/quick-scrolling-<run-id>
+```
+
+Smoke checks software callbacks at 150%. Physical preflight cross-checks
+Wayland commits with feedback IDs and exercises baseline, reuse and full
+buffer counters. Each invocation first measures A/B/C in fresh staged
+processes. Calibration rows stay in samples.jsonl and are excluded from
+comparisons. G0 and G1 use the installed demo. G2 and G3 use C's original
+viewport width and the common viewport height. The fixture loader reads
+a generated copy of demo/Main.qml with only Navigation overrides. Use
+fixture V0 as the reference for V1–V5 to match the loader and QML path.
+Compare native G0 with fixture V0 before attributing any effect to policy.
+
+Diagnostics add delegate serials, lifecycle events, visible and instantiated
+indices, list polish state and private/PSS snapshots. Compare the same
+direction and phase across processes. An event belongs to the interval
+since the previous snapshot. Asynchronous creation may follow the scroll
+that requested it. Geometry notifications are observable changes, and
+render-end to swap includes submission and waiting. Neither measures
+internal layout or GPU execution directly. Use diagnostic timings only
+to locate work. Screen with the uninstrumented delegates. Inspect
+report.json for per-process statistics, slow-frame stage durations and
+counter availability. Read attempts.jsonl before interpreting retries.
+
+After screening, reserve another quiet window for one or two selected
+policies. For example, to confirm reuse and full buffering, use
+
+```sh
+task perf:quick-scrolling -- --desktop --confirm V1 V4
+```
+
+Run `python3 benchmarks/quick_scrolling_checks.py V1` (substitute the
+selected policy) outside the timed window. This compares offscreen
+Navigation crops at the top, midpoint and end with fixture V0 for both
+styles, four scales and native and 18 pt delegates. Inspect large-font
+crops for clipping already present in the baseline. It also checks
+pointer and keyboard selection, scrollbar tracking and 100 repeated
+layout cycles in C at 150%. Forced layouts exercise retention only.
+
+V2 is diagnostic only. Compare each pass separately. Negative paired
+differences favor lower latency. Apply all resource, visual and interaction
+gates in the design before committing a demo change. Preserve the baseline
+installation before rebuilding any candidate. For final validation in
+another quiet window, use the saved installation root containing bin and lib.
+
+```sh
+cp -a build/perf/prefix build/perf/original-6dc74f1
+# After staging the verified candidate and completing automated checks
+task perf:quick-scrolling -- --desktop --original build/perf/original-6dc74f1
+```

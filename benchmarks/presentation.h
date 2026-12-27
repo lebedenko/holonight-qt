@@ -26,6 +26,11 @@ inline qint64 now(clockid_t clock = CLOCK_MONOTONIC) {
 
 struct Step {
   QJsonObject state;
+  // Render-thread fields are read only after the queued swap notification.
+  qint64 syncStart = 0;
+  qint64 syncEnd = 0;
+  qint64 renderStart = 0;
+  qint64 renderEnd = 0;
   qint64 request = 0;
   qint64 call = 0;
   qint64 visual = 0;
@@ -125,6 +130,12 @@ class Probe {
   QJsonObject record(int index, QScreen* screen) const {
     auto& s = steps.at(index);
     auto data = s.state;
+    if (s.syncStart) {
+      data["sync_start"] = s.syncStart;
+      data["sync_end"] = s.syncEnd;
+      data["render_start"] = s.renderStart;
+      data["render_end"] = s.renderEnd;
+    }
     data["id"] = index;
     data["request"] = s.request;
     data["call"] = s.call;
