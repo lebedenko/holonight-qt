@@ -17,7 +17,7 @@ from presentation_report import (
 )
 
 
-def schedule(mode, candidates):
+def schedule(mode, candidates, *, default_fixture=False):
     require(
         len(set(candidates)) == len(candidates) <= 2
         and (
@@ -54,9 +54,12 @@ def schedule(mode, candidates):
     geometry = [(c, f"G{i}", "native", False) for i in range(4) for c in "ABC"]
     # Calibrate before rotating the measured configurations.
     group([(c, g, "calibration", d) for c, g, v, d in native], count=40)
+    if default_fixture:
+        for job in groups[0]:
+            job["fixture"] = True
     if candidates:
         baseline = "original" if candidates == ["optimized"] else "V0"
-        for run in (1, 2):
+        for run in ((1,) if mode == "diagnostics" else (1, 2)):
             for i in range(6):
                 for case in ("ABC" if run == 1 else "CBA"):
                     group(
@@ -184,6 +187,14 @@ def validate(row, session, native):
     )
     if row["geometry"] == "G1":
         require(row["range"] == 374 and ref["range"] >= 374, "short traversal")
+    if row["variant"] in ("original", "optimized"):
+        expected_buffer = (
+            ref["list_cacheBuffer"] if row["variant"] == "original" else 640
+        )
+        require(
+            row["list_cacheBuffer"] == expected_buffer and not row["list_reuseItems"],
+            "installed cache policy",
+        )
     if row["variant"].startswith("V"):
         default = ref["list_cacheBuffer"]
         buffer = {
@@ -261,7 +272,9 @@ def report(directory):
     session = load("session.json")
     mode = session["mode"]
     candidates = session["variants"]
-    groups = schedule(mode, candidates)
+    groups = schedule(
+        mode, candidates, default_fixture=session.get("default_fixture", False)
+    )
     require(load("schedule.json") == groups, "changed schedule")
     native = {}
     by_label = defaultdict(list)

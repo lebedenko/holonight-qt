@@ -809,13 +809,14 @@ task perf:quick-scrolling -- --report build/perf/quick-scrolling-<run-id>
 
 Smoke checks software callbacks at 150%. Physical preflight cross-checks
 Wayland commits with feedback IDs and exercises baseline, reuse and full
-buffer counters. Each invocation first measures A/B/C in fresh staged
-processes. Calibration rows stay in samples.jsonl and are excluded from
+buffer counters. Each invocation calibrates A/B/C with fresh copies of the
+Navigation fixture using Qt's default buffer. Calibration rows stay in samples.jsonl and are excluded from
 comparisons. G0 and G1 use the installed demo. G2 and G3 use C's original
 viewport width and the common viewport height. The fixture loader reads
 a generated copy of demo/Main.qml with only Navigation overrides. Use
 fixture V0 as the reference for V1–V5 to match the loader and QML path.
-Compare native G0 with fixture V0 before attributing any effect to policy.
+Compare native G0 with the fixture matching its policy (V0 at the
+baseline, V3 after optimization) to check for loader effects.
 
 Diagnostics add delegate serials, lifecycle events, visible and instantiated
 indices, list polish state and private/PSS snapshots. Compare the same
@@ -848,9 +849,13 @@ differences favor lower latency. Apply all resource, visual and interaction
 gates in the design before committing a demo change. Preserve the baseline
 installation before rebuilding any candidate. For final validation in
 another quiet window, use the saved installation root containing bin and lib.
+With `--original`, diagnostics sample private memory and PSS in six
+matched rounds per case with the actual binaries. The separate desktop
+comparison uses two passes and skips memory sampling.
 
 ```sh
 cp -a build/perf/prefix build/perf/original-6dc74f1
 # After staging the verified candidate and completing automated checks
+task perf:quick-scrolling -- --diagnostics --original build/perf/original-6dc74f1
 task perf:quick-scrolling -- --desktop --original build/perf/original-6dc74f1
 ```

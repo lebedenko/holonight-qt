@@ -73,7 +73,12 @@ ROW = """
 
 def fixture(path, job, native):
     source = Path("demo/Main.qml").read_text()
-    props, delegate = settings(job, native)
+    # Retain a measured Qt-default reference after the demo adopts V3.
+    if job["variant"] == "calibration" or job["variant"].startswith("V"):
+        source = source.replace("                            cacheBuffer: 640\n", "", 1)
+    props, delegate = (
+        ({}, {}) if job["variant"] == "calibration" else settings(job, native)
+    )
     if job["geometry"] in ("G2", "G3"):
         width = native["C"]["list_width"] + 8
         source = source.replace(
@@ -112,7 +117,7 @@ def fixture(path, job, native):
     )
 
 
-def runner(native, original):
+def runner(native, original, *, measure_memory=False):
     def launch(job, env, log):
         binary = None
         if job["fixture"]:
@@ -144,7 +149,7 @@ def runner(native, original):
                 | dict(idle=idle(before), plugins=plugins(root), prefix=str(prefix))
             )
             row["startup_ms"] = row["first"] - start
-            if job["detail"]:
+            if job["detail"] or measure_memory:
                 row.update(memory(root))
             proc.communicate(b"+", timeout=5)
             require(proc.returncode == 0, "teardown failed")
@@ -170,12 +175,16 @@ def main():
         report(args.report)
         return
     mode = args.mode
-    require(not (args.original or args.confirm) or mode == "desktop", "desktop only")
+    require(not args.confirm or mode == "desktop", "confirmation requires desktop mode")
+    require(
+        not args.original or mode in ("desktop", "diagnostics"),
+        "hardware comparison only",
+    )
     require(not (args.original and args.confirm), "choose one comparison")
     variants = args.confirm or []
     if args.original:
         variants = ["optimized"]
-    groups = schedule(mode, variants)
+    groups = schedule(mode, variants, default_fixture=True)
     directory = BASE / datetime.now().strftime("quick-scrolling-%Y%m%d-%H%M%S-%f")
     directory.mkdir(parents=True)
     print(directory, flush=True)
@@ -183,6 +192,7 @@ def main():
     original = args.original.resolve() / "lib" if args.original else PREFIX
     session = dict(
         mode=mode,
+        default_fixture=True,
         variants=variants,
         prefix=str(PREFIX),
         original=str(original),
@@ -197,7 +207,7 @@ def main():
         directory,
         mode,
         groups,
-        runner=runner(native, original),
+        runner=runner(native, original, measure_memory=mode == "diagnostics"),
         validator=lambda row, _: validate(row, session, native),
     )
     if mode != "smoke":

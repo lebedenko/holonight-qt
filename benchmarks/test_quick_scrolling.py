@@ -6,7 +6,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import quick_scrolling_report as q
-from quick_scrolling import settings
+from quick_scrolling import fixture, settings
 from test_presentation import sample
 
 
@@ -43,6 +43,25 @@ class Scrolling(unittest.TestCase):
             settings(dict(case="C", variant="V5", geometry="G0"), native),
             ({"cacheBuffer": 640, "reuseItems": True}, {}),
         )
+
+    def test_fixture_restores_default(self):
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "Main.qml"
+            job = q.schedule("smoke", [], default_fixture=True)[0][0]
+            self.assertTrue(job["fixture"])
+            fixture(path, job, {})
+            self.assertNotIn(
+                "cacheBuffer:", path.read_text().split("id: navItemDelegate")[0]
+            )
+            fixture(
+                path,
+                dict(job, variant="V3"),
+                {"A": dict(range=374, list_cacheBuffer=320)},
+            )
+            self.assertEqual(path.read_text().count("cacheBuffer: 640"), 1)
+        diagnostic = q.schedule("diagnostics", ["optimized"], default_fixture=True)
+        self.assertEqual(len(diagnostic), 19)
+        self.assertTrue(all(not j["fixture"] for g in diagnostic[1:] for j in g))
 
     def test_cache_edges(self):
         row = dict(origin=7, delegate=36, list_height=172, list_count=21)

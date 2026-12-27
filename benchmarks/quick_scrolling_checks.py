@@ -22,7 +22,11 @@ def verify(directory, candidate):
             env["QSG_RENDER_LOOP"] = "basic"
             native = {}
             launch = runner(native, PREFIX)
-            job = next(j for j in schedule("smoke", [])[0] if j["case"] == case)
+            job = next(
+                j
+                for j in schedule("smoke", [], default_fixture=True)[0]
+                if j["case"] == case
+            )
             job["scale"] = scale
             calibration = launch(job, env, folder / "native.log")
             validate(calibration, PREFIX)
