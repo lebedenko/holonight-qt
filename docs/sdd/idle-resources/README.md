@@ -60,3 +60,12 @@ median private growth over 1 MiB per process, lifecycle growth, new recurring
 work or visual or responsiveness changes. Check both styles and scales
 1, 1.25, 1.5 and 2. Only close with reliable evidence of a verified gain
 or insufficient safe benefit.
+
+## Outcome
+
+Both calibrated passes completed and the original scheduler setting was
+verified. The two Quick processes each woke about five times per second
+across A, B and C. No safe recovery met the advancement threshold.
+Keep the existing 200 ms polling and close P5. The
+[physical baseline and suppression results](../../performance-roadmap.md#calibrated-physical-baseline)
+record the decision and its limits.

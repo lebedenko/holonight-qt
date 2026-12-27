@@ -959,3 +959,23 @@ all [acceptance safeguards](sdd/idle-resources/README.md) before a change.
 The eight-hour extrapolations assume constant idle rates. CPU idle-state
 deltas and readable package energy are system-wide context. Do not infer
 watts, battery runtime or battery-life percentages from these process counts.
+
+### Interpreting the P5 suppression experiments
+
+For the [P5 decision](performance-roadmap.md#recoverable-work-and-closure)
+use the physical A/B/C groups for direct wakes. To isolate CPU cost,
+use disposable copies of the profile installation outside physical timing.
+Relink Core with the same flags for each of three variants. Keep one
+unchanged, replace the timeout callback's artwork read with its captured
+revision in another, and omit the provider timer start in the third.
+Leave initial resolution intact. Check each process maps its intended
+Core library before sampling.
+
+Launch the Quick demo and gallery offscreen at scale 1 under C for each
+variant, six processes together. Rotate variant launch order over three
+rounds and reverse each order in pass two. Allow 5 s settling, then
+sample process CPU clocks for 20 s with stable thread identities. Sum
+both applications before subtracting each variant from the same round's
+control. Use the median difference per pass. Keep these modified copies
+out of installed paths. They deliberately disable refresh behavior and
+cannot establish candidate correctness.

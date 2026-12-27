@@ -1,6 +1,6 @@
 # Everyday desktop performance roadmap
 
-**P4 interaction is complete. P5 — Idle resources is active.**
+**P5 idle resources is complete. P6 object lifecycle is next.**
 The [hardware study](#p49--hardware-backed-wayland-frame-pacing-and-presentation)
 led to a [Navigation list change](#p410--quick-scrolling-and-delegate-lifecycle)
 that reduced presentation p95 by 34.5%. After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
@@ -15,7 +15,7 @@ Keep milestone IDs stable and investigate one area at a time.
 | P1 complete | Application startup | Preserve style selection and retain the installed launch benchmark |
 | P2 complete | Control and icon creation | Make everyday interfaces cheaper to construct |
 | P4 complete | Interaction | Keep navigation, scrolling, resizing and animations smooth |
-| P5 | Idle resources | Reduce background CPU use and wakeups |
+| P5 complete | Idle resources | Reduce background CPU use and wakeups |
 | P6 | Object lifecycle | Prevent overhead from accumulating during long sessions |
 | Deferred indefinitely | Live theme switching | Reconsider only after exhausting the priorities above |
 
@@ -780,7 +780,7 @@ The single buffer change passed all gates. P4 is closed.
 
 ## P5 — Idle resources
 
-**Active. Calibrated physical baseline complete.** See the
+**Complete. Retain the existing 200 ms monitoring.** See the
 [measurement design](sdd/idle-resources/README.md) and
 [profiling guide](performance.md#p5-idle-resources). The original staged
 e845bc9 tree and rebuilt installation were byte-for-byte identical.
@@ -819,7 +819,7 @@ activity, replacement, deletion, recreation and two symlink changes produced
 six notifications and reloads with five effective changes. The ineffective
 reload needs an external event. No persistent configuration cost emerged.
 
-### Physical preflight and decision
+### Physical preflight
 
 The P4.10 Labwc, DP-1, NVIDIA and Qt checks passed. A single C preflight
 settled for 10 s and observed 25 s with a minimum one-second host idle
@@ -891,7 +891,39 @@ refresh latency ranged from 201.6 to 210.1 ms synchronously and 201.0 to
 211.6 ms asynchronously (12 pairs per mode per check). The first deferred
 difference exceeded 5% and did not recur. All changes began immediately
 after a poll. Live candidate pixel checks passed under Fusion and HoloNight
-at 100%, 125%, 150% and 200%. P6 follows P5 closure.
+at 100%, 125%, 150% and 200%.
+
+### Recoverable work and closure
+
+Separate offscreen experiments compared the two Quick applications under
+full integration with unmodified polling, the periodic artwork read omitted,
+and the timer stopped. Each of two passes had three matched rounds with
+5 s settling and 20 s observation. The table sums process CPU rates within
+each group and takes the median within-round saving against the control.
+
+| Pass | Control CPU s/h | Saving without artwork read, CPU s/h | Saving with timer stopped, CPU s/h |
+|---|---:|---:|---:|
+| 1 | 2.738 | 0.208 | 2.738 |
+| 2 | 2.799 | 0.250 | 2.799 |
+
+These diagnostic variants omit required behavior. Their savings describe
+the work removed by suppression. Only the physical baseline measured direct
+scheduler wakes.
+
+- **I1** would need to establish that monitoring is unused. Both initial
+  pages have live HnIcon requests bound to HnIconProvider.themeRevision.
+  Resource paths alone cannot exclude revision observers. Stopping the
+  timer also loses unsignaled QIcon fallback and search-path changes.
+- **I2** has no duplicate provider to consolidate within either application.
+  The two active timers belong to different processes.
+- **I3** leaves the 200 ms context check in place. Even omitting the artwork
+  read entirely saved less than 0.5 CPU s/h in each pass, before accounting
+  for an event-driven replacement.
+
+Retain **I0**. No safe candidate met the advancement criteria, so no
+candidate installation or second desktop window was needed. Production
+behavior is unchanged. Projected eight-hour savings are zero CPU seconds
+and zero scheduler wakes. P6 is next.
 
 ## P6 — Object lifecycle
 
