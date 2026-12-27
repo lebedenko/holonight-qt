@@ -32,6 +32,8 @@
 #include <QTableWidget>
 #include <QTreeWidget>
 #else
+#include "quick_resize.h"
+
 #include <QOpenGLFunctions>
 #include <QQuickItem>
 #include <QQuickStyle>
@@ -733,6 +735,25 @@ class Workload final : public QObject {
                        {"platform", QGuiApplication::platformName()},
                        {"renderer", renderer_},
                        {"first", first_}};
+#ifndef DESKTOP_WIDGETS
+    if (scenario_.startsWith("quick-resize-")) {
+      if (gallery_) {
+        if (scenario_ == "quick-resize-settings") page(5);
+        if (main_->property("currentPageIndex").toInt() != (scenario_ == "quick-resize-settings" ? 5 : 0))
+          fail("gallery page");
+      } else {
+        if (scenario_ == "quick-resize-text") page(1);
+        if (!item("text", scenario_ == "quick-resize-text" ? "Text" : "Input")->property("checked").toBool())
+          fail("demo page");
+      }
+      main_->resize(1000, 660);
+      QTest::qWait(200);
+      if (main_->size() != QSize(1000, 660)) fail("initial resize");
+      QuickResize::measure(main_, result);
+      sendRecord(result);
+      return;
+    }
+#endif
     bool retention = scenario_ == "W8" || scenario_ == "W2";
     if (retention) checkpoint(0);
     if (scenario_ == "W5") {

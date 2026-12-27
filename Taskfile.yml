@@ -182,6 +182,9 @@ tasks:
   perf:controls:
     cmds:
     - python3 benchmarks/run.py controls {{.CLI_ARGS}}
+  perf:quick-resize:
+    cmds:
+    - python3 benchmarks/quick_resize.py {{.CLI_ARGS}}
   perf:recycling:
     cmds:
     - python3 benchmarks/recycling.py {{.CLI_ARGS}}

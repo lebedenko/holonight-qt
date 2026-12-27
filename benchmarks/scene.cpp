@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
+#include "quick_resize.h"
+
 #include <QAbstractEventDispatcher>
 #include <QElapsedTimer>
 #include <QEventLoop>
@@ -249,6 +251,13 @@ void measure(QJsonObject& result, QElapsedTimer& timer) {
     for (const auto* signal : {SIGNAL(appearanceChanged()), SIGNAL(shapeChanged()), SIGNAL(paletteChanged())})
       spies[QString(signal + 1).split("(").first()] = std::make_unique<QSignalSpy>(readers.first(), signal);
   if (window->property("changes").isValid()) window->setProperty("changes", 0);
+  if (mode == "quick-resize") {
+    auto* panel = window->findChild<QQuickItem*>("panel");
+    if (!panel) qFatal("Missing resize panel");
+    QuickResize::measure(window, result, panel);
+    publish(result);
+    return;
+  }
   if (mode == "recycling") {
     recycle(window, result);
     publish(result);

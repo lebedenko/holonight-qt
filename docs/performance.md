@@ -37,6 +37,7 @@ versions before interpreting changes. The comparison file goes in AFTER.
 | `perf:idle` | Five 30-second samples per window after five seconds settling. Empty, 100 shared frames with icons and the gallery landing page have no intended ongoing animation or focused editor. |
 | `perf:controls` | Five fresh processes per case. Includes 100 and 1,000 buttons, 100 frames or icons, and 60 popup open/close pairs with transitions disabled. |
 | `perf:rendering` | Five sequences per case. `buttonsFocus` traverses 100 buttons forward and back (199 focus assignments) under Fusion and Holonight. Compare initial and warm step and frame times, visual focus changes and object delta with the last button still focused. Other scenes take 120 steps. Scroll 24 logical pixels per step or request widths 800 through 918 in two-pixel increments twice. A tiling compositor can override requests. |
+| `perf:quick-resize` | [Incremental Quick window and panel resizing](#quick-resize-and-layout). |
 | `perf:recycling` | [Matched Quick delegate scrolling](#quick-delegate-recycling) with pooling enabled and disabled. |
 | `perf:surfaces` | Separate [surface study](sdd/surface-resize/README.md) with six fixed-window cases, each uniform and mixed. Runs geometry, pixel and signal checks before five rotating rounds. |
 | `perf:memory` | Five processes per scene. Recreate engine, window and buttons or popup 25 times. Drain deferred deletes and compare cycle 25 with cycle 5. Inspect all cycles for a trend. |
@@ -291,6 +292,115 @@ after the box's first Paint event. This includes event-loop scheduling and
 can include child painting. It does not measure compositor presentation.
 After a 50 ms timer the probe clicks OK and times the return from the
 original click. The timer and 80 ms between opens are outside these phases.
+
+## Quick resize and layout
+
+Build the staged applications and probes with `task perf:build`. Run
+`task perf:quick-resize -- --smoke` for one offscreen process per case.
+For timing, use a quiet host and a private floating Wayland desktop. Keep
+builds, profiling and verification outside the measurement session.
+
+```sh
+(
+  unset DISPLAY WAYLAND_DISPLAY LABWC_PID XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME
+  XDG_RUNTIME_DIR="$(mktemp -d)" || exit 1
+  export XDG_RUNTIME_DIR HOME="$XDG_RUNTIME_DIR"
+  export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+  dbus-run-session -- labwc -C "$XDG_RUNTIME_DIR" \
+    -S "sh -c 'taskset -c 6 task perf:quick-resize -- --desktop; labwc -e'"
+)
+```
+
+Check for a completed `summary.json` beside `raw.jsonl` under
+`build/perf/quick-resize-*`. The session exits through Labwc, so the shell
+status alone cannot establish success. Repeat with `--desktop --diagnostics`
+to collect separate `diagnostics.jsonl` records and PNGs at steps 10, 20
+and 40. The offscreen smoke mode also accepts `--diagnostics`.
+
+The staged Quick demo runs Input and Text. The gallery runs Surfaces &
+Elevation and Settings & Feedback. A uses Fusion without platform
+integration, B uses Fusion with the HoloNight platform theme and C uses
+full HoloNight. Each page settles at 1000 × 660. Twenty requests shrink
+the window by 10 × 4 each to 800 × 580, then twenty reverse the path.
+W6 retains its alternating sizes.
+
+The scene probe uses B and C with an 800 × 600 window. Only the panel
+changes width, from 760 to 360 and back in increments of 20. Compare
+anchors, standard controls in a column layout, forms with supporting
+text and loaded editors, and inline and stacked settings with optional
+leading content. Content, wrapping, paint coverage and object trees
+differ. Subtracting timings cannot isolate a binding or a layout pass.
+
+Each process warms up for one cycle and measures three. Each workload
+rotates case order for six rounds, reversing each round in pass two.
+The runner checks staged plugin origins, style, software backend, scale
+1, 60 Hz, output, dimensions and sequence completeness. Both probes use
+the basic loop and one outstanding request. A swap counts only after
+synchronization at the target geometry. The final warm-up swap anchors
+the first interval. The synchronous call ends before the explicit update.
+Process CPU includes event delivery and probe bookkeeping.
+
+Raw steps contain width, height, synchronous call duration, request to
+swap latency and successive swap interval in milliseconds. The summary
+takes medians of independent process statistics, including nearest-rank
+p95, strict counts above one and two refresh periods, and separate
+shrinking and growing distributions. These callbacks do not establish
+presentation times. See the [results](performance-roadmap.md#p48--quick-resizing-and-layout).
+
+Diagnostics sample window QObject descendants after each swap and count
+notifications on the original visual tree. Hidden geometry refers to
+items initially invisible. Loader counts track completions and destruction
+of initially loaded items. Layout geometry, pending polish immediately
+after requests, wrapped items at the end and line-count changes are
+proxies for work. They miss transient objects between samples and
+reevaluations that leave values unchanged.
+
+Validate with `python3 -m unittest discover -s benchmarks` and
+`ctest --preset dev -R 'quick_resize|shared_rendering|delegate_rendering'`.
+For threaded rendering, run the following after `task build`. The two
+batch thresholds hold grouping stable across fresh and resized scenes.
+With default Mesa batching, Fusion at 150% showed differences in glyph
+edges and slider shading despite matching geometry. The software tests
+require exact pixels. OpenGL allows one RGB level of variation with
+unchanged alpha for up to 64 pixels, or two image widths for the Fusion
+slider gradient. The default batching discrepancy remains a limitation.
+
+```sh
+for style in Fusion Holonight; do
+  for scale in 1 1.25 1.5 2; do
+    QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
+      QT_QUICK_CONTROLS_STYLE=$style QT_SCALE_FACTOR=$scale \
+      QT_QUICK_BACKEND=rhi QSG_RHI_BACKEND=opengl QSG_RENDER_LOOP=threaded \
+      QSG_RENDERER_BATCH_NODE_THRESHOLD=10000 QSG_RENDERER_BATCH_VERTEX_THRESHOLD=1000000 \
+      LIBGL_ALWAYS_SOFTWARE=1 LP_NUM_THREADS=2 QSG_NO_VSYNC=1 \
+      xvfb-run -a build/dev/tests/holonight_runtime_composite_tests \
+      '--gtest_filter=QuickResize.*' || exit 1
+  done
+done
+```
+
+For attribution, build a separate QML debug probe and trace the settings
+fixture. Use the release profiling build for native instruction counts.
+These runs include warm-up. QML tracing also includes startup.
+
+```sh
+cmake --preset profile-qml
+cmake --build --preset profile-qml --target profile_quick
+PYTHONPATH=benchmarks python3 - <<'PY'
+import subprocess
+from pathlib import Path
+from probe import BASE, prepare
+out = BASE / "resize-profile"
+out.mkdir(exist_ok=True)
+cmd, env, _ = prepare(out, "quick-resize", "settings", "explicit", "quick", False, False)
+cmd[-1] = Path("benchmarks/QuickResize.qml").resolve()
+env.update(QSG_RENDER_LOOP="basic", PERF_DIAGNOSTIC="1", QT_SCALE_FACTOR="1")
+subprocess.run(["qmlprofiler", "-o", out/"settings.qtd",
+                "build/profile-qml/benchmarks/profile_quick", *cmd[1:]], env=env, check=True)
+subprocess.run(["valgrind", "--tool=callgrind", "--toggle-collect=QuickResize::measure*",
+                f"--callgrind-out-file={out}/settings.calls", *cmd], env=env, check=True)
+PY
+```
 
 ## Quick delegate recycling
 

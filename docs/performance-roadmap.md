@@ -479,11 +479,107 @@ hidden actions or add an icon cache on this evidence. Neither change
 demonstrated a separate 5% gain in both passes. Revisit layout during P4.8
 and longer-term pool retention during P6.
 
+### P4.8 — Quick resizing and layout
+
+The [incremental resize study](performance.md#quick-resize-and-layout)
+ran on private headless Labwc with Pixman, Qt 6.12.1 software rendering,
+60 Hz, scale 1, CPU 6 and Dark appearance. Both passes completed 144
+installed processes in total (17,280 timed requests) plus 96 fixed-window
+fixture processes (11,520). A and B use Fusion without and with platform
+integration respectively. C uses full HoloNight.
+
+Each pair gives the two pass medians across six independent processes.
+CPU and elapsed times cover 120 requests. Call is the median synchronous
+request. Latency runs from the request to a matching swap. Interval runs
+between swaps. All times are milliseconds.
+
+| Workload | Case | CPU | Elapsed | Call | Median latency | p95 latency | p95 interval |
+|---|---|---|---|---|---|---|---|
+| Demo input | A | 180.9 / 169.8 | 181.8 / 170.8 | 0.219 / 0.217 | 1.37 / 1.33 | 1.83 / 1.57 | 2.16 / 2.13 |
+| Demo input | B | 177.4 / 169.3 | 178.3 / 170.3 | 0.216 / 0.216 | 1.36 / 1.34 | 1.71 / 1.51 | 2.17 / 2.06 |
+| Demo input | C | 181.0 / 176.2 | 181.8 / 177.5 | 0.281 / 0.281 | 1.39 / 1.39 | 1.76 / 1.57 | 2.23 / 2.18 |
+| Demo text | A | 165.3 / 162.7 | 166.2 / 163.6 | 0.223 / 0.224 | 1.26 / 1.25 | 1.63 / 1.67 | 2.04 / 2.00 |
+| Demo text | B | 165.1 / 162.2 | 165.9 / 163.0 | 0.222 / 0.222 | 1.27 / 1.25 | 1.66 / 1.56 | 2.08 / 1.98 |
+| Demo text | C | 181.4 / 176.8 | 182.2 / 177.8 | 0.290 / 0.287 | 1.38 / 1.35 | 1.83 / 1.84 | 2.18 / 2.13 |
+| Gallery surfaces | A | 302.2 / 314.7 | 303.3 / 316.5 | 0.867 / 0.877 | 2.34 / 2.35 | 2.70 / 3.30 | 3.36 / 3.48 |
+| Gallery surfaces | B | 302.4 / 314.0 | 303.9 / 315.2 | 0.872 / 0.869 | 2.35 / 2.35 | 2.72 / 3.31 | 3.45 / 3.58 |
+| Gallery surfaces | C | 319.8 / 330.8 | 321.3 / 332.0 | 0.932 / 0.939 | 2.47 / 2.49 | 2.87 / 3.38 | 3.58 / 3.61 |
+| Gallery settings | A | 341.0 / 353.9 | 342.6 / 355.2 | 1.072 / 1.086 | 2.70 / 2.72 | 3.16 / 3.77 | 3.79 / 4.06 |
+| Gallery settings | B | 340.4 / 341.5 | 341.9 / 343.2 | 1.077 / 1.072 | 2.71 / 2.69 | 3.14 / 3.22 | 3.77 / 3.87 |
+| Gallery settings | C | 333.6 / 342.5 | 334.8 / 344.1 | 1.076 / 1.100 | 2.65 / 2.70 | 3.09 / 3.41 | 3.68 / 3.89 |
+| Panel anchors | B | 114.3 / 118.3 | 1938.8 / 1938.8 | 0.230 / 0.229 | 16.10 / 16.10 | 16.25 / 16.18 | 16.31 / 16.23 |
+| Panel anchors | C | 121.0 / 113.4 | 1939.5 / 1938.4 | 0.231 / 0.229 | 16.11 / 16.10 | 16.25 / 16.19 | 16.30 / 16.25 |
+| Panel standard | B | 264.1 / 257.4 | 1943.3 / 1942.3 | 0.620 / 0.615 | 16.14 / 16.13 | 16.47 / 16.58 | 16.53 / 16.62 |
+| Panel standard | C | 237.5 / 244.8 | 1943.8 / 1942.6 | 0.640 / 0.670 | 16.14 / 16.13 | 16.49 / 16.53 | 16.56 / 16.59 |
+| Panel forms | B | 331.8 / 332.8 | 1946.5 / 1946.1 | 0.942 / 0.938 | 16.15 / 16.15 | 16.60 / 16.62 | 16.66 / 16.67 |
+| Panel forms | C | 303.1 / 308.6 | 1946.5 / 1946.3 | 0.945 / 0.953 | 16.16 / 16.15 | 16.61 / 16.60 | 16.66 / 16.66 |
+| Panel settings | B | 471.5 / 461.9 | 1954.0 / 1953.1 | 1.403 / 1.393 | 16.20 / 16.20 | 16.87 / 16.96 | 16.93 / 17.02 |
+| Panel settings | C | 440.2 / 425.4 | 1954.4 / 1952.2 | 1.429 / 1.406 | 16.20 / 16.19 | 16.86 / 16.85 | 16.92 / 16.90 |
+
+Compared with B, C used 9.9% / 9.0% more CPU on Text and 5.8% / 5.3%
+more on Surfaces. Input was within 5% and Settings within 2%. On Settings
+in C, p95 latency was 3.20 / 3.60 ms shrinking and 2.77 / 3.02 ms growing.
+Installed median counts over one and two refresh periods were zero.
+Window resizes can trigger immediate software swaps. These results say
+little about physical presentation.
+
+The panel instead paced near 16.1–16.2 ms per swap. Settings in C had
+22.5 / 21 intervals above one period and median counts of zero above two.
+The near-constant elapsed time masks substantial CPU differences.
+Settings cost more than forms, with different content and wrapping.
+No individual operation can be priced from that gap.
+
+#### Retention and layout diagnostics
+
+Across all 20 diagnostic processes, no monitored loader completed a new
+load or destroyed its original item during resizing. Initial, peak and
+final QObject counts were identical in the installed apps (1,356 / 1,616
+for the demo and 3,612 / 4,336 for the gallery in B / C). The standard,
+form and settings panels in C grew from 62, 101 and 150 to peaks of 65,
+104 and 153 respectively and finished at those peaks. Counts include
+initialization after first swap. Repeated interactive cycles check for
+continued growth separately.
+
+Over four traversals in C, Settings recorded 8,200 layout dimension
+notifications and 80 line-count changes in the gallery, compared with
+1,288 and 56 in the panel. The gallery also recorded 2,560 geometry
+notifications on initially hidden items. These include hidden children
+within controls. They do not establish that whole inactive pages rendered.
+The Surfaces page recorded 800 path changes and 800 shape changes.
+Screenshots at intermediate, narrow and restored sizes showed wrapping
+and stable control placement.
+
+#### What the profiles showed
+
+The profiles below preceded the separator fix. The timing table above
+uses the final build. Offscreen Callgrind runs around `QuickResize::measure`, including
+warm-up, counted 1.005 / 1.030 billion instructions on Text and 2.973 /
+3.155 billion on Surfaces (B / C). In C on Surfaces, drawing paths accounted
+for 27.5%, glyph runs 16.4%, text size updates 6.3% and separator geometry
+updates 4.3%. Adding SVG paths accounted for 0.31%. Inclusive costs overlap.
+The profiles support investigating paint and layout together. They give
+little reason to cache path strings.
+
+A separate settings QML trace recorded 327 evaluations apiece for the
+separator rectangle's visibility and two scale bindings, 162 for panel
+content width and 62 for the settings row's implicit height. The trace
+includes construction and warm-up. Changes in width and line count
+explain why some of this work is necessary. Neither the trace nor the
+notification counts identify equivalent values that can safely be skipped.
+
+The 150% software comparison exposed stale pixels immediately below a
+settings divider. A backing-store capture reproduced the discrepancy.
+The gradient paints the stroke, but the rectangle's default opaque base
+allowed Qt to skip repainting the adjacent row. A transparent base keeps
+the existing gradient, color, thickness and alignment. This is a correctness
+fix. No production performance change demonstrated a 5% CPU or elapsed
+gain in both passes with p95, visual, interaction and retention checks
+intact. Keep existing layouts, loaders and caches.
+
 ### Remaining interaction work
 
 | Milestone | Focus |
 |---|---|
-| P4.8 | Qt Quick resizing and layout recalculation |
 | P4.9 | Hardware-backed Wayland frame pacing and presentation |
 
 Revisit [surface geometry](sdd/surface-resize/README.md) only if
