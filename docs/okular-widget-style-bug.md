@@ -1,6 +1,6 @@
 # Okular exposes clipping and duplicate borders in editable Qt Widgets controls
 
-Editable combo fixed · 2026-12-25 · [Remediation roadmap](qt-widgets-style-roadmap.md)
+Editable combo fixed · 2026-12-25 · [P0 resolution](qt-widgets-style-roadmap.md#p0-complete--restore-editable-combo-box-geometry-and-focus)
 
 ## Impact and reproduction
 
@@ -94,22 +94,33 @@ In [holonightstyle.cpp](../src/style/holonightstyle.cpp), compare these paths.
 
 ## Other observations from the same toolbar
 
-These are separate follow-up checks. The standalone probe above covers only
-the editable combo box.
+The standalone probe above covers only the editable combo box. The following
+observations describe the original toolbar. Each links to its resolution.
 
 - **Split buttons.** Text Selection and Yellow Highlighter have cramped arrows.
   A standalone menu button reserved 12 logical pixels for an 8-pixel chevron.
   `drawToolButtonImpl` draws the separator and passes the full option rectangle
   to `CE_ToolButtonLabel`. Check actual label bounds, hit targets and independent
   hover states before changing metrics.
+  [P1](qt-widgets-style-roadmap.md#p1-complete--align-toolbar-controls-and-menu-behavior)
+  aligned label and hover bounds with the separate action and menu targets.
 - **Menu bar.** Mnemonics are visible at rest. The installed style returns 1
   for `SH_UnderlineShortcut`. Menu item painting delegates to Fusion after
   drawing a highlight. Check keyboard accessibility and the source of the
   bottom rule before changing either.
+  [P1](qt-widgets-style-roadmap.md#p1-complete--align-toolbar-controls-and-menu-behavior)
+  preserved the mnemonic policy and verified keyboard navigation.
+  [P2](qt-widgets-style-roadmap.md#menu-bar-and-toolbar-acceptance)
+  verified a single separator where the menu bar meets the toolbar.
 - **Spacing and contrast.** Compare the page field, zoom control, tool buttons
   and Open Document button. Inspect toolbar separation, selected tools and
   disabled arrows with a PDF open as well as on the empty welcome screen.
   Disabled actions on the welcome screen are expected.
+  [P1 sizing](qt-widgets-style-roadmap.md#p1-complete--align-toolbar-controls-and-menu-behavior)
+  accounted for field insets and steppers.
+  [P2](qt-widgets-style-roadmap.md#disabled-actions-and-checked-fills)
+  distinguished checked tools and disabled labels and arrows while retaining
+  the toolbar background and separator.
 
 Okular controls welcome-page spacing, action labels and toolbar distribution.
 Keep those outside the shared style fix. Icon artwork coverage belongs in

@@ -1,6 +1,6 @@
 # Qt Widgets style roadmap
 
-In progress · 2026-12-26 · [Okular findings and reproducer](okular-widget-style-bug.md)
+Complete · 2026-12-27 · [Okular findings and reproducer](okular-widget-style-bug.md)
 
 Keep visual refinements in separate changes so they can be evaluated
 across applications. Use the existing Widgets style, palette tokens and
@@ -156,7 +156,9 @@ more short loop name in the flat toolbar focus test. After renaming it,
 `task test` and `task check` both passed all 116 tests. The container
 also passed formatting, clang-tidy, QML checks and REUSE lint.
 
-## P3 — Keep regression coverage representative
+<a id="p3--keep-regression-coverage-representative"></a>
+
+## P3 complete — Keep regression coverage representative
 
 The P1 fixture in `tests/test_style_toolbar.cpp` combines editable zoom,
 page navigation, a split button, an ordinary action and a checked tool.
@@ -264,6 +266,30 @@ without leaving a stale selection on screen. Labels, icons, shortcuts
 and submenu arrows remained visible. The demo combo showed all three
 options. Local captures are under `build/p46/`. The [P4.6 timings](performance-roadmap.md#p46--widgets-popup-interaction)
 use the installed demo in Dark.
+
+### Final acceptance · 2026-12-27
+
+After `task build` on Qt 6.12.1, all seven Widgets checks passed. The
+offscreen software matrix passed all 688 focused test executions without
+skips. At each scale (100%, 125%, 150% and 200%), we ran 74 tests in Dark
+and 74 in Light, both with blue. Frost used its default accent for the
+24 item-view and popup tests at each scale.
+The fixtures exercised Inter 10 and 16 pt in LTR and RTL,
+including caret visibility, focus rings, toolbar and split-button states,
+menu navigation, radio buttons, checkboxes, item views, resizing and popups.
+
+The final review used the recorded P0–P3 and P4.3–P4.6 captures and results.
+Okular showed “Fit Width” inside one outline on the welcome screen and
+with a PDF open. Disabled actions remained distinct, and the split-button
+fixture verified independent click targets. Dolphin retained selection
+through scrolling and resizing, with usable toolbar and context menus.
+Kate kept the active document visible as tabs overflowed and supported
+document switching and menu navigation. Dolphin General and KDE Web Search
+Keywords showed visible keyboard focus on aligned form controls. The
+Widgets demo covered these interactions together, including resize and
+popup dismissal.
+
+### Maintenance checklist
 
 | Local check | Acceptance |
 | --- | --- |
