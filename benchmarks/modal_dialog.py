@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
-"""Measure standard Widgets message boxes in the staged demo."""
+"""Measure Widgets message boxes and popups in the staged demo."""
 
 import argparse
 import json
@@ -18,33 +18,42 @@ WARMUPS = 3
 PHASES = ["setup", "paint", "dismiss"]
 
 
-def schedule(smoke):
+def schedule(smoke, popups=False):
     for run in range(1 if smoke else 2):
         for index in range(1 if smoke else 3):
             order = "ABC"[index:] + "ABC"[:index]
-            for case in order[::-1] if run else order:
-                yield dict(
-                    run=run + 1,
-                    round=index,
-                    case=case,
-                    scenario="modal",
-                    app="widgets",
-                    count=WARMUPS + (2 if smoke else 20),
-                )
+            for scenario in (("popup-menu", "popup-combo") if popups else ("modal",)):
+                for case in order[::-1] if run else order:
+                    yield dict(
+                        run=run + 1,
+                        round=index,
+                        case=case,
+                        scenario=scenario,
+                        app="widgets",
+                        count=WARMUPS + (2 if smoke else 20),
+                    )
 
 
 def timings(row):
+    popups = row.get("scenario") in ("popup-menu", "popup-combo")
+    phases = ["open", "down", "up", "dismiss", "restore"] if popups else PHASES
+    prefix = [] if popups else ["tab-3"]
     actions = row["actions"]
-    if [a["action"] for a in actions] != ["tab-3"] + PHASES * row["count"]:
-        raise ValueError("Incomplete modal sequence")
+    if (
+        row["count"] <= WARMUPS
+        or [a["action"] for a in actions] != prefix + phases * row["count"]
+    ):
+        raise ValueError("Incomplete dialog or popup sequence")
     result = {}
-    for index, phase in enumerate(PHASES):
-        samples = actions[1 + index :: len(PHASES)]
+    for index, phase in enumerate(phases):
+        samples = actions[len(prefix) + index :: len(phases)]
         for key in ("ms", "cpu_ms"):
             values = [a[key] for a in samples]
             if not all(math.isfinite(v) and v >= 0 for v in values):
                 raise ValueError(f"Invalid {phase} {key}")
             name = f"{phase}_{key}"
+            if popups:
+                result["first_" + name] = values[0]
             _, result[name], result["p95_" + name], *_ = summarize(values[WARMUPS:])
     return result
 
@@ -52,8 +61,12 @@ def timings(row):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--smoke", action="store_true", help="offscreen at 1.25x")
+    parser.add_argument(
+        "--popups", action="store_true", help="measure File and combo popups"
+    )
     args = parser.parse_args()
-    directory = BASE / datetime.now().strftime("modal-%Y%m%d-%H%M%S-%f")
+    workload = "popup" if args.popups else "modal"
+    directory = BASE / datetime.now().strftime(f"{workload}-%Y%m%d-%H%M%S-%f")
     directory.mkdir(mode=0o700)
     print(directory, flush=True)
     environments = {}
@@ -65,7 +78,7 @@ def main():
     display = None
     groups = defaultdict(list)
     with (directory / "samples.jsonl").open("x") as output:
-        for job in schedule(args.smoke):
+        for job in schedule(args.smoke, args.popups):
             case = job["case"]
             env = environments[case]
             row = collect(job, env)
@@ -91,9 +104,14 @@ def main():
             if display is not None and current != display:
                 raise ValueError(f"Display changed from {display} to {current}")
             display = current
-            row["modal"] = timings(row)
+            row[workload] = timings(row)
             print(json.dumps(row), file=output, flush=True)
-            groups[job["run"], case].append(row["modal"])
+            group = (
+                (job["run"], job["scenario"], case)
+                if args.popups
+                else (job["run"], case)
+            )
+            groups[group].append(row[workload])
     for group, rows in sorted(groups.items()):
         print(*group, {key: median(r[key] for r in rows) for key in rows[0]})
 

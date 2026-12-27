@@ -239,6 +239,32 @@ Dolphin's selected file and Kate's document switcher showed no duplicate
 or clipped outlines. Dolphin uses its own file delegate. Its selection
 is a compatibility check. Local captures are under `build/p45/`.
 
+### Popup interaction
+
+On Qt 6.12.1, the selected File action painted up to the menu frame.
+Fusion drew a rectangular highlight over the style's rounded fill.
+For selected `QMenu` actions, the style now clips Fusion's single paint
+pass to the existing inset (two units horizontally and one vertically).
+Action geometry, hit areas, shortcut placement and combo delegates stay
+unchanged. The pixel regression checks that the outer row edges retain
+the idle surface and that the old highlight clears on navigation.
+
+All 144 cases in `tests/test_style_popups.cpp` passed across Dark and
+Light with blue and Frost with its default accent, Inter 10 and 16 pt,
+LTR and RTL, at 100%, 125%, 150% and 200%. The three tests cover menu
+actions, submenus and both editable and non-editable combos. They check
+screen bounds, keyboard and pointer navigation, disabled entries,
+separators, checkable actions, cancellation, committed choices and focus
+restoration. Qt's menu delegate can extend past the combo viewport, so
+the tests check visible row height, space for the label and hit testing.
+
+At 100% in private Frost Wayland sessions, the demo File menu, Dolphin
+file context menu and Kate File menu moved the highlight and dismissed
+without leaving a stale selection on screen. Labels, icons, shortcuts
+and submenu arrows remained visible. The demo combo showed all three
+options. Local captures are under `build/p46/`. The [P4.6 timings](performance-roadmap.md#p46--widgets-popup-interaction)
+use the installed demo in Dark.
+
 | Local check | Acceptance |
 | --- | --- |
 | Offscreen at 100%, 125%, 150% and 200% | No clipping, overlapping labels or duplicate outlines at normal and enlarged font sizes |

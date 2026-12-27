@@ -375,11 +375,65 @@ confirmed missing radio focus and clipped checkbox outlines. Tab navigation
 passed without a painting change. These rendering checks establish interaction
 correctness only.
 
+### P4.6 — Widgets popup interaction
+
+The [popup runner](performance.md#widgets-menu-and-combo-popups) exercised
+the installed demo's File menu and non-editable combo in Dark. Private
+headless Sway used Pixman, 60 Hz, scale 1, CPU 6 and a 900 × 720 window.
+A native Shift event before timing gave Qt a Wayland input serial for
+the popup grab. Without it the popup closed before exposure.
+
+A is Fusion, B adds HoloNight platform integration and C uses full HoloNight.
+Each pass rotated three fresh processes per case and popup. Pass two
+reversed each round. Each process saved its first cycle and measured
+20 after three warm-ups (720 repeated cycles in total). Values are medians
+of process statistics in ms, pass one / pass two. Opening ends at the first
+popup paint callback. CPU covers the same opening phase.
+
+| Popup | Case | First open | Repeated open | Open p95 | Open CPU | CPU p95 |
+|---|---|---|---|---|---|---|
+| Menu | A | 3.326 / 3.279 | 2.069 / 2.082 | 2.202 / 2.207 | 2.020 / 2.040 | 2.165 / 2.160 |
+| Menu | B | 3.151 / 3.308 | 2.099 / 2.153 | 2.243 / 2.258 | 2.062 / 2.116 | 2.214 / 2.213 |
+| Menu | C | 3.741 / 3.764 | 2.658 / 2.549 | 2.784 / 2.720 | 2.601 / 2.494 | 2.727 / 2.671 |
+| Combo | A | 3.394 / 3.467 | 2.003 / 1.997 | 2.083 / 2.150 | 1.961 / 1.953 | 2.042 / 2.104 |
+| Combo | B | 3.823 / 3.701 | 2.178 / 2.175 | 2.306 / 2.334 | 2.133 / 2.130 | 2.254 / 2.277 |
+| Combo | C | 3.884 / 3.927 | 2.737 / 2.751 | 2.942 / 2.916 | 2.678 / 2.704 | 2.890 / 2.863 |
+
+Down and Up each end at the highlight paint callback. Dismissal runs
+from Escape until Hide. Restoration runs from Hide until the original
+combo has focus, including the second Escape when needed. Raw samples
+retain p95 and process CPU for each phase. No phase measures presentation.
+
+| Popup | Case | Down | Up | Dismissal | Restoration |
+|---|---|---|---|---|---|
+| Menu | A | 0.853 / 0.812 | 0.709 / 0.726 | 0.089 / 0.157 | 0.115 / 0.116 |
+| Menu | B | 0.835 / 0.857 | 0.730 / 0.727 | 0.156 / 0.156 | 0.118 / 0.117 |
+| Menu | C | 1.191 / 1.180 | 1.118 / 1.131 | 0.082 / 0.082 | 0.116 / 0.121 |
+| Combo | A | 0.670 / 0.822 | 0.715 / 0.734 | 0.102 / 0.100 | 0.067 / 0.071 |
+| Combo | B | 0.742 / 0.772 | 0.671 / 0.673 | 0.102 / 0.104 | 0.072 / 0.066 |
+| Combo | C | 1.095 / 1.069 | 1.070 / 1.067 | 0.196 / 0.144 | 0.068 / 0.069 |
+
+Across the two passes, C added 0.40–0.56 ms to repeated File opening
+and 0.56–0.58 ms to combo opening relative to B. Highlight changes
+also took longer in C. Focus restoration stayed within 0.01 ms of B
+for both popups.
+
+In separate offscreen Callgrind runs at 100%, ten cycles per case inside
+`PopupProbe::measure` used 19.8 / 22.5 / 38.2 million instructions (A/B/C)
+for File and 22.6 / 26.4 / 38.3 million for the combo. In C, menu painting
+accounted for 72% of File instructions and list painting for 48% in the
+combo. Fusion's delegated control painting accounted for 52% and 40%
+respectively. Inclusive costs overlap. Setting clip paths accounted for
+2.7% in File. These counts do not establish elapsed-time savings.
+
+Keep the [menu highlight correction](qt-widgets-style-roadmap.md#popup-interaction).
+The profiles did not identify a safe optimization with a repeatable 5%
+gain. Keep popup construction, item layout and caching unchanged.
+
 ### Remaining interaction work
 
 | Milestone | Focus |
 |---|---|
-| P4.6 | Widgets popup interaction |
 | P4.7 | Qt Quick delegate recycling and scrolling |
 | P4.8 | Qt Quick resizing and layout recalculation |
 | P4.9 | Hardware-backed Wayland frame pacing and presentation |

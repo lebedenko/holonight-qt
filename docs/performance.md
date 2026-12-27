@@ -168,6 +168,57 @@ latencies and 119 callback intervals. Latency starts immediately before
 QtTest dispatch and ends at the queued callback after viewport painting.
 The loop is unpaced and excludes physical input and presentation latency.
 
+### Widgets menu and combo popups
+
+Use `task perf:build` and `python3 benchmarks/modal_dialog.py --popups --smoke`
+for six offscreen checks at 125%. Without `--popups` the runner keeps the
+message-box workload. The [P4.6 comparison](performance-roadmap.md#p46--widgets-popup-interaction)
+measures the installed demo's File menu and non-editable combo separately.
+
+QtTest sends keys inside the process. On headless Wayland, Qt also needs
+a native input serial to open a grabbed popup. Run on a quiet host with
+Sway, wtype, D-Bus and NumPy. This private session attaches a keyboard,
+then sends Shift once to each newly mapped demo before sampling. Keep
+these rules out of the desktop compositor. Choose an available CPU for
+`taskset` and keep it fixed across both passes.
+
+```sh
+(
+  set -eu
+  unset DISPLAY WAYLAND_DISPLAY SWAYSOCK LABWC_PID HYPRLAND_INSTANCE_SIGNATURE
+  unset XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME
+  XDG_RUNTIME_DIR="$(mktemp -d)"
+  export XDG_RUNTIME_DIR HOME="$XDG_RUNTIME_DIR"
+  export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1 QT_SCALE_FACTOR=1
+  cat >"$HOME/jobs" <<'JOBS'
+sleep 0.5
+taskset -c 6 python3 benchmarks/modal_dialog.py --popups
+swaymsg exit
+JOBS
+  cat >"$HOME/config" <<'SWAY'
+xwayland disable
+for_window [app_id="^holonight_widgets_demo$"] floating enable, border none, exec wtype -s 100 -k Shift_L
+exec wtype -s 240000
+exec sh "$HOME/jobs"
+SWAY
+  dbus-run-session -- timeout 230 sway -c "$HOME/config"
+)
+```
+
+Require 36 records in `samples.jsonl` and 12 summaries. Each pass rotates
+A/B/C through three fresh processes per case and popup. Pass two reverses
+each round. Save the first cycle separately and exclude the first three
+cycles from the median and nearest-rank p95 of the next 20.
+
+Opening starts with Alt+F or Alt+Down. Opening, Down and Up end at the
+first queued callback after the menu or combo viewport paints. Check
+exposure and the expected active item before continuing. Escape to Hide
+and Hide to verified focus on the original combo are separate phases.
+The latter includes a second Escape when the menu bar remains active.
+Allow 150 ms between Wayland cycles outside those phases. Each phase
+records elapsed and process CPU time. These callbacks cannot measure
+presentation or physical keyboard latency.
+
 ### Widgets menu dismissal
 
 Build the current desktop probe with `task perf:build`. Supply two staged

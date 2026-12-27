@@ -127,6 +127,7 @@ add_executable(holonight_style_complex_tests
     main.cpp
     test_style_drawcomplexcontrol.cpp
     test_style_menubar.cpp
+    test_style_popups.cpp
     test_style_keyboard.cpp
     test_style_itemviews.cpp
     test_style_resize.cpp

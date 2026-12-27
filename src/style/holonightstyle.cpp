@@ -576,10 +576,20 @@ bool HoloniightStyle::drawMenuItemImpl(const QStyleOption* option, QPainter* pai
   if ((opt->state & (State_Selected | State_MouseOver)) != 0U) {
     painter->save();
     painter->setRenderHint(QPainter::Antialiasing);
+    const QRectF panel_rect = option->rect.adjusted(2, 1, -2, -1);
+    const auto radius = controlRadius(panel_rect);
+    if (opt->state.testFlag(State_Selected) && qobject_cast<const QMenu*>(widget) != nullptr) {
+      // Fusion paints the selected menu item edge to edge. Keep its highlight inside our rounded inset.
+      QPainterPath clip;
+      clip.addRoundedRect(panel_rect, radius, radius);
+      painter->setClipPath(clip, Qt::IntersectClip);
+      QProxyStyle::drawControl(CE_MenuItem, option, painter, widget);
+      painter->restore();
+      return true;
+    }
     painter->setPen(Qt::NoPen);
     painter->setBrush(option->palette.color(QPalette::Highlight));
-    const QRectF panel_rect = option->rect.adjusted(2, 1, -2, -1);
-    painter->drawRoundedRect(panel_rect, controlRadius(panel_rect), controlRadius(panel_rect));
+    painter->drawRoundedRect(panel_rect, radius, radius);
     painter->restore();
   }
   QProxyStyle::drawControl(CE_MenuItem, option, painter, widget);

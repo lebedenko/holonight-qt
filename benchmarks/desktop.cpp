@@ -76,6 +76,101 @@ struct Stamp {
   }
 };
 
+class PopupProbe final : public QObject {
+ public:
+  void measure(QMenuBar* bar, QComboBox* combo, bool menuCase, QJsonArray& actions) {
+    auto* menu = bar->actions().first()->menu();
+    if (QApplication::activePopupWidget() != nullptr || !combo->hasFocus()) {
+      fail("popup initial focus");
+    }
+    qApp->installEventFilter(this);
+    const Stamp start;
+    QTest::keyClick(combo, menuCase ? Qt::Key_F : Qt::Key_Down, Qt::AltModifier);
+    waitUntil("popup opening paint", [&] { return painted_; });
+    // Wayland exposure can follow the first paint. Keep that wait outside the timestamp.
+    if (hidden_) {
+      fail("popup closed before exposure - check native keyboard input");
+    }
+    waitUntil("popup exposure", [&] {
+      return popup_ && popup_ == QApplication::activePopupWidget() && popup_->windowHandle()->isExposed();
+    });
+    actions.append(paint_.since("open", start));
+
+    QAbstractItemView* view = menuCase ? nullptr : combo->view();
+    if (menuCase ? popup_ != menu : popup_ != view->window()) {
+      fail("unexpected popup");
+    }
+    if (menuCase ? menu->activeAction() != menu->actions().first() : view->currentIndex().row() != 0) {
+      fail("initial popup highlight");
+    }
+    auto* target = menuCase ? static_cast<QWidget*>(menu) : view;
+    navigate(target, menu, view, actions);
+
+    const Stamp escape;
+    QTest::keyClick(target, Qt::Key_Escape);
+    waitUntil("popup dismissal", [&] { return hidden_ && !QApplication::activePopupWidget(); });
+    // File returns focus to its menu bar before the second Escape restores the combo.
+    if (menuCase && bar->activeAction() != nullptr) {
+      QTest::keyClick(bar, Qt::Key_Escape);
+    }
+    waitUntil("popup focus", [&] { return combo->hasFocus() && combo->window()->isActiveWindow(); });
+    const Stamp restored;
+    qApp->removeEventFilter(this);
+    if (combo->currentIndex() != 0 || !popup_ || popup_->isVisible()) {
+      fail("popup cancellation");
+    }
+    actions.append(hide_.since("dismiss", escape));
+    actions.append(restored.since("restore", hide_));
+  }
+
+ private:
+  QPointer<QWidget> popup_;
+  QWidget* surface_ = nullptr;
+  Stamp paint_, hide_;
+  bool painted_ = false;
+  bool queued_ = false;
+  bool hidden_ = false;
+
+  void navigate(QWidget* target, QMenu* menu, QAbstractItemView* view, QJsonArray& actions) {
+    for (const auto key : {Qt::Key_Down, Qt::Key_Up}) {
+      painted_ = false;
+      const Stamp navigation;
+      QTest::keyClick(target, key);
+      waitUntil("popup navigation paint", [&] { return painted_; });
+      const bool down = key == Qt::Key_Down;
+      auto* expected = down ? menu->actions().last() : menu->actions().first();
+      if (view == nullptr ? menu->activeAction() != expected : view->currentIndex().row() != static_cast<int>(down)) {
+        fail("popup highlight");
+      }
+      actions.append(paint_.since(down ? "down" : "up", navigation));
+    }
+  }
+
+  bool eventFilter(QObject* object, QEvent* event) override {
+    if (event->type() == QEvent::Show && !popup_) {
+      auto* widget = qobject_cast<QWidget*>(object);
+      if (widget != nullptr && widget->windowType() == Qt::Popup) {
+        popup_ = widget;
+        auto* view = widget->findChild<QAbstractItemView*>();
+        surface_ = view != nullptr ? view->viewport() : widget;
+      }
+    }
+    if (object == surface_ && event->type() == QEvent::Paint && !queued_ && !painted_) {
+      queued_ = true;
+      QTimer::singleShot(0, this, [this] {
+        paint_ = Stamp{};
+        painted_ = true;
+        queued_ = false;
+      });
+    }
+    if (object == popup_ && event->type() == QEvent::Hide) {
+      hide_ = Stamp{};
+      hidden_ = true;
+    }
+    return false;
+  }
+};
+
 class ModalProbe final : public QObject {
  public:
   void measure(QPushButton* button, QJsonArray& actions) {
@@ -381,8 +476,20 @@ class Workload final : public QObject {
         [&] { return QApplication::focusWidget() && !edit->hasFocus(); });
     page(0);
   }
+  void popupCycle(int step) {
+    auto* owner = widget<QComboBox>();
+    if (step == 0) {
+      owner->setFocus();
+      QTest::qWait(100);
+    } else {
+      prepareMenu();
+    }
+    PopupProbe probe;
+    probe.measure(main_->menuBar(), owner, scenario_ == "popup-menu", actions_);
+  }
+
   void prepareMenu() {
-    // A modal dialog can release its Wayland grab after Qt has hidden it.
+    // Wayland can release a dialog or popup grab after Qt has hidden it.
     // Keep the handoff outside menu timing and require an active parent.
     if (QGuiApplication::platformName() == "wayland") {
       QTest::qWait(150);
@@ -658,6 +765,9 @@ class Workload final : public QObject {
 #endif
     for (int step = 0; step < count_; ++step) {
 #ifdef DESKTOP_WIDGETS
+      if (scenario_ == "popup-menu" || scenario_ == "popup-combo") {
+        popupCycle(step);
+      }
       if (items.view) interact(items, step);
       if (resizing) {
         resizeStep(step, result, sizes);
