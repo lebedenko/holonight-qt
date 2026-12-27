@@ -446,6 +446,7 @@ void HoloniightStyle::polish(QWidget* widget) {
     widget->setPalette(palette);
     makeSplitterHandleTransparent(handle);
   } else if (auto* view = qobject_cast<QAbstractItemView*>(widget); view != nullptr) {
+    view->viewport()->setAttribute(Qt::WA_Hover);
     palette.setColor(QPalette::Base, surfaceRole == SurfaceRole::SidePanel ? windowSurface : tok.surface);
     palette.setColor(QPalette::AlternateBase, palette.color(QPalette::Base));
     view->setPalette(palette);
@@ -1120,12 +1121,15 @@ void HoloniightStyle::drawPanelItemViewImpl(const QStyleOption* option, QPainter
   painter->setRenderHint(QPainter::Antialiasing);
   painter->setPen(Qt::NoPen);
   const bool selected = (opt->state & State_Selected) != 0U;
-  const bool hovered = (opt->state & State_MouseOver) != 0U;
-  const bool focused = (opt->state & State_HasFocus) != 0U;
+  const bool enabled = opt->state.testFlag(State_Enabled);
+  const bool hovered = enabled && opt->state.testFlag(State_MouseOver);
+  const bool focused = enabled && opt->state.testFlag(State_HasFocus);
   if (selected) {
     painter->setBrush(hovered ? tok.surfaceSelectedHover : tok.surfaceSelected);
-    painter->setPen(QPen{focused ? tok.borderFocus : tok.selectionIndicator, 1});
-    painter->drawRoundedRect(strokedRectInside(option->rect.adjusted(1, 1, -1, -1), 1), kRadiusTight, kRadiusTight);
+    // Keep a single outline inside the item even when focus and selection share a color.
+    const qreal width = focused && tok.borderFocus == tok.selectionIndicator ? 2.0 : 1.0;
+    painter->setPen(QPen{focused ? tok.borderFocus : tok.selectionIndicator, width});
+    painter->drawRoundedRect(strokedRectInside(option->rect.adjusted(1, 1, -1, -1), width), kRadiusTight, kRadiusTight);
   } else if (hovered) {
     painter->setBrush(tok.surfaceHover);
     painter->drawRoundedRect(strokedRectInside(option->rect.adjusted(1, 1, -1, -1), 1), kRadiusTight, kRadiusTight);

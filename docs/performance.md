@@ -144,6 +144,30 @@ use strict thresholds of one and two reported refresh periods without
 slack. The unpaced loop measures callback throughput, with no compositor
 presentation feedback.
 
+### Widgets item-view interaction
+
+After `task perf:build`, run the [P4.5 workload](performance-roadmap.md#p45--widgets-item-view-interaction)
+on a quiet Wayland session. See the private Labwc precautions below.
+
+```sh
+python3 benchmarks/scrolling.py --interaction --smoke
+python3 benchmarks/scrolling.py --interaction
+```
+
+The installed demo opens Navigation. Each process focuses one view and
+repeats Down, Up, click the second item, click the first item. The tree
+uses an expanded group and its first child. The table uses the Name
+column. The probe checks visibility, current index, selection and zero
+scroll offsets. W4 and W5 keep their original workloads.
+
+Smoke runs 40 actions per process offscreen at 125%. Each full pass runs
+six rounds per view, rotating A/B/C and reversing each round in pass two.
+The runner saves raw actions and intervals in `samples.jsonl`. Each process
+reports CPU for 120 inputs, median and nearest-rank p95 for 120 input
+latencies and 119 callback intervals. Latency starts immediately before
+QtTest dispatch and ends at the queued callback after viewport painting.
+The loop is unpaced and excludes physical input and presentation latency.
+
 ### Widgets menu dismissal
 
 Build the current desktop probe with `task perf:build`. Supply two staged

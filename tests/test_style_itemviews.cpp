@@ -33,6 +33,86 @@ class ItemViewTest : public testing::TestWithParam<std::tuple<int, Qt::LayoutDir
  protected:
   ItemStyle style;
 
+  static void interactions(QAbstractItemView& view) {
+    view.setSelectionMode(QAbstractItemView::ExtendedSelection);
+    const auto first = view.model()->index(0, 0);
+    const auto second = view.model()->index(1, 0);
+    const auto disabled = view.model()->index(2, 0);
+    auto* viewport = view.viewport();
+    auto* selection = view.selectionModel();
+    view.setCurrentIndex(first);
+    view.scrollToTop();
+    QApplication::processEvents();
+    const QRect initial = view.visualRect(first);
+    ASSERT_TRUE(viewport->rect().contains(view.visualRect(disabled)));
+    const auto move = [&](const QModelIndex& index) {
+      QTest::mouseMove(view.windowHandle(), viewport->mapTo(&view, view.visualRect(index).center()));
+      QApplication::processEvents();
+    };
+    const auto row = [&](const QModelIndex& index) {
+      const auto image = viewport->grab().toImage();
+      const auto scale = image.devicePixelRatio();
+      // Sample both edges and the fill without including text or the active icon.
+      QRect strip = view.visualRect(index);
+      strip.setX(strip.center().x() - 5);
+      strip.setWidth(10);
+      return image.copy(QTransform::fromScale(scale, scale).mapRect(strip));
+    };
+    move(disabled);
+    QTest::keyClick(&view, Qt::Key_Down);
+    ASSERT_EQ(view.currentIndex(), second);
+    const auto focused = row(second);
+    const auto idle = row(first);
+    QTest::keyClick(&view, Qt::Key_Up, Qt::ControlModifier);
+    ASSERT_EQ(view.currentIndex(), first);
+    ASSERT_FALSE(selection->isSelected(first));
+    ASSERT_TRUE(selection->isSelected(second));
+    EXPECT_NE(row(first), idle);
+    const auto selected = row(second);
+    EXPECT_NE(selected, focused);
+    move(second);
+    EXPECT_NE(row(second), selected);
+    move(first);
+    EXPECT_EQ(row(second), selected);
+    const auto hovered = row(first);
+    move(second);
+    EXPECT_NE(row(first), hovered);
+    const auto unavailable = row(disabled);
+    move(disabled);
+    EXPECT_EQ(row(disabled), unavailable);
+    QTest::mouseClick(viewport, Qt::LeftButton, {}, view.visualRect(disabled).center());
+    EXPECT_FALSE(selection->isSelected(disabled));
+    EXPECT_EQ(row(disabled), unavailable);
+
+    view.setCurrentIndex(second);
+    move(first);
+    QTest::mousePress(viewport, Qt::LeftButton, Qt::ControlModifier, initial.center());
+    EXPECT_TRUE(selection->isSelected(first));
+    EXPECT_NE(row(first), hovered);
+    QTest::mouseRelease(viewport, Qt::LeftButton, Qt::ControlModifier, initial.center());
+    move(disabled);
+    ASSERT_TRUE(selection->isSelected(second));
+    ASSERT_EQ(view.currentIndex(), first);
+    const auto active = row(first);
+    QWidget other;
+    other.show();
+    other.activateWindow();
+    QApplication::processEvents();
+    ASSERT_FALSE(view.isActiveWindow());
+    EXPECT_TRUE(selection->isSelected(first));
+    EXPECT_TRUE(selection->isSelected(second));
+    EXPECT_EQ(row(second), selected);
+    EXPECT_NE(row(first), idle);
+    EXPECT_NE(row(first), active);
+    view.activateWindow();
+    view.setFocus();
+    QApplication::processEvents();
+    EXPECT_TRUE(view.hasFocus());
+    EXPECT_EQ(row(first), active);
+    EXPECT_EQ(view.visualRect(first), initial);
+    EXPECT_EQ(view.verticalScrollBar()->value(), 0);
+  }
+
   void exercise(QAbstractItemView& view) {
     const auto [points, direction] = GetParam();
     view.setFont(QFont{"Inter", points});
@@ -121,6 +201,8 @@ TEST_P(ItemViewTest, List) {
     list.addItem(QString{});
   }
   exercise(list);
+  list.item(2)->setFlags(list.item(2)->flags() & ~Qt::ItemIsEnabled);
+  interactions(list);
 }
 
 TEST_P(ItemViewTest, Tree) {
@@ -129,6 +211,8 @@ TEST_P(ItemViewTest, Tree) {
     new QTreeWidgetItem(&tree);
   }
   exercise(tree);
+  tree.topLevelItem(2)->setFlags(tree.topLevelItem(2)->flags() & ~Qt::ItemIsEnabled);
+  interactions(tree);
 }
 
 TEST_P(ItemViewTest, Table) {
@@ -136,6 +220,8 @@ TEST_P(ItemViewTest, Table) {
   table.setColumnWidth(0, 300);
   table.verticalHeader()->setDefaultSectionSize(40);
   exercise(table);
+  table.item(2, 0)->setFlags(table.item(2, 0)->flags() & ~Qt::ItemIsEnabled);
+  interactions(table);
 }
 
 INSTANTIATE_TEST_SUITE_P(Inter, ItemViewTest,

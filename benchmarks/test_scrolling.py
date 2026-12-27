@@ -85,3 +85,39 @@ class Scrolling(unittest.TestCase):
         row["sizes"][19] = [781, 600]
         with self.assertRaises(ValueError):
             resize_timings(row)
+
+    def test_visible_item_interaction(self):
+        jobs = list(schedule(False, interaction=True))
+        self.assertEqual(len(jobs), 108)
+        for start, view in enumerate(("list", "tree", "table")):
+            for offset, order in [(0, "ABCBCACAB"), (54, "CBAACBBAC")]:
+                index = offset + start * 18
+                batch = jobs[index : index + 18]
+                self.assertEqual("".join(j["case"] for j in batch), order * 2)
+                self.assertTrue(
+                    all(j["scenario"] == f"interaction-{view}" for j in batch)
+                )
+
+        row = dict(
+            next(schedule(True, interaction=True)),
+            start=1,
+            end=401,
+            cpu_ms=20,
+            hz=100,
+            actions=[
+                {"action": name, "ms": i + 1}
+                for i, name in enumerate(
+                    ["down", "up", "click-next", "click-back"] * 10
+                )
+            ],
+            frames=[10] * 39,
+        )
+        result = timings(row)
+        self.assertEqual(result["latency_median_ms"], 20.5)
+        self.assertEqual(result["latency_p95_ms"], 38)
+        self.assertEqual(result["p95_ms"], 10)
+        for change in ({"action": "up"}, {"ms": 0}, {"ms": float("nan")}):
+            with self.assertRaises(ValueError):
+                timings(
+                    dict(row, actions=[row["actions"][0] | change, *row["actions"][1:]])
+                )

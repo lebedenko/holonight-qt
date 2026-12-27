@@ -337,18 +337,55 @@ not isolate redundant layout work or a safe change with a reproducible
 resolution would introduce invalidation risks. The [layout checks](qt-widgets-style-roadmap.md#window-resizing)
 found no resize defect requiring a fix.
 
-### Remaining interaction work
+### P4.5 — Widgets item-view interaction
+
+The [interaction probe](performance.md#widgets-item-view-interaction)
+alternated keyboard and pointer selection between visible items in the
+installed demo. Two matched passes used private headless Labwc with Pixman,
+60 Hz, scale 1, Dark, a 900 × 692 window and CPU 6. Each pass rotated six
+fresh processes per view and case, reversing order in pass two. A is Fusion,
+B adds HoloNight platform integration and C uses full HoloNight.
+
+Values are medians of process statistics in ms, pass one / pass two.
+CPU covers 120 inputs. Latency ends at the queued viewport paint callback.
+Intervals measure consecutive callbacks. Neither measures presentation.
+
+| View | Case | CPU | Latency median | Latency p95 | Interval median | Interval p95 |
+|---|---|---|---|---|---|---|
+| List | A | 54.658 / 73.375 | 0.316 / 0.362 | 0.851 / 1.360 | 0.335 / 0.387 | 0.911 / 1.451 |
+| List | B | 137.948 / 136.286 | 0.771 / 0.766 | 3.866 / 3.809 | 0.804 / 0.799 | 4.158 / 4.100 |
+| List | C | 125.506 / 125.072 | 0.657 / 0.662 | 3.347 / 3.432 | 0.691 / 0.695 | 3.671 / 3.686 |
+| Tree | A | 72.704 / 73.394 | 0.366 / 0.367 | 1.398 / 1.410 | 0.373 / 0.374 | 1.428 / 1.453 |
+| Tree | B | 61.501 / 77.683 | 0.374 / 0.396 | 1.048 / 1.621 | 0.381 / 0.402 | 1.090 / 1.650 |
+| Tree | C | 77.189 / 74.562 | 0.390 / 0.380 | 1.530 / 1.518 | 0.393 / 0.386 | 1.558 / 1.552 |
+| Table | A | 66.088 / 67.316 | 0.352 / 0.350 | 1.174 / 1.127 | 0.359 / 0.358 | 1.202 / 1.153 |
+| Table | B | 70.743 / 59.855 | 0.364 / 0.339 | 1.199 / 0.867 | 0.369 / 0.342 | 1.226 / 0.885 |
+| Table | C | 67.175 / 67.424 | 0.349 / 0.355 | 1.143 / 1.168 | 0.356 / 0.361 | 1.186 / 1.222 |
+
+The list had the largest cost. It was already present in B, where CPU
+and p95 latency exceeded C in both passes. Tree and table CPU differences
+between B and C changed direction. The comparison isolates no production
+optimization with a repeatable 5% gain. Keep icon caching and performance
+behavior unchanged. The [visual fixes](qt-widgets-style-roadmap.md#item-view-interaction)
+address viewport hover and a focus edge that disappeared into selection
+on Frost.
 
 The [Widgets keyboard checks](qt-widgets-style-roadmap.md#keyboard-focus-on-form-controls)
 confirmed missing radio focus and clipped checkbox outlines. Tab navigation
 passed without a painting change. These rendering checks establish interaction
 correctness only.
 
-Check delegate recycling, keyboard focus, hover, press and
-selection feedback, popup transitions, Quick resizing and layout recalculation.
-Measure frame pacing and missed frames on Wayland. Revisit
-[surface geometry](sdd/surface-resize/README.md) only if representative
-workloads reveal a visible problem.
+### Remaining interaction work
+
+| Milestone | Focus |
+|---|---|
+| P4.6 | Widgets popup interaction |
+| P4.7 | Qt Quick delegate recycling and scrolling |
+| P4.8 | Qt Quick resizing and layout recalculation |
+| P4.9 | Hardware-backed Wayland frame pacing and presentation |
+
+Revisit [surface geometry](sdd/surface-resize/README.md) only if
+representative workloads reveal a visible problem.
 
 ## P5 — Idle resources
 

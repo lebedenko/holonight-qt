@@ -276,13 +276,62 @@ class Workload final : public QObject {
     actions_.append(QJsonObject{{"action", direction}, { "ms", last_ - request }});
   }
 
-  QScrollBar* prepareScroll() {
+  QAbstractItemView* navigationView() {
     page(2);
     QAbstractItemView* view = nullptr;
-    if (scenario_ == "scroll-list") view = widget<QListWidget>();
-    if (scenario_ == "scroll-tree") view = widget<QTreeWidget>();
-    if (scenario_ == "scroll-table") view = widget<QTableWidget>();
+    if (scenario_.endsWith("-list")) view = widget<QListWidget>();
+    if (scenario_.endsWith("-tree")) view = widget<QTreeWidget>();
+    if (scenario_.endsWith("-table")) view = widget<QTableWidget>();
     if (!view) fail("unknown item view");
+    return view;
+  }
+
+  struct Interaction {
+    QAbstractItemView* view = nullptr;
+    QModelIndex first;
+    QModelIndex second;
+  };
+
+  Interaction prepareInteraction() {
+    auto* view = navigationView();
+    const auto first = view->model()->index(0, scenario_ == "interaction-table" ? 1 : 0);
+    // The demo tree expands each group, so Down visits its first child.
+    const auto second = scenario_ == "interaction-tree" ? view->model()->index(0, 0, first) : first.siblingAtRow(1);
+    view->setFocus();
+    view->setCurrentIndex(first);
+    view->scrollToTop();
+    paint_target_ = view->viewport();
+    QTest::qWait(100);
+    for (const auto& index : {first, second}) {
+      if (!index.isValid() || !paint_target_->visibleRegion().contains(view->visualRect(index).center()))
+        fail("item outside visible viewport");
+    }
+    if (queued_ || !view->hasFocus() || view->currentIndex() != first) fail("interaction setup");
+    return {view, first, second};
+  }
+
+  void interact(const Interaction& items, int step) {
+    auto* view = items.view;
+    const bool forward = step % 2 == 0;
+    const auto target = forward ? items.second : items.first;
+    const bool keyboard = step % 4 < 2;
+    const auto position = view->visualRect(target).center();
+    const double start = millis();
+    if (keyboard)
+      QTest::keyClick(view, forward ? Qt::Key_Down : Qt::Key_Up);
+    else
+      QTest::mouseClick(view->viewport(), Qt::LeftButton, {}, position);
+    waitUntil("interaction paint", [&] { return last_ >= start; });
+    if (view->currentIndex() != target || !view->selectionModel()->isSelected(target) ||
+        view->verticalScrollBar()->value() || view->horizontalScrollBar()->value())
+      fail("unexpected selection or scroll");
+    const auto keyName = forward ? "down" : "up";
+    const auto clickName = forward ? "click-next" : "click-back";
+    actions_.append(QJsonObject{{"action", keyboard ? keyName : clickName}, { "ms", last_ - start }});
+  }
+
+  QScrollBar* prepareScroll() {
+    auto* view = navigationView();
     view->setVerticalScrollMode(QAbstractItemView::ScrollPerPixel);
     auto* bar = view->verticalScrollBar();
     bar->setValue(0);
@@ -593,6 +642,7 @@ class Workload final : public QObject {
     }
 #ifdef DESKTOP_WIDGETS
     auto* bar = scenario_.startsWith("scroll-") ? prepareScroll() : nullptr;
+    const auto items = scenario_.startsWith("interaction-") ? prepareInteraction() : Interaction{};
     const bool resizing = scenario_ == "resize-input" || scenario_ == "resize-navigation";
     if (resizing) {
       prepareResize(result);
@@ -608,6 +658,7 @@ class Workload final : public QObject {
 #endif
     for (int step = 0; step < count_; ++step) {
 #ifdef DESKTOP_WIDGETS
+      if (items.view) interact(items, step);
       if (resizing) {
         resizeStep(step, result, sizes);
       }

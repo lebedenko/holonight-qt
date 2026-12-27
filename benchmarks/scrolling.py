@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
-"""Measure incremental scrolling or resizing in the Widgets demo."""
+"""Measure item interaction, incremental scrolling or resizing in the Widgets demo."""
 
 import argparse
 import json
@@ -16,11 +16,12 @@ from probe import BASE, PREFIX
 from report import summarize
 
 
-def schedule(smoke, resize=False):
+def schedule(smoke, resize=False, interaction=False):
+    prefix = "interaction" if interaction else "scroll"
     scenarios = (
         ("resize-input", "resize-navigation")
         if resize
-        else ("scroll-list", "scroll-tree", "scroll-table")
+        else tuple(f"{prefix}-{view}" for view in ("list", "tree", "table"))
     )
     for run in range(1 if smoke else 2):
         for scenario in scenarios:
@@ -70,6 +71,9 @@ def timings(row, resize=False):
     expected = (["down"] * 20 + ["up"] * 20) * (row["count"] // 40)
     if resize:
         expected = (["shrink"] * 20 + ["grow"] * 20) * 3
+    interaction = row.get("scenario", "").startswith("interaction-")
+    if interaction:
+        expected = ["down", "up", "click-next", "click-back"] * (row["count"] // 4)
     actions = [a["action"] for a in row["actions"]]
     if (
         actions != expected
@@ -78,7 +82,7 @@ def timings(row, resize=False):
     ):
         raise ValueError("Incomplete action sequence or unexpected paint count")
     elapsed = row["end"] - row["start"]
-    latency = [a["ms"] for a in row["actions"]] if resize else []
+    latency = [a["ms"] for a in row["actions"]] if resize or interaction else []
     values = [*frames, *latency, elapsed, row["cpu_ms"], row["hz"]]
     if not all(math.isfinite(v) and v > 0 for v in values):
         raise ValueError("Invalid timing measurement")
@@ -92,7 +96,7 @@ def timings(row, resize=False):
         over_one=sum(t > period for t in frames),
         over_two=sum(t > 2 * period for t in frames),
     )
-    if resize:
+    if latency:
         _, mid, tail, *_ = summarize(latency)
         result.update(latency_median_ms=mid, latency_p95_ms=tail)
     return result
@@ -106,13 +110,24 @@ def main():
         "--resize", action="store_true", help="resize Input and Navigation"
     )
     mode.add_argument(
+        "--interaction",
+        action="store_true",
+        help="select visible items by keyboard and pointer",
+    )
+    mode.add_argument(
         "--before",
         type=Path,
         help="compare list scrolling against this staged install root",
     )
     args = parser.parse_args()
-    jobs = comparison(args.smoke) if args.before else schedule(args.smoke, args.resize)
-    workload = "resize" if args.resize else "scroll"
+    jobs = (
+        comparison(args.smoke)
+        if args.before
+        else schedule(args.smoke, args.resize, args.interaction)
+    )
+    workload = (
+        "resize" if args.resize else "interaction" if args.interaction else "scroll"
+    )
     directory = BASE / datetime.now().strftime(f"{workload}-%Y%m%d-%H%M%S-%f")
     directory.mkdir(mode=0o700, parents=True)
     print(directory, flush=True)

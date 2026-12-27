@@ -4,6 +4,7 @@
 #include "../style/holonightstyle.h"
 #include "appearance_runtime.h"
 #include "holonight/palette.h"
+#include "holonight/theme_catalog.h"
 #include "palette_p.h"
 #include "themeresolver.h"
 
@@ -760,7 +761,7 @@ void expectSelectionState(HoloniightStyle& style, const Holonight::ColorTokens& 
   {
     QPainter painter(&expected);
     painter.fillRect(expected.rect(),
-                     extra == QStyle::State_MouseOver ? tok.surfaceSelectedHover : tok.surfaceSelected);
+                     enabled && extra == QStyle::State_MouseOver ? tok.surfaceSelectedHover : tok.surfaceSelected);
   }
   {
     QPainter painter(&primitive);
@@ -776,7 +777,14 @@ void expectSelectionState(HoloniightStyle& style, const Holonight::ColorTokens& 
   EXPECT_EQ(delegate.pixelColor(icon_rect.topLeft() + QPoint(5, 4)), tok.primary);
   EXPECT_EQ(primitive.pixelColor(140, 24), expected.pixelColor(140, 24));
   EXPECT_EQ(delegate.pixelColor(140, 24), expected.pixelColor(140, 24));
-  EXPECT_EQ(primitive.pixelColor(80, 1), extra == QStyle::State_HasFocus ? tok.borderFocus : tok.selectionIndicator);
+  EXPECT_EQ(primitive.pixelColor(80, 1),
+            enabled && extra == QStyle::State_HasFocus ? tok.borderFocus : tok.selectionIndicator);
+  const bool wide = enabled && extra == QStyle::State_HasFocus && tok.borderFocus == tok.selectionIndicator;
+  for (const auto& image : {primitive, delegate}) {
+    EXPECT_EQ(image.pixelColor(80, 0), tok.surface);
+    EXPECT_EQ(image.pixelColor(80, 2), wide ? tok.borderFocus : expected.pixelColor(80, 2));
+    EXPECT_EQ(image.pixelColor(80, 3), expected.pixelColor(80, 3));
+  }
   const QColor foreground = enabled ? tok.textPrimary : tok.textDisabled;
   bool found = false;
   for (int row = 4; row < 44; ++row) {
@@ -802,18 +810,20 @@ TEST(DrawSelection, SubtleSelectionIsPaintedOnceAndKeepsLabelsReadable) {
   QTemporaryDir directory;
   const auto path = directory.filePath("appearance.toml");
   qputenv("HOLONIGHT_APPEARANCE_FILE", path.toUtf8());
-  for (const auto scheme : {Holonight::ThemeSchemeKind::HoloNightDark, Holonight::ThemeSchemeKind::HoloNightLight}) {
-    const bool light = scheme == Holonight::ThemeSchemeKind::HoloNightLight;
+  using Scheme = Holonight::ThemeSchemeKind;
+  for (const auto scheme : {Scheme::HoloNightDark, Scheme::HoloNightLight, Scheme::HoloNightFrost}) {
+    const bool frost = scheme == Scheme::HoloNightFrost;
+    const QString accent = frost ? "default" : "blue";
+    const auto name = Holonight::schemeIdForKind(scheme);
     QFile file(path);
     ASSERT_TRUE(file.open(QIODevice::WriteOnly | QIODevice::Truncate));
-    file.write(light ? "version = 2\n[theme]\nscheme = \"holonight-light\"\naccent = \"blue\"\n"
-                     : "version = 2\n[theme]\nscheme = \"holonight-dark\"\naccent = \"blue\"\n");
+    file.write(QString{"version = 2\n[theme]\nscheme = \"%1\"\naccent = \"%2\"\n"}.arg(name, accent).toUtf8());
     file.close();
     ASSERT_TRUE(Holonight::sharedAppearanceReader()->reload());
     HoloniightStyle style;
     Holonight::ResolvedAppearance appearance;
     appearance.theme_scheme = scheme;
-    appearance.accent = "blue";
+    appearance.accent = accent;
     const auto tok = Holonight::ThemeResolver::resolve(appearance);
     for (const auto extra : {QStyle::State_None, QStyle::State_MouseOver, QStyle::State_HasFocus}) {
       for (const bool enabled : {false, true}) {

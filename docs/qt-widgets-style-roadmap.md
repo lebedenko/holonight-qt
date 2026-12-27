@@ -216,6 +216,29 @@ to three and back with the same file selected. Kate kept the active
 document visible as tabs overflowed. No new overlap or clipping was
 apparent. Local captures are under `build/p44/`.
 
+### Item-view interaction
+
+With Frost's default accent, `borderFocus` and `selectionIndicator` both
+resolve to `#88C0D0`. Moving the keyboard cursor off a selected item
+left the same edge. When the tokens match, focused selection now uses
+one two-unit outline drawn inward. Other selected edges keep their
+one-unit width. The fill, outer bounds and item layout stay unchanged.
+The style enables hover events on the viewport and ignores hover and
+focus flags on disabled items.
+
+All 144 offscreen combinations passed for list, tree and table in Dark
+and Light with blue and Frost with its default accent, Inter 10 and 16 pt,
+LTR and RTL, at 100%, 125%, 150% and 200%. The fixture checks keyboard
+movement independent of selection, hover and clearing, Ctrl-press and
+release, disabled clicks, multiple selection and window deactivation
+and return. The [P4.5 study](performance-roadmap.md#p45--widgets-item-view-interaction)
+measures the installed demo separately.
+
+At 100% in isolated Frost Wayland sessions, the demo Navigation page,
+Dolphin's selected file and Kate's document switcher showed no duplicate
+or clipped outlines. Dolphin uses its own file delegate. Its selection
+is a compatibility check. Local captures are under `build/p45/`.
+
 | Local check | Acceptance |
 | --- | --- |
 | Offscreen at 100%, 125%, 150% and 200% | No clipping, overlapping labels or duplicate outlines at normal and enlarged font sizes |
