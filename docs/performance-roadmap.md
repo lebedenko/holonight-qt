@@ -780,7 +780,7 @@ The single buffer change passed all gates. P4 is closed.
 
 ## P5 — Idle resources
 
-**Active. Calibrated physical baseline pending.** See the
+**Active. Calibrated physical baseline complete.** See the
 [measurement design](sdd/idle-resources/README.md) and
 [profiling guide](performance.md#p5-idle-resources). The original staged
 e845bc9 tree and rebuilt installation were byte-for-byte identical.
@@ -849,12 +849,42 @@ ran its stop hook on pipe closure, timeout, startup failure, launcher
 termination and abrupt collector death. These checks exercised cleanup
 without changing scheduler statistics or measuring direct wakes.
 
-The icon timer is the leading recurring source. Suppression removes useful
-refresh behavior too. I1 has no demonstrated safe saving for live revision
-bindings, I2 has no duplicate provider within either representative process,
-and I3 would still need periodic unsignaled QIcon detection. Keep I0.
-No candidate qualified and no production savings are claimed. The two
-formal baseline passes and any subsequent matched validation remain pending.
+### Calibrated physical baseline
+
+At 72e3b95 the approved 12-minute window completed all six matched rounds
+on the P4.10 desktop. Labwc used DP-1 at 3840 × 2160, 59.997 Hz, scale 1.5,
+adaptive sync off, GTX 1660 SUPER driver 620.85.02 and Qt 6.12.1. Affinity
+covered CPUs 0–15 with powersave governors. The transient service enabled
+scheduler statistics from 0. Calibration counted 0 sleeping wakes and 20
+synchronized wakes. The service exited successfully and an independent
+check confirmed inactive state and a final setting of 0.
+
+Each case ran Widgets, Quick and gallery together with 10 s settling and
+25 s observation. Pass one used ABC, BCA, CAB and pass two CBA, ACB, BAC.
+All 18 groups passed on the first attempt. Minimum host idle was 89.5%.
+Thread identities, descriptor counts and watch counts stayed stable.
+The table gives medians of three concurrent groups. A disables integration
+under Fusion, B adds platform integration and C also enables the style.
+
+| Pass | Case | CPU s/h | Direct wakes/h | CPU s/8 h | Direct wakes/8 h | C10 CPU s/25 s | C10 entries/25 s |
+|---|---|---:|---:|---:|---:|---:|---:|
+| 1 | A | 3.149 | 36,143 | 25.189 | 289,142 | 335.93 | 51,261 |
+| 1 | B | 3.124 | 36,143 | 24.995 | 289,142 | 335.79 | 51,469 |
+| 1 | C | 3.315 | 36,143 | 26.520 | 289,142 | 336.01 | 51,555 |
+| 2 | A | 3.322 | 36,143 | 26.576 | 289,142 | 337.32 | 47,524 |
+| 2 | B | 3.145 | 36,143 | 25.156 | 289,142 | 336.33 | 51,687 |
+| 2 | C | 3.160 | 36,143 | 25.277 | 289,142 | 337.65 | 52,386 |
+
+Hourly and eight-hour projections use unrounded rates. C10 totals sum
+all CPUs across the whole host. Package energy was inaccessible. These
+observations cannot establish energy savings or battery runtime.
+
+Widgets recorded one wake per observation. Quick recorded 125 and the
+gallery recorded 125 except for one C observation with 126. Median
+within-round CPU differences for B minus A were +0.007 and −0.070 s/h.
+C minus B gave +0.191 and −0.005 s/h. Neither increment approached the
+0.5 s/h floor in both passes. Both wakeup differences were below 0.001/s
+in magnitude. The recurring work is shared across integrations.
 
 In two offscreen checks of identical installations, median fallback-only
 refresh latency ranged from 201.6 to 210.1 ms synchronously and 201.0 to
