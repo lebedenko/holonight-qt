@@ -58,6 +58,9 @@ Item {
         width: 1
         height: 1
         visible: geometry.paintedRect.width > 0 && geometry.paintedRect.height > 0
+        // The gradient paints the entire stroke. An opaque base lets Qt Quick's
+        // software renderer skip repainting an adjacent row at fractional DPR.
+        color: root.transparentColor
         antialiasing: false
         // Normalize both axes: fractional Rectangle sizes overpaint with software rendering.
         transform: Scale {
