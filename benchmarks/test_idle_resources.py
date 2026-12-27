@@ -3,6 +3,8 @@
 import io
 import json
 import signal
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -11,7 +13,15 @@ from unittest.mock import patch
 from idle_desktop import matched, schedule
 from idle_diagnostics import bindings, matrix, page, validate
 from idle_report import paired, report
-from idle_scheduler import calibrate, deltas, identity, parse_sched, window
+from idle_scheduler import (
+    launch,
+    calibrate,
+    deltas,
+    identity,
+    parse_sched,
+    wait_ready,
+    window,
+)
 
 
 def sample(n):
@@ -70,52 +80,140 @@ class Scheduler(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     calibrate(2)
 
+    @patch("idle_scheduler.subprocess.Popen")
+    def test_service_command(self, popen):
+        launch(720)
+        (args,), options = popen.call_args
+        self.assertEqual(args[0], "/usr/bin/systemd-run")
+        self.assertEqual(args[-1], "/usr/bin/cat")
+        self.assertEqual(options["stdin"], subprocess.PIPE)
+        for option in (
+            "--system",
+            "--pipe",
+            "--wait",
+            "--property=RuntimeMaxSec=720",
+            "--property=ExecStartPre=/usr/bin/sysctl -w kernel.sched_schedstats=1",
+            "--property=ExecStopPost=/usr/bin/sysctl -w kernel.sched_schedstats=0",
+        ):
+            self.assertIn(option, args)
+
+
+class Service(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / "setting"
+        self.path.write_text("0")
+        self.enterContext(patch("idle_scheduler.SETTING", self.path))
+        self.enterContext(patch("idle_scheduler.unit_state", self.state))
+        self.launch = self.enterContext(
+            patch("idle_scheduler.launch", side_effect=self.substitute)
+        )
+
+    def state(self):
+        return (
+            "active"
+            if self.path.read_text() == "1" and self.launch.called
+            else "inactive"
+        )
+
+    def substitute(self, seconds):
+        # Real inherited stdin pipe, with a disposable file as the sysctl.
+        return subprocess.Popen(
+            [
+                sys.executable,
+                "-c",
+                """
+import sys
+from pathlib import Path
+path = Path(sys.argv[1])
+path.write_text("1")
+sys.stdin.buffer.read()
+path.write_text("0")
+""",
+                str(self.path),
+            ],
+            stdin=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+        )
+
     def test_restoration(self):
-        for error in (None, ValueError(), KeyboardInterrupt(), InterruptedError()):
-            state = ["0"]
+        for error in (
+            None,
+            ValueError(),
+            KeyboardInterrupt(),
+            signal.SIGTERM,
+            signal.SIGALRM,
+        ):
             record = {}
-            with patch("idle_scheduler.setting", lambda: state[-1]), patch(
-                "idle_scheduler.set_stats", state.append
-            ):
-                try:
-                    with window(record, lambda: None, True):
-                        if isinstance(error, InterruptedError):
-                            signal.raise_signal(signal.SIGTERM)
-                        if error:
-                            raise error
-                except (ValueError, KeyboardInterrupt, InterruptedError) as caught:
-                    self.assertIsInstance(caught, type(error))
-            self.assertEqual(state, ["0", "1", "0"])
+            try:
+                with window(record, lambda: None, True):
+                    self.assertEqual(self.path.read_text(), "1")
+                    if isinstance(error, signal.Signals):
+                        signal.raise_signal(error)
+                    elif error:
+                        raise error
+            except (ValueError, KeyboardInterrupt, InterruptedError) as caught:
+                self.assertIsInstance(
+                    caught,
+                    (
+                        InterruptedError
+                        if isinstance(error, signal.Signals)
+                        else type(error)
+                    ),
+                )
+            self.assertEqual(self.path.read_text(), "0")
+            self.assertEqual(record["termination"] == "completed", error is None)
             self.assertTrue(record["restored"])
 
-    @patch("idle_scheduler.set_stats")
-    @patch("idle_scheduler.setting", return_value="0")
-    def test_requires_approval(self, setting, set_stats):
-        with self.assertRaises(PermissionError), window({}, lambda: None, False):
+    def test_requires_approval(self):
+        for value in ("0", "1"):
+            self.path.write_text(value)
+            with self.assertRaises(PermissionError), window({}, lambda: None, False):
+                self.fail()
+        self.launch.assert_not_called()
+
+    def test_startup_failure(self):
+        self.launch.side_effect = lambda seconds: subprocess.Popen(
+            ["/usr/bin/false"], stdin=subprocess.PIPE, stderr=subprocess.PIPE
+        )
+        record = {}
+        with self.assertRaises(PermissionError), window(record, lambda: None, True):
             self.fail()
-        set_stats.assert_not_called()
+        self.assertTrue(record["restored"])
+        self.assertNotIn("enabled", record)
+        self.assertEqual(record["authorization"], "startup failed")
+
+    def test_readiness_timeout(self):
+        record = {}
+        with patch(
+            "idle_scheduler.wait_ready", lambda process: wait_ready(process, timeout=0)
+        ):
+            with self.assertRaises(TimeoutError), window(record, lambda: None, True):
+                self.fail()
+        self.assertTrue(record["restored"])
+        self.assertEqual(record["service_exit"], 0)
 
     def test_verifies_restoration_after_failure(self):
-        record = {}
-        with patch("idle_scheduler.setting", side_effect=["0", "1", "1"]), patch(
-            "idle_scheduler.set_stats"
-        ) as setter:
-            with self.assertRaisesRegex(RuntimeError, "restoration failed"), window(
-                record, lambda: None, True
+        for final in ("1", OSError()):
+            record = {}
+            with patch(
+                "idle_scheduler.setting", side_effect=["0", "1", "1", "1", final]
             ):
-                pass
-            setter.assert_called_with("0")
+                with self.assertRaisesRegex(RuntimeError, "restoration failed"), window(
+                    record, lambda: None, True
+                ):
+                    pass
             self.assertFalse(record["restored"])
 
-    def test_preexisting_stats_unchanged(self):
+    def test_preexisting_stats_and_lock(self):
+        self.path.write_text("1")
         record = {}
-        with patch("idle_scheduler.setting", return_value="1"), patch(
-            "idle_scheduler.set_stats"
-        ) as setter:
-            with window(record, lambda: None, False):
-                pass
-            setter.assert_not_called()
-            self.assertTrue(record["restored"])
+        with window(record, lambda: None, True):
+            with self.assertRaises(BlockingIOError), window({}, lambda: None, True):
+                self.fail()
+        self.launch.assert_not_called()
+        self.assertTrue(record["restored"])
 
 
 class Driver(unittest.TestCase):
@@ -149,9 +247,19 @@ class Driver(unittest.TestCase):
     def test_regeneration(self):
         with TemporaryDirectory() as tmp:
             root = Path(tmp)
-            (root / "environment.json").write_text(
-                '{"mode":"desktop","completed":true}'
+            meta = dict(
+                mode="desktop",
+                completed=True,
+                approved=True,
+                enabled=True,
+                termination="completed",
+                authorization="already enabled",
+                original="1",
+                final="1",
+                restored=True,
+                calibration=dict(sleeping=0, synchronized=20, expected=20),
             )
+            (root / "environment.json").write_text(json.dumps(meta))
             (root / "rejected.jsonl").touch()
             with (root / "samples.jsonl").open("w") as out:
                 for p, i, order in schedule(True):
@@ -176,6 +284,23 @@ class Driver(unittest.TestCase):
             stats = json.loads((root / "summary.json").read_text())["paired"]
             self.assertEqual(stats["1"]["wakeups_s"]["saving"], 4)
             self.assertEqual(stats["2"]["wakeups_s"]["saving"], 3)
+
+            for change in (
+                dict(completed=False),
+                dict(restored=False),
+                dict(final="0"),
+                dict(calibration=None),
+                dict(calibration=dict(sleeping=1, synchronized=20, expected=20)),
+                dict(verification_error="unknown"),
+                dict(authorization="startup failed"),
+                dict(termination="timeout"),
+                dict(approved=False),
+            ):
+                (root / "environment.json").write_text(json.dumps(meta | change))
+                report(root)
+                result = json.loads((root / "summary.json").read_text())
+                self.assertFalse(result["eligible"])
+                self.assertFalse(result["paired"])
 
     def test_boundaries(self):
         with TemporaryDirectory() as tmp:

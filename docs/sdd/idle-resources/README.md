@@ -29,6 +29,20 @@ dispatcher signals answer different questions. Report process CPU seconds
 and wakeups per hour and over eight hours. System idle states and accessible
 package energy cannot establish battery life.
 
+## Scheduler lifetime
+
+Serialize physical windows with a nonblocking lock on the scheduler sysctl.
+Leave an enabled setting unchanged. For an initial zero, use one graphical
+authorization to start a transient system service. Run fixed sysctl commands
+in ExecStartPre and ExecStopPost around a cat process reading an inherited
+pipe. Only the unprivileged collector holds the writer. EOF covers collector
+death and RuntimeMaxSec bounds an abandoned window to 720 or 1,200 seconds.
+Require active service state and an enabled readback before calibration
+(0 sleeping and 20 synchronized wakes). Close the pipe and check both
+service termination and the original setting independently. Save incomplete
+metadata before startup. Exclude interrupted runs, missing rounds, failed
+calibration and unverified cleanup from paired decisions.
+
 ## Decision
 
 Require recoverable cost in both passes of at least one wakeup/s or 0.5 CPU

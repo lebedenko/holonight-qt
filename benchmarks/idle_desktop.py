@@ -13,7 +13,7 @@ from pathlib import Path
 
 from desktop import application, environment, plugins
 from desktop_report import APPS
-from idle_scheduler import calibrate, deltas, setting, snapshot, window
+from idle_scheduler import calibrate, deltas, prerequisites, setting, snapshot, window
 from presentation import counters, hardware, idle
 from probe import BUILD, PREFIX, memory
 
@@ -169,6 +169,8 @@ def observe(directory, case, prefix, settle, duration, desktop, direct, row):
         first = row["first"] = {k: sample(r) for k, r in roots.items()}
         for tick in range(1, duration + 1):
             time.sleep(max(0, start + tick - time.monotonic()))
+            if abs(time.monotonic() - start - tick) > 0.1:
+                raise RuntimeError("Unstable sampling interval")
             row["host_idle"].append(idle(host))
             host = counters()
             if any(p.poll() is not None for p in processes.values()):
@@ -240,23 +242,14 @@ def collect(root, args, meta, save, write, rejected):
     )
     if not args.smoke:
         meta["hardware"] = physical()
-        if setting() == "0":
-            meta["sudo_ready"] = all(
-                subprocess.run(
-                    [
-                        "sudo",
-                        "-n",
-                        "-l",
-                        "/usr/bin/sysctl",
-                        "-w",
-                        "kernel.sched_schedstats=" + v,
-                    ],
-                    capture_output=True,
-                ).returncode
-                == 0
-                for v in ("0", "1")
-            )
+        meta["prerequisites"] = prerequisites()
         save()
+        if (
+            args.desktop
+            and setting() == "0"
+            and not all(meta["prerequisites"].values())
+        ):
+            raise PermissionError("Missing temporary scheduler service prerequisites")
     settle, duration = (1, 1) if args.smoke else (10, 30 if args.original else 25)
 
     def run(p, i, attempt, order, rows):
@@ -287,17 +280,15 @@ def collect(root, args, meta, save, write, rejected):
                     raise RuntimeError("Desktop changed")
 
     if args.desktop:
-        if setting() != "1" and not meta.get("sudo_ready"):
-            raise PermissionError("Cannot guarantee noninteractive sysctl restoration")
+        seconds = 1200 if args.original else 720
         approved = (
             input(
-                "Approve this quiet desktop window and temporary kernel.sched_schedstats=1 with restoration? Type yes: "
+                f"Approve up to {seconds // 60} quiet minutes and temporary scheduler "
+                "statistics with automatic restoration? Type yes: "
             )
             == "yes"
         )
-        if not approved:
-            raise PermissionError("Collection declined")
-        with window(meta, save, approved):
+        with window(meta, save, approved, seconds):
             meta["calibration"] = calibrate()
             save()
             matched(groups, run, write, rejected)

@@ -52,7 +52,9 @@ def main():
     )
 
     def save():
-        (root / "environment.json").write_text(json.dumps(meta, indent=2))
+        temp = root / "environment.tmp"
+        temp.write_text(json.dumps(meta, indent=2))
+        temp.replace(root / "environment.json")
 
     save()
     with (root / "samples.jsonl").open("w") as samples, (root / "rejected.jsonl").open(

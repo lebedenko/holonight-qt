@@ -881,10 +881,11 @@ task perf:idle-resources -- --report build/perf/idle-resources-RUN_ID
 Smoke exercises the driver offscreen. Preflight opens the three installed
 applications together for about 35 seconds under full HoloNight. It checks
 the P4.10 Labwc desktop, driver, Qt, CPU affinity, governors, thread
-identities, scheduler fields and noninteractive sysctl access. It leaves
-the setting alone. Check environment.json and rejected.jsonl. A successful
-preflight with counter_present false still needs a separate authorized
-window to enable and calibrate counters.
+identities, scheduler fields, system manager, polkit, HoloNight graphical
+agent and service availability. It leaves the setting alone. Check
+environment.json and rejected.jsonl. A successful preflight with
+counter_present false still needs a separate authorized window to enable
+and calibrate counters.
 
 Diagnostics require strace, GDB with Python, local symbols and qmlprofiler.
 Run them separately from physical timing. The event matrix uses three
@@ -910,12 +911,10 @@ sampling interval. Check pixel correctness separately in the QML tests.
 ### Physical windows
 
 Use a quiet desktop and request explicit approval **for each window**.
-Run as the desktop user. The runner checks for noninteractive permission
-for the two exact runtime sysctl commands when statistics are off. Ensure
-permission remains available for the entire run, including retries.
-Do not depend on a short-lived authentication cache. No tracing package,
-power setting, persistent sysctl change or permission change is required
-by the runner. If access is unavailable, retain diagnostics and leave P5 open.
+Run as the desktop user. Check the prerequisites in environment.json.
+With statistics off, all must be true. Preflight cannot prove that
+authentication will succeed. Keep the desktop quiet after authenticating.
+No persistent service, policy, tracing or power changes are needed.
 
 ```sh
 # Baseline only after preflight and automated checks
@@ -924,15 +923,23 @@ task perf:idle-resources -- --desktop
 task perf:idle-resources -- --desktop --original build/perf/original-e845bc9
 ```
 
-The terminal prompt applies to one run. With an initial value of 0 the
-runner uses sudo only for `/usr/bin/sysctl -w kernel.sched_schedstats=1`
-and the matching restoration to 0. Calibration requires zero wakes while
-blocked and exactly 20 synchronized pipe wakes. Failure, normal exit,
-Ctrl+C, SIGTERM and SIGHUP all pass through restoration. Check original,
-final and restored in environment.json and verify with
-`sysctl -n kernel.sched_schedstats`. After an uncatchable interruption or a
-failed restoration, have the authorized operator restore the **recorded**
-original value immediately and verify it before continuing.
+The terminal prompt applies to one run. If statistics are already enabled,
+the runner leaves them enabled. Otherwise approve one graphical systemd
+request for `holonight-idle-schedstats.service`. Only system executables
+run as root. The service sets `kernel.sched_schedstats=1` with sysctl,
+waits on the collector pipe with cat and restores 0 in ExecStopPost.
+Closing the pipe triggers cleanup even if the collector dies. The service
+and runner limit baseline collection to 12 minutes and comparison to 20,
+including retries. A further window requires fresh approval.
+
+Calibration requires zero wakes while blocked and exactly 20 synchronized
+pipe wakes. Check original, final, termination and restored in environment.json.
+A failed or unverified restoration is critical. After an uncatchable exit
+or failed verification, check that the unit is inactive and compare
+`sysctl -n kernel.sched_schedstats` with the recorded original immediately.
+Have an authorized operator correct any mismatch before continuing.
+Only complete, calibrated, verified desktop schedules qualify for paired
+decisions. Check eligible in summary.json and review correctness separately.
 
 Allow about 10–12 minutes for two passes of three rotating A/B/C rounds.
 A uses Fusion without integration, B enables integration and C adds the

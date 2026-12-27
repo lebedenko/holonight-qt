@@ -780,7 +780,7 @@ The single buffer change passed all gates. P4 is closed.
 
 ## P5 — Idle resources
 
-**Active. Direct scheduler wakeups remain blocked.** See the
+**Active. Calibrated physical baseline pending.** See the
 [measurement design](sdd/idle-resources/README.md) and
 [profiling guide](performance.md#p5-idle-resources). The original staged
 e845bc9 tree and rebuilt installation were byte-for-byte identical.
@@ -839,6 +839,15 @@ Package energy was restricted. Scheduler statistics were off, wakeup
 fields absent and noninteractive authorization for restoration unavailable.
 No setting changed. Neither a wakeup rate nor energy or battery savings
 can be inferred from these observations.
+
+A second read-only preflight confirmed the hardware and stable application
+threads with scheduler statistics still off. Host idle stayed at or above
+80.3% through settling and observation. Affinity and governors matched
+the first preflight. The system manager, polkit and graphical agent were
+available. An unprivileged transient service
+ran its stop hook on pipe closure, timeout, startup failure, launcher
+termination and abrupt collector death. These checks exercised cleanup
+without changing scheduler statistics or measuring direct wakes.
 
 The icon timer is the leading recurring source. Suppression removes useful
 refresh behavior too. I1 has no demonstrated safe saving for live revision

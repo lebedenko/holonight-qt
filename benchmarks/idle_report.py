@@ -23,7 +23,43 @@ def paired(pairs):
     )
 
 
-def summarize(rows):
+def eligible(meta, rows):
+    from idle_desktop import schedule
+    from idle_scheduler import UNIT
+
+    compare = any(r.get("case") == "O" for r in rows)
+    expected = [(p, i, case) for p, i, order in schedule(compare) for case in order]
+    original = meta.get("original")
+    return (
+        meta.get("mode") == "desktop"
+        and meta.get("completed") is True
+        and meta.get("approved") is True
+        and meta.get("enabled") is True
+        and meta.get("termination") == "completed"
+        and not {"error", "verification_error"}.intersection(meta)
+        and meta.get("restored") is True
+        and meta.get("final") == original
+        and (
+            (
+                original == "1"
+                and meta.get("authorization") == "already enabled"
+                and meta.get("service") is None
+            )
+            or (
+                original == "0"
+                and meta.get("authorization") == "systemd"
+                and meta.get("service") == UNIT
+                and meta.get("service_exit") == 0
+            )
+        )
+        and meta.get("calibration") == dict(sleeping=0, synchronized=20, expected=20)
+        and [(r.get("pass_id"), r.get("round"), r.get("case")) for r in rows]
+        == expected
+        and all(r.get("wakeups_s") is not None for r in rows)
+    )
+
+
+def summarize(rows, allow_pairs=False):
     events = defaultdict(list)
     groups = defaultdict(list)
     tools = []
@@ -74,7 +110,7 @@ def summarize(rows):
                 for app in items[0]["apps"]
             },
         )
-        if case != "O":
+        if case != "O" or not allow_pairs:
             continue
         original = {r["round"]: r for r in items}
         candidate = {r["round"]: r for r in groups.get((p, "C"), [])}
@@ -124,7 +160,9 @@ def report(root):
         json.loads(line) for line in (root / "samples.jsonl").read_text().splitlines()
     ]
     rejected = len((root / "rejected.jsonl").read_text().splitlines())
-    result = summarize(rows)
+    valid = eligible(meta, rows)
+    result = summarize(rows, valid)
+    result["eligible"] = valid
     result.update(environment=meta, rejected=rejected)
     result["system_context"] = [
         dict(
@@ -150,6 +188,8 @@ def report(root):
         "Hourly and eight-hour values extrapolate idle rates. System idle states and package counters cannot predict battery life.",
         "",
     ]
+    if meta["mode"] == "desktop" and not valid:
+        lines.append("Ineligible physical run. No acceptance decision.")
     if not meta.get("completed"):
         lines.append("Incomplete run. " + meta.get("error", "Collection in progress."))
     if "calibration" not in meta:
