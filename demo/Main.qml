@@ -387,6 +387,7 @@ Hn.HnApplicationWindow {
                         ListView {
                             anchors.fill: parent
                             anchors.margins: 4
+                            cacheBuffer: 640
                             clip: contentHeight > height
                             model: [
                                 "Button", "CheckBox", "ComboBox", "Dial", "Frame", "GroupBox",
