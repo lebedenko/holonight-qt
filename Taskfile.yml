@@ -182,6 +182,9 @@ tasks:
   perf:platform-split:
     cmds:
     - python3 benchmarks/run.py platform-split {{.CLI_ARGS}}
+  perf:idle-resources:
+    cmds:
+    - python3 benchmarks/idle_resources.py {{.CLI_ARGS}}
   perf:idle:
     cmds:
     - python3 benchmarks/run.py idle {{.CLI_ARGS}}

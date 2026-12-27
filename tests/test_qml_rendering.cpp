@@ -3,6 +3,8 @@
 
 #include "qml_smoke_support.h"
 
+#include <QTimer>
+
 using namespace SmokeSupport;
 
 TEST_F(QmlSmoke, HnIcon_LoadsWithCompatibleApi) {
@@ -955,4 +957,63 @@ TEST_F(QmlSmoke, IconPalette_InheritedAndLocalOverridesPreserveTabFocusAndAccess
   EXPECT_TRUE(button->property("accessibleButton").toBool());
   EXPECT_EQ(window->activeFocusItem(), button);
   EXPECT_TRUE(button->property("visualFocus").toBool());
+}
+
+TEST_F(QmlSmoke, HnIcon_RevisionObserversSurviveConsumerAndEngineTeardown) {
+  const auto paths = QIcon::fallbackSearchPaths();
+  const auto restore = qScopeGuard([&] { QIcon::setFallbackSearchPaths(paths); });
+  QTemporaryDir fallback;
+  ASSERT_TRUE(fallback.isValid());
+  QQmlComponent observer(&engine_);
+  observer.setData(R"(
+    import QtQuick
+    import Holonight.Core
+    QtObject {
+      readonly property QtObject provider: HnIconProvider
+      readonly property int sample: HnIconProvider.themeRevision
+    })",
+                   QUrl{});
+  ASSERT_TRUE(observer.isReady()) << observer.errorString().toStdString();
+  const std::unique_ptr<QObject> binding(observer.create());
+  ASSERT_TRUE(binding);
+  auto* provider = binding->property("provider").value<QObject*>();
+  ASSERT_NE(provider, nullptr);
+  QSignalSpy revisions(provider, SIGNAL(themeRevisionChanged()));
+  ASSERT_TRUE(revisions.isValid());
+  auto* timer = provider->findChild<QTimer*>();
+  ASSERT_NE(timer, nullptr);
+  EXPECT_EQ(timer->interval(), 200);
+  QSignalSpy polls(timer, &QTimer::timeout);
+  for (int cycle = 0; cycle < 100; ++cycle) {
+    QQmlEngine other;
+    other.setImportPathList(engine_.importPathList());
+    QQmlComponent component(&other);
+    component.setData(R"(
+      import QtQuick
+      import Holonight.Core
+      import Holonight.Controls
+      HnIcon {
+        asynchronous: true
+        source: "qrc:/qt/qml/Holonight/Controls/assets/folder.svg"
+        readonly property QtObject provider: HnIconProvider
+      })",
+                      QUrl{});
+    ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+    for (int instance = 0; instance < 2; ++instance) {
+      const std::unique_ptr<QObject> icon(component.create());
+      ASSERT_TRUE(icon);
+      EXPECT_NE(icon->property("provider").value<QObject*>(), provider);
+      ASSERT_TRUE(icon->setProperty("visible", false));
+      ASSERT_TRUE(icon->setProperty("visible", true));
+    }
+  }
+  ASSERT_TRUE(polls.wait(1000));
+  revisions.clear();
+  const int previous = binding->property("sample").toInt();
+  QIcon::setFallbackSearchPaths({fallback.path()});
+  ASSERT_TRUE(polls.wait(1000));
+  EXPECT_EQ(revisions.size(), 1);
+  EXPECT_EQ(binding->property("sample").toInt(), previous + 1);
+  ASSERT_TRUE(polls.wait(1000));
+  EXPECT_EQ(revisions.size(), 1);
 }

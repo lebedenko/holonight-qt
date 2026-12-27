@@ -122,3 +122,19 @@ endforeach()
 # Load a generated copy of the demo for geometry and lifecycle experiments.
 qt_add_executable(scrolling_fixture scrolling_fixture.cpp)
 target_link_libraries(scrolling_fixture PRIVATE Qt6::Quick Qt6::QuickControls2)
+
+add_executable(idle_fixture idle_fixture.cpp)
+target_link_libraries(idle_fixture PRIVATE Qt6::Quick)
+if(PROFILE_QML_DEBUG)
+  target_compile_definitions(idle_fixture PRIVATE QT_QML_DEBUG)
+endif()
+add_library(idle_observer MODULE idle_observer.cpp)
+set_target_properties(idle_observer PROPERTIES AUTOMOC ON
+    LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/idle/generic")
+target_link_libraries(idle_observer PRIVATE Qt6::Quick)
+
+add_executable(idle_seat idle_seat.cpp)
+qt6_generate_wayland_protocol_client_sources(idle_seat PRIVATE_CODE
+    FILES "${protocols}/staging/ext-idle-notify/ext-idle-notify-v1.xml")
+target_include_directories(idle_seat SYSTEM PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(idle_seat PRIVATE Wayland::Client Qt6::WaylandClient)
