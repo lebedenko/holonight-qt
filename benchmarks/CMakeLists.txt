@@ -92,12 +92,25 @@ foreach(kind gui widgets quick hybrid late)
   endif()
 endforeach()
 
+find_package(Qt6 REQUIRED COMPONENTS WaylandClient)
+find_package(Qt6WaylandScannerTools REQUIRED)
+find_package(WaylandScanner REQUIRED)
+find_package(Wayland REQUIRED COMPONENTS Client)
+find_package(PkgConfig REQUIRED)
+pkg_get_variable(protocols wayland-protocols pkgdatadir)
+add_library(profile_presentation STATIC)
+set_target_properties(profile_presentation PROPERTIES POSITION_INDEPENDENT_CODE ON)
+qt6_generate_wayland_protocol_client_sources(profile_presentation PRIVATE_CODE
+    FILES "${protocols}/stable/presentation-time/presentation-time.xml")
+target_include_directories(profile_presentation SYSTEM PUBLIC "${CMAKE_CURRENT_BINARY_DIR}")
+target_link_libraries(profile_presentation PUBLIC Wayland::Client Qt6::WaylandClient)
+
 # Only the desktop driver adds this directory to QT_PLUGIN_PATH.
 foreach(kind widgets quick)
   add_library(desktop_${kind} MODULE desktop.cpp)
   set_target_properties(desktop_${kind} PROPERTIES AUTOMOC ON
       LIBRARY_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/desktop/generic")
-  target_link_libraries(desktop_${kind} PRIVATE Qt6::Gui Qt6::Test)
+  target_link_libraries(desktop_${kind} PRIVATE Qt6::GuiPrivate Qt6::Test profile_presentation)
   if(kind STREQUAL "widgets")
     target_link_libraries(desktop_widgets PRIVATE Qt6::Widgets)
     target_compile_definitions(desktop_widgets PRIVATE DESKTOP_WIDGETS)

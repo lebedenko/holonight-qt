@@ -151,6 +151,9 @@ tasks:
   perf:application-startup:
     cmds:
     - python3 benchmarks/application_startup.py {{.CLI_ARGS}}
+  perf:presentation:
+    cmds:
+    - python3 benchmarks/presentation.py {{.CLI_ARGS}}
   perf:desktop:
     cmds:
     - python3 benchmarks/desktop.py {{.CLI_ARGS}}

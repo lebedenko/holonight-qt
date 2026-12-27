@@ -752,3 +752,41 @@ python3 benchmarks/trace.py qml buttons100 --style Fusion
 
 Open profile.qtd in Qt Creator's QML Profiler to examine bindings, creation
 and JavaScript. Use the debug preset only in a trusted local session.
+
+## Physical Wayland presentation (P4.9)
+
+See the [measurement design](sdd/wayland-presentation/README.md) for the
+trajectory, timing boundaries and paired decision rule. Build with the Qt
+Wayland scanner, wayland-protocols and libwayland client development files.
+Run the checks before opening the physical desktop preflight.
+
+```sh
+python3 -m unittest discover -s benchmarks
+task perf:build
+task perf:presentation -- --smoke
+task test
+task check
+task perf:presentation -- --preflight
+# After a successful preflight, reserve a quiet desktop window.
+task perf:presentation -- --desktop
+task perf:presentation -- --report build/perf/presentation-<run-id>
+```
+
+Smoke exercises software rendering at 100% and 150% offscreen. It checks
+state and callbacks without drawing timing conclusions. Preflight opens
+the staged applications on Labwc, first with separate Wayland client
+traces and then without tracing. Use the physical DP-1 output at 3840 ×
+2160, 59.997 Hz, 150%, adaptive sync disabled, NVIDIA GTX 1660 SUPER
+620.85.02, Qt 6.12.1, OpenGL ES 3.2 and monotonic wp_presentation v2.
+The runner calls nvidia-smi, wlr-randr, wayland-info, pgrep and pkg-config.
+Keep power, CPU affinity and output settings unchanged. Avoid builds,
+profiling, screenshots and user interaction during collection. Keep the
+screen unlocked with the test window visible.
+
+The runner checks at least 75% host CPU idle over half a second before
+each round and across each launch. An invalid member retries the entire
+triple up to three attempts. Inspect attempts.jsonl and per-launch logs
+for rejections. Session and build metadata, schedule.json, samples.jsonl
+and report.json / report.md stay under the printed build/perf directory.
+Replace the run ID above to regenerate both reports offline. Only the full
+two-pass run supports a decision.

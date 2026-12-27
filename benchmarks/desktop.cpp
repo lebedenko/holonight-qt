@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 Andrii L <lebeden@gmail.com>
 
+#include "presentation.h"
+
 #include <QAbstractEventDispatcher>
 #include <QDir>
 #include <QGenericPlugin>
@@ -229,10 +231,11 @@ class ModalProbe final : public QObject {
 class Workload final : public QObject {
  public:
   Workload() {
+    if (scenario_.startsWith("presentation-")) probe_ = std::make_unique<Presentation::Probe>();
     diagnostic("generic plugin");
     qApp->installEventFilter(this);
     connect(QAbstractEventDispatcher::instance(), &QAbstractEventDispatcher::awake, this, [this] { ++awake_; });
-    QTimer::singleShot(0, this, [this] { run(); });
+    if (scenario_ != "presentation-input") QTimer::singleShot(0, this, [this] { run(); });
   }
 
  private:
@@ -242,6 +245,8 @@ class Workload final : public QObject {
   }
 
   QWindow* window_ = nullptr;
+  std::unique_ptr<Presentation::Probe> probe_;
+  QString api_;
   int awake_ = 0;
   double first_ = 0;
   double last_ = 0;
@@ -271,6 +276,10 @@ class Workload final : public QObject {
       }
     }
     if (event->type() == QEvent::Paint && !resize_paint_recorded_) {
+      if (probe_ && object == paint_target_) {
+        if (auto* step = probe_->submit(true)) step->visual = Presentation::now();
+        return false;
+      }
       auto* widget = qobject_cast<QWidget*>(object);
       if (widget != nullptr && widget->window() == main_ && !queued_ &&
           (paint_target_ == nullptr || widget == paint_target_)) {
@@ -290,11 +299,40 @@ class Workload final : public QObject {
         diagnostic("window show");
         window_ = view;
         main_ = view;
+        if (probe_) {
+          if (scenario_ == "presentation-input") {
+            probe_->setup(view);
+            probe_->pending = &probe_->steps[0];
+          }
+          connect(
+              view, &QQuickWindow::afterSynchronizing, this,
+              [this] {
+                if (probe_->rendering) qFatal("Unsatisfied swap");
+                probe_->rendering = probe_->submit(scenario_ != "presentation-input");
+              },
+              Qt::DirectConnection);
+          connect(
+              view, &QQuickWindow::frameSwapped, this,
+              [this] {
+                if (auto* step = std::exchange(probe_->rendering, nullptr)) {
+                  auto at = Presentation::now();
+                  QMetaObject::invokeMethod(this, [step, at] { step->visual = at; }, Qt::QueuedConnection);
+                }
+              },
+              Qt::DirectConnection);
+        }
         connect(
             view, &QQuickWindow::frameSwapped, this,
             [this, view] {
               double at = millis();
-              QMetaObject::invokeMethod(this, [this, view, at] { frame(view, at); }, Qt::QueuedConnection);
+              QMetaObject::invokeMethod(
+                  this,
+                  [this, view, at] {
+                    bool initial = !first_;
+                    frame(view, at);
+                    if (initial && scenario_ == "presentation-input") run();
+                  },
+                  Qt::QueuedConnection);
             },
             Qt::DirectConnection);
         connect(
@@ -306,7 +344,15 @@ class Workload final : public QObject {
               if (auto* context = QOpenGLContext::currentContext()) {
                 QString name =
                     QString::fromLatin1(reinterpret_cast<const char*>(context->functions()->glGetString(GL_RENDERER)));
-                QMetaObject::invokeMethod(this, [this, name] { renderer_ = name; }, Qt::QueuedConnection);
+                QString api =
+                    QString::fromLatin1(reinterpret_cast<const char*>(context->functions()->glGetString(GL_VERSION)));
+                QMetaObject::invokeMethod(
+                    this,
+                    [this, name, api] {
+                      renderer_ = name;
+                      api_ = api;
+                    },
+                    Qt::QueuedConnection);
               }
             },
             Qt::DirectConnection);
@@ -710,6 +756,127 @@ class Workload final : public QObject {
                 {"fds", QDir("/proc/self/fd").entryList(QDir::AllEntries | QDir::NoDotAndDotDot).size() - 1}});
     if (getchar() != '+') fail("checkpoint acknowledgement");
   }
+  void presentation(QJsonObject result) {
+    const bool input = scenario_ == "presentation-input";
+    if (!input) probe_->setup(window_);
+#ifdef DESKTOP_WIDGETS
+    auto* bar = prepareScroll();
+#else
+    QQuickItem* list = nullptr;
+    QQuickItem* button = nullptr;
+    double origin = 0;
+    double range = 0;
+    if (input) {
+      if (!probe_->steps[0].visual) fail("initial swap");
+      if (!item("text", "Input")->property("checked").toBool()) fail("initial page");
+      button = item("text", "Text");
+    } else if (gallery_) {
+      page(5);
+      main_->resize(1000, 660);
+      QTest::qWait(200);
+    } else {
+      page(2);
+      auto* outer = find(main_->contentItem(),
+                         [](auto* it) { return it->inherits("QQuickFlickable") && !it->inherits("QQuickListView"); });
+      if (outer)
+        outer->setProperty("contentY", qMax(0., outer->property("contentHeight").toDouble() - outer->height()));
+      QTest::qWait(200);
+      list = find(main_->contentItem(), [](auto* it) {
+        return it->inherits("QQuickListView") && it->property("contentHeight").toDouble() > it->height();
+      });
+      if (!list) fail("navigation list");
+      origin = list->property("originY").toDouble();
+      range = list->property("contentHeight").toDouble() - list->height();
+      if (qAbs(list->property("contentY").toDouble() - origin) > 0.01) fail("initial scroll");
+      result["origin"] = origin;
+      result["range"] = range;
+    }
+#endif
+    auto* screen = window_->screen();
+    auto size = window_->size();
+    auto scale = window_->devicePixelRatio();
+    auto hz = screen->refreshRate();
+    const int count = input ? 1 : count_;
+    qint64 cpu = 0;
+    qint64 start = 0;
+    if (count < 1 || count > 160) fail("step count");
+    if (input) {
+      probe_->steps[0].state["dispatch"] = Presentation::now();
+      auto deadline = probe_->steps[0].visual + count_ * 1000000LL;
+      // This diagnostic varies the delay before synchronous synthetic input.
+      // A posted timer can slip behind the next blocking scene-graph sync.
+      timespec target{deadline / 1000000000, deadline % 1000000000};
+      while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &target, nullptr) == EINTR) {
+      }
+    }
+    for (int i = 1; i <= count; ++i) {
+      auto& step = probe_->steps.at(i);
+      const int distance = 20 - qAbs(20 - i % 40);
+      if (input || i == 1 || i == 41) {
+        cpu = Presentation::now(CLOCK_PROCESS_CPUTIME_ID);
+        start = Presentation::now();
+      }
+      step.request = Presentation::now();
+#ifdef DESKTOP_WIDGETS
+      bar->setValue(4 * distance);
+      auto matches = [&] { return bar->value() == 4 * distance; };
+#else
+      if (input)
+        click(button);
+      else if (gallery_) {
+        size = QSize(1000 - distance * 10, 660 - distance * 4);
+        main_->resize(size);
+      } else
+        list->setProperty("contentY", origin + range * distance / 20);
+      auto matches = [&] {
+        if (input) return button->property("checked").toBool();
+        if (gallery_)
+          return main_->property("currentPageIndex").toInt() == 5 && main_->contentItem()->size() == QSizeF(size);
+        return qAbs(list->property("contentY").toDouble() - origin - range * distance / 20) < 0.01 &&
+               qAbs(list->property("contentHeight").toDouble() - list->height() - range) < 0.01;
+      };
+#endif
+      step.call = Presentation::now() - step.request;
+      if (window_->size() != size) fail("operation target");
+      probe_->verify = matches;
+      probe_->pending = &step;
+#ifndef DESKTOP_WIDGETS
+      main_->update();
+#endif
+      waitUntil("frame callback", [&] { return step.visual && (!probe_->hardware || input || step.paced); });
+      if (!matches() || window_->size() != size || window_->screen() != screen ||
+          window_->devicePixelRatio() != scale || screen->refreshRate() != hz)
+        fail("changed target or display");
+      probe_->verify = {};
+      step.state["width"] = size.width();
+      step.state["height"] = size.height();
+#ifdef DESKTOP_WIDGETS
+      step.state["position"] = bar->value();
+#else
+      if (list) step.state["position"] = list->property("contentY").toDouble();
+      if (input) step.state["page"] = "Text";
+#endif
+    }
+    if (probe_->hardware)
+      waitUntil("presentation drain", [&] {
+        for (int i = input ? 0 : 1; i <= count; ++i)
+          if (!probe_->steps[i].complete) return false;
+        return true;
+      });
+    result["elapsed"] = Presentation::now() - start;
+    result["cpu"] = Presentation::now(CLOCK_PROCESS_CPUTIME_ID) - cpu;
+    result["process_cpu"] = Presentation::now(CLOCK_PROCESS_CPUTIME_ID);
+    result["qt"] = qVersion();
+    result["api"] = api_;
+    result["renderer"] = renderer_;
+    QJsonArray steps;
+    for (int i = input ? 0 : 1; i <= count; ++i) steps.append(probe_->record(i, screen));
+    probe_->close();
+    result["steps"] = steps;
+    sendRecord(result);
+    if (getchar() == '+') qApp->quit();
+  }
+
   void run() {
     diagnostic("event loop");
 #ifdef DESKTOP_WIDGETS
@@ -723,7 +890,7 @@ class Workload final : public QObject {
     if (renderer_ == "raster") renderer_ = "software";
 #endif
     waitUntil("first frame", [&] { return first_ > 0; });
-    if (scenario_ != "W1") QTest::qWait(300);
+    if (scenario_ != "W1" && scenario_ != "presentation-input") QTest::qWait(300);
     auto size = window_->size();
     auto* screen = window_->screen();
     QJsonObject result{{"style", style},
@@ -735,6 +902,7 @@ class Workload final : public QObject {
                        {"platform", QGuiApplication::platformName()},
                        {"renderer", renderer_},
                        {"first", first_}};
+    if (probe_) return presentation(result);
 #ifndef DESKTOP_WIDGETS
     if (scenario_.startsWith("quick-resize-")) {
       if (gallery_) {
