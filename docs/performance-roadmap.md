@@ -1,6 +1,6 @@
 # Everyday desktop performance roadmap
 
-**P4 interaction is complete. P5 — Idle resources is next.**
+**P4 interaction is complete. P5 — Idle resources is active.**
 The [hardware study](#p49--hardware-backed-wayland-frame-pacing-and-presentation)
 led to a [Navigation list change](#p410--quick-scrolling-and-delegate-lifecycle)
 that reduced presentation p95 by 34.5%. After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
@@ -779,6 +779,8 @@ They include allocator and rendering costs and do not isolate row size.
 The single buffer change passed all gates. P4 is closed.
 
 ## P5 — Idle resources
+
+**Active.** See the [measurement design](sdd/idle-resources/README.md).
 
 The [initial audit](performance-audit.md) and P0 concurrent idle groups found
 no consistent excess CPU use. Direct scheduler wakeups remain unmeasured. Check the icon provider's 200 ms timer and other
