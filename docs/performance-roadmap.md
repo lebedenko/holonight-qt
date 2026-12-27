@@ -1,6 +1,8 @@
 # Everyday desktop performance roadmap
 
-**P4 interaction is underway.** After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
+**P4 interaction is complete. P5 — Idle resources is next.**
+The [hardware study](#p49--hardware-backed-wayland-frame-pacing-and-presentation)
+identified a separate Quick scrolling investigation. After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
 [P3](sdd/memory-footprint/README.md) reduced the memory retained by cached SVGs.
 Two matched passes saved 6.66 and 9.41 MiB private across the three applications.
 Keep milestone IDs stable and investigate one area at a time.
@@ -11,7 +13,7 @@ Keep milestone IDs stable and investigate one area at a time.
 | P3 complete | Memory footprint | Compact retained SVG buffers |
 | P1 complete | Application startup | Preserve style selection and retain the installed launch benchmark |
 | P2 complete | Control and icon creation | Make everyday interfaces cheaper to construct |
-| P4 in progress | Interaction | Keep navigation, scrolling, resizing and animations smooth |
+| P4 complete | Interaction | Keep navigation, scrolling, resizing and animations smooth |
 | P5 | Idle resources | Reduce background CPU use and wakeups |
 | P6 | Object lifecycle | Prevent overhead from accumulating during long sessions |
 | Deferred indefinitely | Live theme switching | Reconsider only after exhausting the priorities above |
@@ -69,8 +71,8 @@ the interval from `afterRendering` to `frameSwapped` on the render thread.
 | 16 ms | 24.84 / 24.83 | 60.87 / 60.52 | 15.12 / 15.15 |
 
 Earlier input increased the wait to the next swap even as action CPU
-fell. Compare matched offsets on hardware before attributing the P2
-difference to control creation.
+fell. The matched hardware offsets in P4.9 below also leave the cause of
+the historical P2 difference unresolved.
 
 Widgets W8 visits Feedback (tab 3) twice per cycle. Across four processes
 per pass with 50 cycles each, the median within-process p95 was 2.29 /
@@ -437,7 +439,7 @@ fresh and pooled rows in two passes on private headless Labwc, Pixman,
 Qt Quick software rendering, scale 1, CPU 6 and HoloNight Dark. Each entry
 gives the first and second pass medians over six fresh processes. Each
 process completed a warm-up and a measured round trip. Callback times
-include event delivery. Hardware presentation remains in P4.9.
+include event delivery. P4.9 covers hardware presentation.
 
 | Style and row | Reuse | CPU ms | Elapsed ms | Median step µs | Median callback ms | p95 callback ms |
 |---|---|---|---|---|---|---|
@@ -576,11 +578,91 @@ fix. No production performance change demonstrated a 5% CPU or elapsed
 gain in both passes with p95, visual, interaction and retention checks
 intact. Keep existing layouts, loaders and caches.
 
-### Remaining interaction work
+### P4.9 — Hardware-backed Wayland frame pacing and presentation
 
-| Milestone | Focus |
-|---|---|
-| P4.9 | Hardware-backed Wayland frame pacing and presentation |
+**Complete. Investigate Quick Navigation scrolling separately.** The
+95th percentile of request-to-presentation latency increased by about one
+refresh period in both passes when HoloNight integration was enabled.
+The increase appeared with Fusion and persisted with the HoloNight style.
+Keep production behavior unchanged until profiling isolates a cause.
+
+The [presentation probe](sdd/wayland-presentation/README.md) at `19d5335`
+ran on 2026-12-27 (local run `presentation-20261227-211124-258792`).
+Labwc used native Wayland on DP-1 at 3840 × 2160, 59.997 Hz and 150%
+scale with adaptive sync disabled. Each Qt 6.12.1 Quick process reported
+OpenGL ES 3.2 on the GeForce GTX 1660 SUPER with driver 620.85.02.
+Widgets used raster painting. Separate preflight traces matched 366
+feedback requests to buffer-bearing commits.
+
+All 60 matched rounds passed on the first attempt. Host idle was at
+least 94.5% before rounds and 91.8% across measured launches. After one
+warm-up cycle, each of 108 processes supplied 120 updates. All 12,960
+were presented, with zero discards. All reported vsync, hardware clock
+and hardware completion, none zero copy. Labwc returned zero refresh
+sequence counters throughout. Multi-refresh intervals below are estimates
+from timestamps and the 16,667,500 ns period. They cannot establish
+counter-confirmed missed refreshes, device latency or photon latency.
+
+#### Continuous workloads
+
+A uses Fusion without integration, B adds HoloNight integration and C
+also uses the HoloNight style. Each cell gives pass one / pass two.
+Timings are medians of six independent process statistics per case in ms.
+CPU covers the 120 updates across all process threads.
+
+| Workload | Case | Median latency | p95 latency | p95 interval | CPU |
+|---|---|---:|---:|---:|---:|
+| Widgets list | A | 30.75 / 29.77 | 31.22 / 31.12 | 16.72 / 16.72 | 409 / 431 |
+| Widgets list | B | 30.70 / 30.92 | 31.92 / 32.23 | 16.72 / 16.71 | 681 / 738 |
+| Widgets list | C | 29.89 / 30.47 | 31.32 / 31.38 | 16.72 / 16.71 | 845 / 820 |
+| Quick list | A | 30.90 / 30.90 | 31.34 / 32.59 | 16.75 / 16.74 | 257 / 252 |
+| Quick list | B | 30.88 / 30.88 | 47.50 / 47.62 | 33.35 / 33.37 | 308 / 306 |
+| Quick list | C | 30.87 / 30.89 | 47.61 / 47.62 | 33.37 / 33.37 | 441 / 445 |
+| Gallery resize | A | 61.23 / 61.24 | 62.89 / 62.64 | 50.05 / 50.05 | 1966 / 1861 |
+| Gallery resize | B | 61.25 / 61.23 | 62.61 / 62.43 | 50.04 / 50.04 | 2008 / 1945 |
+| Gallery resize | C | 61.34 / 61.29 | 62.47 / 63.30 | 50.05 / 50.04 | 1910 / 1842 |
+
+For Quick scrolling, pair each process p95 with its counterpart in the
+same round before taking the median difference. Brackets give 95% paired
+bootstrap intervals (5,000 draws, seed 20261224).
+
+| Pair | Pass one, ms | Pass two, ms | Median paired change |
+|---|---:|---:|---:|
+| B−A | +16.07 [0.31, 16.22] | +14.98 [7.69, 17.01] | +51.3% / +45.9% |
+| C−B | +0.09 [0.04, 0.23] | −0.01 [−0.73, 0.23] | +0.2% / approximately 0% |
+| C−A | +16.24 [0.40, 16.31] | +15.10 [7.79, 16.29] | +51.8% / +46.3% |
+
+B−A and C−A cleared the 5% rule with positive intervals in both passes.
+The median share of intervals spanning multiple refreshes rose from
+4.2% / 4.2% in A to 18.5% / 20.2% in B and 23.1% / 24.4% in C.
+Request-to-swap p95 already rose from 2.38 / 2.29 ms in A to
+17.79 / 18.06 ms in B and 18.32 / 17.94 ms in C. Start the follow-up
+with A and B to isolate work or waiting before swap. The measurements
+do not identify which integration path is responsible.
+
+Widgets CPU increased substantially while presentation intervals stayed
+near one refresh. Gallery resizing took about three refreshes per update
+in all cases. Neither workload met the replicated presentation threshold.
+
+#### P2 first interaction on hardware
+
+For each offset, 12 fresh full-HoloNight launches per pass followed cache
+warm-up. All 72 synthetic clicks landed within 0.18 ms of target. The
+GUI handler held queued work for the remaining delay after the first
+swap notification. These are controlled phases of one build. Values
+are medians in ms for pass one / pass two.
+
+| Offset | Input to swap | Input to presentation | First swap to Text presentation | Action CPU |
+|---|---:|---:|---:|---:|
+| 8 ms | 20.86 / 22.91 | 53.19 / 55.19 | 61.30 / 63.30 | 11.08 / 11.08 |
+| 12 ms | 27.27 / 25.45 | 59.67 / 57.88 | 71.78 / 69.98 | 11.43 / 11.27 |
+| 16 ms | 29.21 / 28.73 | 61.62 / 60.99 | 77.65 / 77.14 | 11.85 / 11.69 |
+
+Moving input from 8 to 16 ms delayed Text presentation relative to the
+first swap by a paired 13.84 / 14.61 ms. Input-to-presentation increased
+by 5.83 [0.31, 10.84] / 6.65 [−1.29, 9.10] ms. The second interval
+includes zero. Match launch phase in future comparisons. The hardware
+data cannot attribute the historical P2 difference to an optimization.
 
 Revisit [surface geometry](sdd/surface-resize/README.md) only if
 representative workloads reveal a visible problem.
