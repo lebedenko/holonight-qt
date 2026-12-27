@@ -18,6 +18,8 @@
 #include <QSignalSpy>
 #include <QTimer>
 
+#include <algorithm>
+#include <ctime>
 #include <iostream>
 #include <map>
 
@@ -80,6 +82,83 @@ void interact(QQuickWindow* window, QJsonObject& result, int count) {
   result["object_delta"] = window->findChildren<QObject*>().size() - before;
   result["frame_us"] = intervals;
   result["step_us"] = calls;
+}
+
+qint64 processMicros() {
+  timespec now{};
+  if (clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &now) != 0) {
+    qFatal("Process clock failed");
+  }
+  return (now.tv_sec * 1000000) + (now.tv_nsec / 1000);
+}
+
+void recycle(QQuickWindow* window, QJsonObject& result) {
+  auto* view = window->property("view").value<QQuickItem*>();
+  if (view == nullptr || view->size() != QSizeF(800, 600) || view->property("count").toInt() != 1000) {
+    qFatal("Invalid recycling viewport or model");
+  }
+  result["scale"] = window->devicePixelRatio();
+  result["workload"] = window->property("workload").toString();
+  result["reuse"] = view->property("reuseItems").toBool();
+  result["initial"] = window->property("created").toInt();
+  QEventLoop loop;
+  QElapsedTimer timer;
+  timer.start();
+  qint64 previous = 0;
+  QJsonArray frames;
+  QJsonArray steps;
+  bool pending = false;
+  QObject::connect(window, &QQuickWindow::frameSwapped, &loop, [&] {
+    // A compositor repaint can emit another swap before exec() returns.
+    if (!pending) {
+      return;
+    }
+    pending = false;
+    const auto now = timer.nsecsElapsed();
+    frames.append((now - previous) / 1000);
+    previous = now;
+    loop.quit();
+  });
+  const auto counters = {"created", "destroyed", "pooled", "reused", "reassigned"};
+  for (int pass = 0; pass < 2; ++pass) {
+    QJsonObject before;
+    for (const auto* key : counters) {
+      before[key] = window->property(key).toInt();
+    }
+    window->setProperty("peak", window->property("live"));
+    frames = {};
+    steps = {};
+    const auto cpu = processMicros();
+    const auto traversal = timer.nsecsElapsed();
+    for (int i = 1; i <= 120; ++i) {
+      const int position = 24 * std::min(i, 120 - i);
+      const auto start = timer.nsecsElapsed();
+      if (!QMetaObject::invokeMethod(window, "step", Q_ARG(int, position))) {
+        qFatal("Missing step");
+      }
+      steps.append((timer.nsecsElapsed() - start) / 1000);
+      pending = true;
+      window->update();
+      loop.exec();
+      if (pending || frames.size() != i) {
+        qFatal("Missing frame at step %d", i);
+      }
+      const auto actual = view->property("contentY").toReal();
+      if (actual != position) {
+        qFatal("Scroll position %f, expected %d", actual, position);
+      }
+    }
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+    result["elapsed_us"] = (timer.nsecsElapsed() - traversal) / 1000;
+    result["cpu_us"] = processMicros() - cpu;
+    for (const auto* key : counters) {
+      result[key] = window->property(key).toInt() - before[key].toInt();
+    }
+    result[pass == 0 ? "warm_live" : "live"] = window->property("live").toInt();
+  }
+  result["peak"] = window->property("peak").toInt();
+  result["frame_us"] = frames;
+  result["step_us"] = steps;
 }
 
 void checkSurface(QQuickWindow* window) {
@@ -170,6 +249,11 @@ void measure(QJsonObject& result, QElapsedTimer& timer) {
     for (const auto* signal : {SIGNAL(appearanceChanged()), SIGNAL(shapeChanged()), SIGNAL(paletteChanged())})
       spies[QString(signal + 1).split("(").first()] = std::make_unique<QSignalSpy>(readers.first(), signal);
   if (window->property("changes").isValid()) window->setProperty("changes", 0);
+  if (mode == "recycling") {
+    recycle(window, result);
+    publish(result);
+    return;
+  }
   if (mode == "idle") idle(window, result);
   if (mode == "rendering" && url.fileName() == "buttonsFocus.qml") {
     interact(window, result, qEnvironmentVariableIsSet("PERF_SMOKE") ? 6 : 199);

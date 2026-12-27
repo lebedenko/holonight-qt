@@ -37,6 +37,7 @@ versions before interpreting changes. The comparison file goes in AFTER.
 | `perf:idle` | Five 30-second samples per window after five seconds settling. Empty, 100 shared frames with icons and the gallery landing page have no intended ongoing animation or focused editor. |
 | `perf:controls` | Five fresh processes per case. Includes 100 and 1,000 buttons, 100 frames or icons, and 60 popup open/close pairs with transitions disabled. |
 | `perf:rendering` | Five sequences per case. `buttonsFocus` traverses 100 buttons forward and back (199 focus assignments) under Fusion and Holonight. Compare initial and warm step and frame times, visual focus changes and object delta with the last button still focused. Other scenes take 120 steps. Scroll 24 logical pixels per step or request widths 800 through 918 in two-pixel increments twice. A tiling compositor can override requests. |
+| `perf:recycling` | [Matched Quick delegate scrolling](#quick-delegate-recycling) with pooling enabled and disabled. |
 | `perf:surfaces` | Separate [surface study](sdd/surface-resize/README.md) with six fixed-window cases, each uniform and mixed. Runs geometry, pixel and signal checks before five rotating rounds. |
 | `perf:memory` | Five processes per scene. Recreate engine, window and buttons or popup 25 times. Drain deferred deletes and compare cycle 25 with cycle 5. Inspect all cycles for a trend. |
 | `perf:icons` | Time resolver phases without tracing, including sizes, DPR and additions. Separately verify cache and filesystem counts with strace. Compare 100 synchronous and deferred SVG buttons through an extra swap after loading. |
@@ -290,6 +291,95 @@ after the box's first Paint event. This includes event-loop scheduling and
 can include child painting. It does not measure compositor presentation.
 After a 50 ms timer the probe clicks OK and times the return from the
 original click. The timer and 80 ms between opens are outside these phases.
+
+## Quick delegate recycling
+
+Build the staged probes with `task perf:build`. Run `task perf:recycling -- --smoke`
+for one offscreen traversal pair per configuration. The full desktop study
+runs two passes, six fresh processes per configuration per pass. Run it on
+a quiet host with a fixed CPU, compositor, renderer and scale. For example,
+this private Labwc session uses CPU 6 and software rendering.
+
+```sh
+(
+  unset DISPLAY WAYLAND_DISPLAY LABWC_PID XDG_CONFIG_HOME XDG_DATA_HOME XDG_CACHE_HOME
+  XDG_RUNTIME_DIR="$(mktemp -d)" || exit 1
+  export XDG_RUNTIME_DIR HOME="$XDG_RUNTIME_DIR"
+  export WLR_BACKENDS=headless WLR_RENDERER=pixman WLR_LIBINPUT_NO_DEVICES=1
+  export QT_SCALE_FACTOR=1 QT_QUICK_BACKEND=software
+  dbus-run-session -- labwc -C "$XDG_RUNTIME_DIR" \
+    -S "sh -c 'taskset -c 6 python3 benchmarks/recycling.py --desktop; labwc -e'"
+)
+```
+
+The runner rotates eight cases by one slot each round and reverses each
+round in pass two. Fusion and Holonight both use the HoloNight platform
+theme and Dark appearance. Compare each delegate with itself. Standard
+`ItemDelegate` runs under both styles. The two-line and rich `HnListDelegate`
+cases run under Holonight. Each pair differs only in `ListView.reuseItems`.
+
+The [fixture](../benchmarks/Recycling.qml) uses 1,000 model records, an
+800 × 600 viewport, zero cache buffer and fixed 48-unit rows (72 for rich).
+Each process scrolls from 0 to 1,440 and back twice in 24-unit steps, waiting
+for a swap after each step. The first traversal warms the pool. The second
+supplies the 120 synchronous call durations and callback intervals. The
+first measured interval starts at the last warm-up callback. A frame
+callback does not establish presentation time.
+
+Keep the printed directory and its 96 `samples.jsonl` records. Times are in
+microseconds. `create_us` covers root construction, `first_frame_us` includes
+startup and `initial` counts delegates through that frame. Process CPU and
+elapsed time cover the measured traversal through deferred deletion.
+Lifecycle counts are deltas since warm-up. Peak and final counts include
+pooled and current rows. The summary takes medians across processes,
+including the median of process medians and the median of nearest-rank
+p95s (114th of 120). Discard incomplete runs, geometry changes and runs
+without actual reassignment.
+
+For separate instruction profiles, use Callgrind on the generated rich
+cases. This includes both traversals and excludes startup. Keep the
+instrumented samples out of timing results.
+
+```sh
+PYTHONPATH=benchmarks python3 - <<'PY'
+import subprocess
+from pathlib import Path
+from probe import prepare
+from recycling import fixture
+
+out = Path("build/perf/recycling-profile").resolve()
+out.mkdir(parents=True, exist_ok=True)
+for reuse in (False, True):
+    scene = fixture(out, "rich", reuse)
+    cmd, env, _ = prepare(out, "recycling", scene, "explicit", "quick", False, False)
+    env.update(PERF_DIAGNOSTIC="1", QT_SCALE_FACTOR="1")
+    calls = out / (scene + ".calls")
+    subprocess.run(["valgrind", "--tool=callgrind",
+                    "--toggle-collect=(anonymous namespace)::recycle(QQuickWindow*, QJsonObject&)",
+                    f"--callgrind-out-file={calls}", *cmd], env=env, check=True)
+    with (out / (scene + ".txt")).open("w") as report:
+        subprocess.run(["callgrind_annotate", "--inclusive=yes", "--auto=no",
+                        "--threshold=100", calls], stdout=report, check=True)
+PY
+```
+
+Run the correctness matrix separately after `task build`.
+
+```sh
+python3 -m unittest discover -s benchmarks -p test_recycling.py
+ctest --preset dev -R holonight_delegate_rendering --output-on-failure
+QT_QPA_PLATFORM=xcb QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE= \
+  QT_QUICK_CONTROLS_STYLE=Holonight QT_QUICK_BACKEND=rhi QSG_RHI_BACKEND=opengl \
+  QSG_RENDER_LOOP=threaded LIBGL_ALWAYS_SOFTWARE=1 xvfb-run -a \
+  build/dev/tests/holonight_runtime_composite_tests --gtest_filter=DelegateRendering.*
+```
+
+Offscreen tests compare whole windows exactly across both styles, Dark,
+Light and Frost, Inter 10 and 16 pt, LTR and RTL and scales 1, 1.25, 1.5 and 2.
+The 16 pt two-line case gets 72 units to prevent text overlapping adjacent
+rows. The threaded check uses native glyph rasterization to stabilize text
+antialiasing and permits a one-level RGB rounding difference in at most 64
+pixels per frame. See the [results](performance-roadmap.md#p47--quick-delegate-recycling).
 
 ## Control and icon creation
 

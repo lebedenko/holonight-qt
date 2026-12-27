@@ -80,6 +80,24 @@ HnListDelegate {
 }
 ```
 
+### Reusing list rows
+
+Enable `ListView.reuseItems` per view after checking the delegate with real
+data. Keep selection, edits and persistent flags in the model. Bind text,
+icons, enabled state and optional slots to the current record. Resolve the
+stable model ID inside each action handler, including handlers in loaded
+components. An index or ID saved at construction can refer to a different
+record after scrolling.
+
+A pooled delegate remains alive. Pause timers and animations in
+`ListView.onPooled` and reset transient local state in `ListView.onReused`.
+Leave model bindings intact. Check asynchronous results against the current
+ID before applying them. Use the delegate's implicit height when possible.
+Two lines of large text can extend beyond a fixed 48-unit row and paint
+over the next selection. Test both scroll directions, distant jumps and
+returning to the selected row. The [recycling study](performance.md#quick-delegate-recycling)
+includes matched workloads and a rendering matrix.
+
 ## Controls
 
 ### Inputs and structure

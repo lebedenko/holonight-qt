@@ -430,11 +430,59 @@ Keep the [menu highlight correction](qt-widgets-style-roadmap.md#popup-interacti
 The profiles did not identify a safe optimization with a repeatable 5%
 gain. Keep popup construction, item layout and caching unchanged.
 
+### P4.7 — Quick delegate recycling
+
+The [recycling runner](performance.md#quick-delegate-recycling) compared
+fresh and pooled rows in two passes on private headless Labwc, Pixman,
+Qt Quick software rendering, scale 1, CPU 6 and HoloNight Dark. Each entry
+gives the first and second pass medians over six fresh processes. Each
+process completed a warm-up and a measured round trip. Callback times
+include event delivery. Hardware presentation remains in P4.9.
+
+| Style and row | Reuse | CPU ms | Elapsed ms | Median step µs | Median callback ms | p95 callback ms |
+|---|---|---|---|---|---|---|
+| Fusion standard | Off | 88.7 / 79.3 | 1973 / 1963 | 102.5 / 81.8 | 16.43 / 16.36 | 16.70 / 16.50 |
+| Fusion standard | On | 76.7 / 70.7 | 1971 / 1964 | 85.8 / 78.5 | 16.41 / 16.36 | 16.83 / 16.54 |
+| Holonight standard | Off | 106.3 / 106.7 | 1938 / 1937 | 129.0 / 133.8 | 16.13 / 16.12 | 16.42 / 16.35 |
+| Holonight standard | On | 61.2 / 58.4 | 1970 / 1964 | 64.8 / 62.2 | 16.40 / 16.36 | 16.65 / 16.50 |
+| Holonight shared | Off | 131.6 / 130.9 | 1940 / 1938 | 182.5 / 163.0 | 16.14 / 16.13 | 16.39 / 16.37 |
+| Holonight shared | On | 84.6 / 82.4 | 1966 / 1965 | 102.8 / 96.8 | 16.39 / 16.37 | 16.68 / 16.55 |
+| Holonight rich | Off | 193.2 / 183.4 | 1969 / 1964 | 117.8 / 126.0 | 16.41 / 16.36 | 16.86 / 16.56 |
+| Holonight rich | On | 146.9 / 130.2 | 1976 / 1964 | 44.0 / 49.0 | 16.44 / 16.37 | 16.90 / 16.58 |
+
+Reuse reduced median process CPU by 13.6% / 10.8% for Fusion standard,
+42.4% / 45.2% for Holonight standard, 35.7% / 37.0% for shared rows and
+24.0% / 29.0% for rich rows. Elapsed time stayed within 2% of fresh
+creation. The largest p95 increase was 0.30 ms. These are CPU savings
+under compositor pacing. Other verification ran on the host during the
+study, so small differences in callback timing merit a quiet-host rerun.
+
+Standard and shared rows started with 13 live instances and peaked at 16.
+Fresh traversal created and destroyed 58. Pooling replaced those operations
+with 58 reuse events, 56 of which changed the index. The rich case started
+with nine, peaked at 11 and replaced 38 creations and destructions with 38
+reassignments. Fresh lists returned to the initial count. Pooled lists kept
+the peak count, with no growth between warm-up and measurement.
+
+Separate offscreen Callgrind runs over both rich traversals used 1.643
+billion instructions with fresh rows and 1.308 billion with reuse. Loader
+completion fell from 10.1% to 0.3% of instructions and icon requests from
+2.8% to 0.6%. Reassignment still refreshes bindings and changes optional
+actions. Loading a source component accounted for 1.5% and layout polish
+for 0.9% with reuse. Inclusive costs overlap.
+
+Keep recycling opt-in for views with model-owned state. The rendering
+matrix found no stale actions, selection or interaction state after
+reassignment. Two-line rows need space for larger fonts. The fixture
+accounts for this without changing shared control sizing. Do not retain
+hidden actions or add an icon cache on this evidence. Neither change
+demonstrated a separate 5% gain in both passes. Revisit layout during P4.8
+and longer-term pool retention during P6.
+
 ### Remaining interaction work
 
 | Milestone | Focus |
 |---|---|
-| P4.7 | Qt Quick delegate recycling and scrolling |
 | P4.8 | Qt Quick resizing and layout recalculation |
 | P4.9 | Hardware-backed Wayland frame pacing and presentation |
 
