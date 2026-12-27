@@ -780,12 +780,79 @@ The single buffer change passed all gates. P4 is closed.
 
 ## P5 — Idle resources
 
-**Active.** See the [measurement design](sdd/idle-resources/README.md).
+**Active. Direct scheduler wakeups remain blocked.** See the
+[measurement design](sdd/idle-resources/README.md) and
+[profiling guide](performance.md#p5-idle-resources). The original staged
+e845bc9 tree and rebuilt installation were byte-for-byte identical.
 
-The [initial audit](performance-audit.md) and P0 concurrent idle groups found
-no consistent excess CPU use. Direct scheduler wakeups remain unmeasured. Check the icon provider's 200 ms timer and other
-periodic work, filesystem watchers, configuration monitoring, repaints and
-binding evaluations. Measure CPU wakeups and assess potential battery impact.
+### Attribution
+
+The [initial audit](performance-audit.md) found median idle CPU of
+0.011–0.027%. P0 concurrent groups used 4.44 and 4.29 CPU seconds/hour.
+P5 collected 153 samples across 51 offscreen configurations, each with three
+fresh processes. Each process settled for 5 s before a 20 s observation.
+The table shows median GUI-thread counts.
+Dispatcher counts include one observation boundary.
+
+| Scenario | Providers | 200 ms polls | Dispatcher signals | Frame swaps |
+|---|---:|---:|---:|---:|
+| Empty, shared without icons or idle watcher | 0 | 0 | 1 | 0 |
+| Provider alone or after last icon destruction | 1 | 100 | 101 | 0 |
+| Resource, named, deferred, missing or fallback, 1 or 100 icons | 1 | 100 | 101 | 0 |
+| Two engines | 2 | 200 | 101 | 0 |
+| Installed Widgets demo, A/B/C | 0 | 0 | 1 | 0 |
+| Installed Quick demo or gallery, A/B/C, each | 1 | 100 | 101 | 0 |
+| Quick demo or gallery with benchmark-only timer suppression, C | 1 | 0 | 1 | 0 |
+
+Both Quick applications use shared components under Fusion. Each made
+100 context and 100 artwork checks with zero image requests, revision
+notifications or recurring rendering in the settled call probes. Syscall
+traces showed 100 inotify reads per Quick application. The two-engine
+case demonstrates that callbacks can share a dispatcher wake. No settled
+binding starts appeared in the shared, resource, themed, deferred or
+animated QML traces. The active animation control produced about 1,250
+swaps while its inactive counterpart produced none. Revealing deferred
+icons recovered their resolved name and caused two swaps.
+
+The idle watcher trace showed no filesystem activity. Unrelated directory
+activity, replacement, deletion, recreation and two symlink changes produced
+six notifications and reloads with five effective changes. The ineffective
+reload needs an external event. No persistent configuration cost emerged.
+
+### Physical preflight and decision
+
+The P4.10 Labwc, DP-1, NVIDIA and Qt checks passed. A single C preflight
+settled for 10 s and observed 25 s with a minimum one-second host idle
+fraction of 89.6%. This checks feasibility only. The applications had
+stable thread, descriptor and watch counts.
+
+| Application | CPU s/h | Voluntary switches | Timeslices | Threads | Descriptors | Watches | Final private KiB |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Widgets | 0.009 | 1 | 1 | 4 | 16 | 122 | 21,448 |
+| Quick | 1.542 | 125 | 125 | 7 | 51 | 2 | 82,424 |
+| Gallery | 1.657 | 125 | 125 | 8 | 52 | 2 | 119,700 |
+
+There were zero involuntary switches. The group rate of 3.21 CPU s/h
+would amount to 25.66 CPU seconds over eight idle hours. Whole-system
+C10 residency summed across CPUs was 321.93 s with 49,224 entries.
+Package energy was restricted. Scheduler statistics were off, wakeup
+fields absent and noninteractive authorization for restoration unavailable.
+No setting changed. Neither a wakeup rate nor energy or battery savings
+can be inferred from these observations.
+
+The icon timer is the leading recurring source. Suppression removes useful
+refresh behavior too. I1 has no demonstrated safe saving for live revision
+bindings, I2 has no duplicate provider within either representative process,
+and I3 would still need periodic unsignaled QIcon detection. Keep I0.
+No candidate qualified and no production savings are claimed. The two
+formal baseline passes and any subsequent matched validation remain pending.
+
+In two offscreen checks of identical installations, median fallback-only
+refresh latency ranged from 201.6 to 210.1 ms synchronously and 201.0 to
+211.6 ms asynchronously (12 pairs per mode per check). The first deferred
+difference exceeded 5% and did not recur. All changes began immediately
+after a poll. Live candidate pixel checks passed under Fusion and HoloNight
+at 100%, 125%, 150% and 200%. P6 follows P5 closure.
 
 ## P6 — Object lifecycle
 

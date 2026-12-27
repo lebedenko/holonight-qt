@@ -859,3 +859,96 @@ cp -a build/perf/prefix build/perf/original-6dc74f1
 task perf:quick-scrolling -- --diagnostics --original build/perf/original-6dc74f1
 task perf:quick-scrolling -- --desktop --original build/perf/original-6dc74f1
 ```
+
+## P5 idle resources
+
+Run these from the component root. The dedicated runner leaves the existing
+idle and desktop W7 scenarios unchanged. Keep the original staged prefix
+before rebuilding a candidate. For the e845bc9 investigation this copy
+already exists in the coordinated working directory.
+
+```sh
+task perf:build
+task perf:idle-resources -- --smoke
+task perf:idle-resources -- --preflight
+cmake --preset profile-qml
+cmake --build --preset profile-qml --target idle_fixture
+task perf:idle-resources -- --diagnostics
+task perf:idle-resources -- --refresh --original build/perf/original-e845bc9
+task perf:idle-resources -- --report build/perf/idle-resources-RUN_ID
+```
+
+Smoke exercises the driver offscreen. Preflight opens the three installed
+applications together for about 35 seconds under full HoloNight. It checks
+the P4.10 Labwc desktop, driver, Qt, CPU affinity, governors, thread
+identities, scheduler fields and noninteractive sysctl access. It leaves
+the setting alone. Check environment.json and rejected.jsonl. A successful
+preflight with counter_present false still needs a separate authorized
+window to enable and calibrate counters.
+
+Diagnostics require strace, GDB with Python, local symbols and qmlprofiler.
+Run them separately from physical timing. The event matrix uses three
+fresh processes per configuration, 5 s settling and 20 s observation, with
+up to eight offscreen processes at once. The additional syscall, debugger
+and QML traces are separate attribution checks. The watcher uses its own
+configuration directory. The observer counts GUI-thread timer deliveries
+by owner, connects to provider revision signals, records running properties
+and checks frame swaps. A running property alone does not prove animation
+work. The dispatcher count includes a boundary signal. Suppressed rows stop
+the provider timer only in those disposable processes and cannot demonstrate
+correct refresh behavior. Keep the idle observer plugin out of normal plugin
+paths. The icon trace includes startup lookups and creates its own worker.
+Use bounded GDB calls for settled image requests. QML counts include only
+binding starts between idleBegin and idleEnd in the profiled fixtures.
+
+The optional refresh check alternates original and staged Core modules
+in 12 fresh pairs for each loading mode. It changes only the fallback
+theme immediately after the 200 ms timer fires, then measures time to a
+frame with the new resolved name. This exercises the long end of the
+sampling interval. Check pixel correctness separately in the QML tests.
+
+### Physical windows
+
+Use a quiet desktop and request explicit approval **for each window**.
+Run as the desktop user. The runner checks for noninteractive permission
+for the two exact runtime sysctl commands when statistics are off. Ensure
+permission remains available for the entire run, including retries.
+Do not depend on a short-lived authentication cache. No tracing package,
+power setting, persistent sysctl change or permission change is required
+by the runner. If access is unavailable, retain diagnostics and leave P5 open.
+
+```sh
+# Baseline only after preflight and automated checks
+task perf:idle-resources -- --desktop
+# Only for an independently justified candidate, after separate approval
+task perf:idle-resources -- --desktop --original build/perf/original-e845bc9
+```
+
+The terminal prompt applies to one run. With an initial value of 0 the
+runner uses sudo only for `/usr/bin/sysctl -w kernel.sched_schedstats=1`
+and the matching restoration to 0. Calibration requires zero wakes while
+blocked and exactly 20 synchronized pipe wakes. Failure, normal exit,
+Ctrl+C, SIGTERM and SIGHUP all pass through restoration. Check original,
+final and restored in environment.json and verify with
+`sysctl -n kernel.sched_schedstats`. After an uncatchable interruption or a
+failed restoration, have the authorized operator restore the **recorded**
+original value immediately and verify it before continuing.
+
+Allow about 10–12 minutes for two passes of three rotating A/B/C rounds.
+A uses Fusion without integration, B enables integration and C adds the
+style. O selects the preserved full installation for the six matched
+pairs per pass in validation (16–20 minutes). The seat helper needs
+ext-idle-notify-v1 version 2. Interaction, less than 75% host idle, changed
+hardware, exits or unstable counters invalidate a whole round. Each
+round allows three attempts. No Qt diagnostic plugin runs in timed groups.
+
+The ignored run directory contains schedules, environment.json,
+samples.jsonl, rejected.jsonl, summary.json and report.md. Keep raw thread
+IDs and start ticks together. Timeslices, voluntary switches and dispatcher
+signals cannot substitute for calibrated scheduler wakeups. Groups receive
+one vote. Paired estimates use the median of within-round savings and 5,000
+bootstrap resamples per pass with seed 20261224. Check both passes and
+all [acceptance safeguards](sdd/idle-resources/README.md) before a change.
+The eight-hour extrapolations assume constant idle rates. CPU idle-state
+deltas and readable package energy are system-wide context. Do not infer
+watts, battery runtime or battery-life percentages from these process counts.
