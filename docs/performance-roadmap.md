@@ -1,6 +1,6 @@
 # Everyday desktop performance roadmap
 
-**P4 interaction is complete. P5 — Idle resources is next.**
+**P4 interaction has reopened for P4.10. P5 — Idle resources waits for its outcome.**
 The [hardware study](#p49--hardware-backed-wayland-frame-pacing-and-presentation)
 identified a separate Quick scrolling investigation. After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
 [P3](sdd/memory-footprint/README.md) reduced the memory retained by cached SVGs.
@@ -13,7 +13,7 @@ Keep milestone IDs stable and investigate one area at a time.
 | P3 complete | Memory footprint | Compact retained SVG buffers |
 | P1 complete | Application startup | Preserve style selection and retain the installed launch benchmark |
 | P2 complete | Control and icon creation | Make everyday interfaces cheaper to construct |
-| P4 complete | Interaction | Keep navigation, scrolling, resizing and animations smooth |
+| P4 open | Interaction | Keep navigation, scrolling, resizing and animations smooth |
 | P5 | Idle resources | Reduce background CPU use and wakeups |
 | P6 | Object lifecycle | Prevent overhead from accumulating during long sessions |
 | Deferred indefinitely | Live theme switching | Reconsider only after exhausting the priorities above |
@@ -666,6 +666,16 @@ data cannot attribute the historical P2 difference to an optimization.
 
 Revisit [surface geometry](sdd/surface-resize/README.md) only if
 representative workloads reveal a visible problem.
+
+### P4.10 — Quick scrolling and delegate lifecycle
+
+**Open.** At baseline `6dc74f1`, the P4.9 Navigation traversal covered
+374 / 500 / 584 logical pixels in A / B / C. Across 1,440 measured
+updates per case, 5.1 / 19.2 / 23.3% exceeded 40 ms. Each coincided
+with a slow swap. Repeatable positions near the beginning suggest a
+cache boundary, but swap waiting could also explain the pattern.
+The [experiment design](sdd/quick-scrolling/README.md) separates
+geometry, delegate lifetime and rendering before any demo change.
 
 ## P5 — Idle resources
 
