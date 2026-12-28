@@ -157,6 +157,9 @@ tasks:
   perf:presentation:
     cmds:
     - python3 benchmarks/presentation.py {{.CLI_ARGS}}
+  perf:lifecycle:
+    cmds:
+    - python3 benchmarks/lifecycle.py {{.CLI_ARGS}}
   perf:desktop:
     cmds:
     - python3 benchmarks/desktop.py {{.CLI_ARGS}}

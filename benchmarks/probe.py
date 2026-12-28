@@ -132,16 +132,20 @@ def check_quick(name, libs, expected):
         raise RuntimeError(f"Unexpected Qt libraries for {name}: {libs}")
 
 
-def memory(root):
+def memory(root, *, breakdown=False):
     fields = {
         line.split(":")[0]: int(line.split()[1])
         for line in (root / "smaps_rollup").read_text().splitlines()[1:]
     }
-    return {
+    result = {
         "pss_kib": fields["Pss"],
         "private_kib": fields["Private_Clean"] + fields["Private_Dirty"],
         "rss_kib": fields["Rss"],
     }
+    if breakdown:
+        for key in ("Private_Clean", "Private_Dirty", "Anonymous"):
+            result[key.lower() + "_kib"] = fields[key]
+    return result
 
 
 def threads(root):

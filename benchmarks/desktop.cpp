@@ -41,6 +41,7 @@
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QtQml/private/qqmldata_p.h>
 #endif
 
 namespace {
@@ -263,7 +264,7 @@ class Workload final : public QObject {
       first_ = at;
       diagnostic("first visual callback");
     }
-    if (last_ && at > last_) frames_.append(at - last_);
+    if (scenario_ != "P6" && last_ && at > last_) frames_.append(at - last_);
     last_ = at;
   }
 
@@ -748,6 +749,85 @@ class Workload final : public QObject {
         [&] { return qAbs(view->property("contentY").toDouble() - next) < 0.6; });
   }
 #endif
+  void endurance(QJsonObject result) {
+    result["qt"] = qVersion();
+    const auto checkpoints = qEnvironmentVariable("P6_POINTS").split(',');
+    auto sample = [&](int cycle, int idle) {
+      QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+#ifdef DESKTOP_WIDGETS
+      if (widget<QTabBar>()->currentIndex() || QApplication::activePopupWidget() || QApplication::activeModalWidget())
+        fail("widgets resting state");
+#else
+      if (gallery_ ? main_->property("currentPageIndex").toInt() != 0
+                   : !item("text", "Input")->property("checked").toBool())
+        fail("quick resting state");
+#endif
+      int hidden = 0;
+      for (auto* window : QGuiApplication::allWindows()) {
+        if (!window->isVisible()) ++hidden;
+        if (window->objectName() == "secondaryWindow" || (window != window_ && window->isVisible()))
+          fail("surviving window");
+      }
+      if (!window_->isExposed() || window_->devicePixelRatio() != result["dpr"].toDouble()) fail("display");
+      const auto descendants = main_->findChildren<QObject*>();
+      QJsonObject point{{"cycle", cycle},
+                        {"idle", idle},
+                        {"objects", descendants.size()},
+                        {"windows", QGuiApplication::allWindows().size()},
+                        {"hidden", hidden}};
+      if (qEnvironmentVariableIsSet("P6_OWNERS")) {
+        QJsonObject owners, timers, bindings;
+        for (auto* child : descendants) {
+          QString key = QString(child->metaObject()->className()) + " / " + child->parent()->metaObject()->className();
+          owners[key] = owners[key].toInt() + 1;
+          if (child->thread() != thread()) continue;
+#ifndef DESKTOP_WIDGETS
+          // Count binding bits on descendant properties only, outside timed runs.
+          if (const auto* data = QQmlData::get(child, false)) {
+            int count = 0;
+            for (int i = 0; i < child->metaObject()->propertyCount(); ++i)
+              if (data->hasBindingBit(i)) ++count;
+            if (count) bindings[key] = bindings[key].toInt() + count;
+          }
+#endif
+          for (const auto& timer : QAbstractEventDispatcher::instance()->timersForObject(child)) {
+            const auto label = key + " / " + QString::number(timer.interval.count()) + " ns";
+            timers[label] = timers[label].toInt() + 1;
+          }
+        }
+        point["bindings"] = bindings;
+        point["owners"] = owners;
+        point["timers"] = timers;
+      }
+      sendRecord(point);
+      if (getchar() != '+') fail("sample acknowledgement");
+    };
+    QTest::qWait(250);
+    sample(0, 0);
+    int pages = 5;
+#ifndef DESKTOP_WIDGETS
+    if (gallery_) ++pages;
+#endif
+    for (int cycle = 1; cycle <= count_; ++cycle) {
+      actions_ = {};
+      for (int i = 1; i <= pages; ++i) page(i % pages);
+      lifecycle();
+      sendRecord({{"step", cycle}, {"actions", actions_}});
+      if (getchar() != '+') fail("action acknowledgement");
+      if (checkpoints.contains(QString::number(cycle))) {
+        QTest::qWait(250);
+        sample(cycle, 0);
+      }
+    }
+    QTest::qWait(750);
+    sample(count_, 1);
+    QTest::qWait(4000);
+    sample(count_, 5);
+    sendRecord(result);
+    if (getchar() != '+') fail("shutdown acknowledgement");
+    qApp->quit();
+  }
+
   void checkpoint(int cycle) {
     QTest::qWait(250);
     QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
@@ -922,6 +1002,7 @@ class Workload final : public QObject {
                        {"platform", QGuiApplication::platformName()},
                        {"renderer", renderer_},
                        {"first", first_}};
+    if (scenario_ == "P6") return endurance(result);
     if (probe_) return presentation(result);
 #ifndef DESKTOP_WIDGETS
     if (scenario_.startsWith("quick-resize-")) {

@@ -138,3 +138,6 @@ qt6_generate_wayland_protocol_client_sources(idle_seat PRIVATE_CODE
     FILES "${protocols}/staging/ext-idle-notify/ext-idle-notify-v1.xml")
 target_include_directories(idle_seat SYSTEM PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_link_libraries(idle_seat PRIVATE Wayland::Client Qt6::WaylandClient)
+
+add_executable(lifecycle_fixture lifecycle_fixture.cpp)
+target_link_libraries(lifecycle_fixture PRIVATE Qt6::Widgets Qt6::Quick Qt6::Test holonight_appearance)
