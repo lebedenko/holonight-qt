@@ -179,3 +179,76 @@ timeout, rounded screen scale or missing loader symbols were excluded.
 The benchmark code evolved during collection, including optional owner
 counts and a single-read procfs breakdown. The installed binaries did not
 change. Diagnostic and timing results remain separate.
+
+## Extended validation and decision
+
+Run `lifecycle-extended-20261228-022005-210402` repeated Quick and Widgets
+in 36 fresh processes for 36,000 cycles. Both passes completed without a
+rejected round. The first three columns below are medians of per-process
+pairwise slopes between 250 and 1,000. The last three are medians of
+within-round slope differences. All figures are KiB per 100 cycles.
+
+| Application | Pass | A | B | C | B−A | C−B | C−A |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Widgets | 1 | 8.8 | 4.0 | 6.4 | −4.8 | 2.4 | −2.4 |
+| Widgets | 2 | 4.3 | 6.7 | 2.1 | 5.1 | −6.7 | −2.7 |
+| Quick | 1 | 10.4 | 51.7 | −31.7 | −17.2 | −50.7 | −67.9 |
+| Quick | 2 | −6.4 | 3.2 | 62.1 | 5.2 | 58.9 | 68.5 |
+
+Median full-integration private memory followed these trajectories.
+
+| Application | 250 | 375 | 500 | 750 | 1,000 | Idle 5 s |
+|---|---:|---:|---:|---:|---:|---:|
+| Widgets | 33,412 | 33,418 | 33,436 | 33,454 | 33,454 | 33,454 |
+| Quick | 48,228 | 48,280 | 48,476 | 48,382 | 47,970 | 47,970 |
+
+In the shorter baseline, C−A slopes over 50–250 were +2,888 and
++3,955 KiB per 100 cycles for Widgets and +650 and +555 for Quick.
+The extensions reject extrapolating these rates across a session. Gallery
+C−A was zero in both baseline passes. The apparent gallery C−B difference
+came from a drop in B. No repeated resource growth accompanied it.
+
+**Interaction.** Quick C median CPU time entering Navigation rose from
+2.39 to 3.27 ms and 2.86 to 3.17 ms between the first and last 50 cycles.
+For Feedback the corresponding changes were 2.62 to 3.03 and 2.68 to
+3.13 ms. At 201–250 Navigation was already at 3.48 and 3.15 ms.
+Feedback elapsed medians stayed within 0.2 ms of their initial values.
+No elapsed median or p95 exceeded the 10% screen in both extended passes.
+The CPU changes merit tracking on future releases. They lack a matching
+progressive object or resource increase.
+
+**Isolated endpoints.** In the final round of pass two, Quick A gained
+5,372 KiB private from 250 to 1,000, including only 120 KiB anonymous.
+Widgets B gained 6,172 KiB private including just 64 KiB anonymous.
+Both rose at the final checkpoint and held through idle. The evidence
+does not establish an allocator leak. Preserve both observations and
+repeat each affected round with private dirty pages grouped by mapping.
+
+## Follow-up and closure
+
+The mapping-level repeats were separate from the matched estimates.
+In `p6-maps-20261228-035223`, Quick A grew by 92 KiB and Widgets B
+by 28 KiB over 250–1,000. Neither earlier endpoint reproduced. Widgets C
+in this repeat gained 2,124 KiB, including a 2,044 KiB jump in unnamed
+private dirty mappings between 750 and 1,000. A second Widgets repeat
+(`p6-maps-20261228-040820`) found 64 KiB growth in C with constant
+10,240 KiB AnonHugePages. No mapping-level data exists for the original
+outliers. Their causes remain inconclusive. The size alone cannot establish
+a huge-page explanation. These nine additional processes add 9,000 cycles
+without changing the primary sample.
+
+**Close P6 with production unchanged.** Long runs show a plateau after
+initial population. Tracked ownership, observer and cache evidence does
+not support a HoloNight lifecycle defect. No candidate met the entry
+criteria, so there was no candidate comparison or claimed saving. Preserve
+the existing cache limits, monitoring, invalidation and delegate behavior.
+Results apply to the headless software configuration. No hardware-dependent
+finding required physical desktop access. Reopen if a repeated growth rate
+or a reproducible ownership failure appears.
+
+Verification included offline report regeneration, 143 benchmark tests,
+132 native tests, the QML import policy, container acceptance, lifecycle
+smoke and preflight, and the memory, recycling, Quick scrolling, idle,
+icon and appearance smoke suites. The historical W2 and W8 Wayland checks
+require a hardware renderer. Their offscreen smoke variants passed with
+`--scale 1.5`. Native hardware W2 and W8 remain unverified.

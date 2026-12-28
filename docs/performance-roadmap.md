@@ -1,6 +1,6 @@
 # Everyday desktop performance roadmap
 
-**P5 idle resources is complete. P6 object lifecycle is next.**
+**P0–P6 are complete. Live theme switching remains deferred.**
 The [hardware study](#p49--hardware-backed-wayland-frame-pacing-and-presentation)
 led to a [Navigation list change](#p410--quick-scrolling-and-delegate-lifecycle)
 that reduced presentation p95 by 34.5%. After the [P0 desktop baseline](sdd/desktop-performance-baseline/README.md),
@@ -16,7 +16,7 @@ Keep milestone IDs stable and investigate one area at a time.
 | P2 complete | Control and icon creation | Make everyday interfaces cheaper to construct |
 | P4 complete | Interaction | Keep navigation, scrolling, resizing and animations smooth |
 | P5 complete | Idle resources | Reduce background CPU use and wakeups |
-| P6 | Object lifecycle | Prevent overhead from accumulating during long sessions |
+| P6 complete | Object lifecycle | Prevent overhead from accumulating during long sessions |
 | Deferred indefinitely | Live theme switching | Reconsider only after exhausting the priorities above |
 
 ## P0 — Representative workloads
@@ -923,14 +923,32 @@ scheduler wakes.
 Retain **I0**. No safe candidate met the advancement criteria, so no
 candidate installation or second desktop window was needed. Production
 behavior is unchanged. Projected eight-hour savings are zero CPU seconds
-and zero scheduler wakes. P6 is next.
+and zero scheduler wakes.
 
 ## P6 — Object lifecycle
 
-Repeat window and popup creation and destruction, page navigation and
-delegate turnover over long sessions. Track memory growth, cache eviction,
-objects, connections and resources after teardown. Distinguish genuine
-leaks from bounded caching and allocator retention.
+The [lifecycle study](sdd/object-lifecycle/README.md) measured 13,500
+installed application cycles and extended Widgets and Quick for another
+36,000. Both applications settled below the 256 KiB per 100 cycles
+screen in both passes. The gallery's 62 additional descendants were 61
+animations and one overlay attachment created on first use. The disposable
+fixtures released their tracked owners, and icon cache pressure demonstrated
+eviction within the existing capacities. Keep the current implementation.
+
+### Roadmap outcome
+
+P0 established matched installed controls. P1 preserved startup style
+selection after the dependency split changed a late Quick load. P2 reduced
+repeated control creation costs through instance-local palette reuse.
+P3 reduced private memory by compacting SVG buffers. P4 improved Navigation
+frame pacing with the 640 px buffer. P5 retained monitoring to preserve
+invalidation, and P6 found no repeatable ownership defect warranting a fix.
+
+Track Quick navigation CPU time and isolated private dirty memory spikes
+with the [lifecycle runner](performance.md#object-lifecycle-and-long-sessions-p6).
+Revisit startup discovery only with a design that preserves late style
+selection. Reconsider idle monitoring if an alternative can observe
+unsignaled changes at lower measured cost.
 
 ## Deferred indefinitely — Live theme switching
 
