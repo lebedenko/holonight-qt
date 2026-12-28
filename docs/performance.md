@@ -979,3 +979,58 @@ both applications before subtracting each variant from the same round's
 control. Use the median difference per pass. Keep these modified copies
 out of installed paths. They deliberately disable refresh behavior and
 cannot establish candidate correctness.
+
+## Object lifecycle and long sessions (P6)
+
+The [lifecycle study](sdd/object-lifecycle/README.md) uses Linux procfs,
+NumPy, Labwc, wlr-randr and dbus-run-session. Diagnostics also use GDB,
+Valgrind and vgdb. On hosts with stripped glibc loaders, make matching
+debug symbols available for Memcheck. The driver uses a local debuginfod
+cache at `build/perf/p6-debug` or the specified `DEBUGINFOD_CACHE_PATH`.
+On this Arch host, `DEBUGINFOD_CACHE_PATH="$PWD/build/perf/p6-debug" debuginfod-find debuginfo /lib/ld-linux-x86-64.so.2`
+populated the cache before collection. Run from the component root. The driver starts a private
+headless session, sets the output and waits for the session child to finish.
+It needs permission to create local sockets. No desktop exit command,
+scheduler changes or installation outside the build tree are needed.
+
+```sh
+task perf:build
+task perf:lifecycle -- --smoke
+task perf:lifecycle -- --preflight
+task perf:lifecycle -- --baseline
+task perf:lifecycle -- --diagnostics
+task perf:lifecycle -- --extended BASELINE_DIRECTORY
+task perf:lifecycle -- --report RUN_DIRECTORY
+```
+
+Smoke exercises one complete cycle per application and integration case.
+Preflight repeats it to verify that targets remain reachable after teardown.
+Keep the staged installation unchanged through baseline and extension.
+The extension reads the baseline report and repeats flagged applications
+with all three controls. Allow several hours and keep other workloads quiet.
+The diagnostics include deliberate retention and bounded reuse controls.
+Timing and memory comparisons exclude these instrumented processes.
+
+The printed directory under `build/perf/` contains metadata and a regenerable
+`summary.json`. Inspect `raw.jsonl` for each process's `points` and `steps`.
+The last two points repeat the final cycle with `idle` set to 1 and 5 seconds.
+Memory units are KiB. Action and process CPU durations are milliseconds.
+Each rejected round goes to `rejected.jsonl`. Diagnostic runs store separate
+fixture, owner and scale records, cache counters and profiler output.
+Report mode reads saved files without launching applications.
+
+For a justified production candidate, save the original prefix before
+editing. For example, on the original commit after `task perf:build`,
+use a new destination and preserve symlinks.
+
+```sh
+cp -aT build/perf/prefix build/perf/original-9ac04d4
+chmod -R a-w build/perf/original-9ac04d4
+```
+
+After staging the candidate, use
+`task perf:lifecycle -- --original build/perf/original-9ac04d4`.
+Append `--long` for confirmed long-session growth. The original and
+candidate use the same probe. Review paired intervals by pass and check
+the ownership, correctness and idle gates in the design before accepting
+a change.
