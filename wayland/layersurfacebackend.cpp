@@ -2,6 +2,7 @@
 #include "wayland-wlr-layer-shell-unstable-v1-client-protocol.h"
 
 #include <QGuiApplication>
+#include <QPlatformSurfaceEvent>
 #include <QPointer>
 #include <QQmlEngine>
 #include <QQmlError>
@@ -67,7 +68,10 @@ class WaylandLayerSurfaceBackend final : public QObject, public LayerSurfaceBack
     surface_ = native_window->surface();
     coordinate_factor_ = QHighDpiScaling::factor(candidate);
     candidate->installEventFilter(this);
-    QObject::connect(candidate, &QWindow::screenChanged, this, [this] { scheduleCoordinateRefresh(); });
+    // The view survives until deferred deletion. Stop callbacks into this backend
+    // immediately on close, including when the same host opens a new view.
+    callbacks_ = std::make_unique<QObject>();
+    QObject::connect(candidate, &QWindow::screenChanged, callbacks_.get(), [this] { scheduleCoordinateRefresh(); });
     const QByteArray name_space = spec.name_space.toUtf8();
     role_ = zwlr_layer_shell_v1_get_layer_surface(
         static_cast<zwlr_layer_shell_v1*>(LayerShellContext::instance()->nativeLayerShell()), surface_,
@@ -86,8 +90,8 @@ class WaylandLayerSurfaceBackend final : public QObject, public LayerSurfaceBack
         .closed = [](void* data, zwlr_layer_surface_v1*) { static_cast<WaylandLayerSurfaceBackend*>(data)->close_(); },
     };
     zwlr_layer_surface_v1_add_listener(role_, &listener, this);
-    QObject::connect(spec.output, &QObject::destroyed, candidate, [this] { close_(); });
-    QObject::connect(LayerShellContext::instance(), &LayerShellContext::availabilityChanged, candidate, [this] {
+    QObject::connect(spec.output, &QObject::destroyed, callbacks_.get(), [this] { close_(); });
+    QObject::connect(LayerShellContext::instance(), &LayerShellContext::availabilityChanged, callbacks_.get(), [this] {
       if (!isAvailable()) {
         close_();
       }
@@ -107,7 +111,7 @@ class WaylandLayerSurfaceBackend final : public QObject, public LayerSurfaceBack
       *reason = QStringLiteral("could not load layer-surface QML: %1").arg(qmlErrors(candidate));
       return false;
     }
-    QObject::connect(candidate, &QQuickView::statusChanged, candidate, [this](QQuickView::Status status) {
+    QObject::connect(candidate, &QQuickView::statusChanged, callbacks_.get(), [this](QQuickView::Status status) {
       if (status == QQuickView::Error && failure_) {
         failure_(QStringLiteral("could not load layer-surface QML: %1").arg(qmlErrors(view_)));
       }
@@ -188,6 +192,7 @@ class WaylandLayerSurfaceBackend final : public QObject, public LayerSurfaceBack
     surface_ = nullptr;
   }
   void queueWindowDestruction() override {
+    callbacks_.reset();
     QPointer<QQuickView> doomed = view_;
     view_.clear();
     if (doomed != nullptr) {
@@ -197,7 +202,17 @@ class WaylandLayerSurfaceBackend final : public QObject, public LayerSurfaceBack
 
  private:
   bool eventFilter(QObject* watched, QEvent* event) override {
-    if (watched == view_ && event->type() == QEvent::DevicePixelRatioChange) {
+    if (watched != view_) {
+      return false;
+    }
+    // Qt can close windows during application quit before the host is destroyed.
+    // Release the layer role while the underlying wl_surface is still valid.
+    if (event->type() == QEvent::PlatformSurface) {
+      const auto* surface_event = static_cast<QPlatformSurfaceEvent*>(event);
+      if (surface_event->surfaceEventType() == QPlatformSurfaceEvent::SurfaceAboutToBeDestroyed) {
+        close_();
+      }
+    } else if (event->type() == QEvent::DevicePixelRatioChange) {
       scheduleCoordinateRefresh();
     }
     return false;
@@ -232,6 +247,7 @@ class WaylandLayerSurfaceBackend final : public QObject, public LayerSurfaceBack
   qreal coordinate_factor_{1};
   bool coordinate_refresh_pending_{false};
   LayerSurfaceSpec spec_;
+  std::unique_ptr<QObject> callbacks_;
   QPointer<QQuickView> view_;
   wl_surface* surface_{nullptr};
   zwlr_layer_surface_v1* role_{nullptr};

@@ -10,6 +10,7 @@
 #include <QSignalSpy>
 #include <QTemporaryFile>
 #include <QTest>
+#include <QTimer>
 
 #include <gtest/gtest.h>
 #include <holonight/wayland/layersurfacehost.h>
@@ -88,7 +89,6 @@ TEST(WaylandCoordinates, LogicalGeometryAcrossProtocolBoundary) {
   ASSERT_TRUE(QTest::qWaitFor([&] { return view->height() == 80; }));
   EXPECT_EQ(view->height(), 80);
   host->close();
-  QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
   configured.clear();
   spec.anchors = Anchor::Top | Anchor::Bottom | Anchor::Left;
   spec.width = 440;
@@ -96,10 +96,19 @@ TEST(WaylandCoordinates, LogicalGeometryAcrossProtocolBoundary) {
   spec.exclusive_zone = -1;
   spec.input_region_policy = InputRegionPolicy::Empty;
   ASSERT_TRUE(host->open(spec));
+  // The retired view is pending deferred deletion. Its errors belong to the old opening.
+  view->statusChanged(QQuickView::Error);
+  ASSERT_TRUE(backend->hasRole());
   ASSERT_TRUE(configured.wait(3000));
   EXPECT_EQ(host->view()->width(), 440);
   EXPECT_EQ(host->view()->height(), qRound(1080 / scale) - 4);
-  host->close();
+  // Exercise a Qt-initiated close while the layer host is still alive.
+  QSignalSpy closed(host.get(), &LayerSurfaceHost::closed);
+  QTimer::singleShot(0, &QCoreApplication::quit);
+  ASSERT_EQ(QGuiApplication::exec(), 0);
+  EXPECT_EQ(closed.count(), 1);
+  EXPECT_FALSE(backend->hasRole());
+  EXPECT_EQ(host->state(), LayerSurfaceHost::State::Closed);
   host.reset();
   QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
 }
@@ -107,9 +116,6 @@ TEST(WaylandCoordinates, LogicalGeometryAcrossProtocolBoundary) {
 int main(int argc, char** argv) {
   ::testing::InitGoogleTest(&argc, argv);
   qputenv("QT_WAYLAND_USE_BYPASSWINDOWMANAGERHINT", "1");
-  // Construct before the function-static LayerShellContext, so its proxies are
-  // destroyed before Qt disconnects the display. Stack-application teardown is
-  // a separately recorded provider defect, not part of the coordinate test.
-  static QGuiApplication app(argc, argv);
+  QGuiApplication app(argc, argv);
   return RUN_ALL_TESTS();
 }

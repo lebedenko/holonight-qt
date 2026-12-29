@@ -167,7 +167,13 @@ class LayerSurfaceHostTestAccess {
 
 namespace {
 
-TEST(WaylandLayerSurfaceHostLifecycle, ConfiguresAndOnlyShowsOnce) {
+class WaylandLayerSurfaceHostLifecycle : public ::testing::Test {
+ protected:
+  // The test binary never enters the Qt event loop to retire closed views.
+  void TearDown() override { QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete); }
+};
+
+TEST_F(WaylandLayerSurfaceHostLifecycle, ConfiguresAndOnlyShowsOnce) {
   auto fake = std::make_unique<FakeBackend>();
   auto* backend = fake.get();
   auto host = Holonight::Wayland::LayerSurfaceHostTestAccess::create(std::move(fake));
@@ -182,7 +188,7 @@ TEST(WaylandLayerSurfaceHostLifecycle, ConfiguresAndOnlyShowsOnce) {
   EXPECT_EQ(configured_spy.count(), 2);
 }
 
-TEST(WaylandLayerSurfaceHostLifecycle, CloseBeforeConfigureIsOrderedAndIdempotent) {
+TEST_F(WaylandLayerSurfaceHostLifecycle, CloseBeforeConfigureIsOrderedAndIdempotent) {
   auto fake = std::make_unique<FakeBackend>();
   auto* backend = fake.get();
   auto host = Holonight::Wayland::LayerSurfaceHostTestAccess::create(std::move(fake));
@@ -197,7 +203,7 @@ TEST(WaylandLayerSurfaceHostLifecycle, CloseBeforeConfigureIsOrderedAndIdempoten
             backend->events.indexOf(QStringLiteral("queue-window")));
 }
 
-TEST(WaylandLayerSurfaceHostLifecycle, ProtocolAndOutputClosuresUseCommonTeardown) {
+TEST_F(WaylandLayerSurfaceHostLifecycle, ProtocolAndOutputClosuresUseCommonTeardown) {
   for (int event = 0; event < 2; ++event) {
     auto fake = std::make_unique<FakeBackend>();
     auto* backend = fake.get();
@@ -215,7 +221,7 @@ TEST(WaylandLayerSurfaceHostLifecycle, ProtocolAndOutputClosuresUseCommonTeardow
   }
 }
 
-TEST(WaylandLayerSurfaceHostLifecycle, QmlFailureInvalidatesAccessAndDestroysRole) {
+TEST_F(WaylandLayerSurfaceHostLifecycle, QmlFailureInvalidatesAccessAndDestroysRole) {
   auto fake = std::make_unique<FakeBackend>();
   auto* backend = fake.get();
   auto host = Holonight::Wayland::LayerSurfaceHostTestAccess::create(std::move(fake));
@@ -227,7 +233,7 @@ TEST(WaylandLayerSurfaceHostLifecycle, QmlFailureInvalidatesAccessAndDestroysRol
   EXPECT_EQ(failed_spy.count(), 1);
 }
 
-TEST(WaylandLayerSurfaceHostLifecycle, MutationsCommitObservableState) {
+TEST_F(WaylandLayerSurfaceHostLifecycle, MutationsCommitObservableState) {
   auto fake = std::make_unique<FakeBackend>();
   auto* backend = fake.get();
   auto host = Holonight::Wayland::LayerSurfaceHostTestAccess::create(std::move(fake));
@@ -245,7 +251,7 @@ TEST(WaylandLayerSurfaceHostLifecycle, MutationsCommitObservableState) {
   EXPECT_EQ(backend->input_region, region);
 }
 
-TEST(WaylandLayerSurfaceHostLifecycle, CloseFromQtCallbackIsSafe) {
+TEST_F(WaylandLayerSurfaceHostLifecycle, CloseFromQtCallbackIsSafe) {
   auto fake = std::make_unique<FakeBackend>();
   auto* backend = fake.get();
   auto host = Holonight::Wayland::LayerSurfaceHostTestAccess::create(std::move(fake));
@@ -257,7 +263,7 @@ TEST(WaylandLayerSurfaceHostLifecycle, CloseFromQtCallbackIsSafe) {
   EXPECT_FALSE(backend->role);
 }
 
-TEST(WaylandLayerSurfaceHostLifecycle, RepeatedOpenCloseCyclesAreSupported) {
+TEST_F(WaylandLayerSurfaceHostLifecycle, RepeatedOpenCloseCyclesAreSupported) {
   auto fake = std::make_unique<FakeBackend>();
   auto* backend = fake.get();
   auto host = Holonight::Wayland::LayerSurfaceHostTestAccess::create(std::move(fake));
