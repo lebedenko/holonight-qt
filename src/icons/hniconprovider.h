@@ -13,6 +13,7 @@ class HnIconProvider : public QObject {
   Q_OBJECT
   QML_SINGLETON
   QML_NAMED_ELEMENT(HnIconProvider)
+  Q_PROPERTY(bool asynchronousByDefault READ asynchronousByDefault CONSTANT)
   Q_PROPERTY(int themeRevision READ themeRevision NOTIFY themeRevisionChanged)
 
  public:
@@ -24,6 +25,7 @@ class HnIconProvider : public QObject {
                                 const QColor& positive, const QColor& neutral, const QColor& negative,
                                 int palette_revision = 0, bool semantic = true);
 
+  [[nodiscard]] static bool asynchronousByDefault();
   [[nodiscard]] int themeRevision() const { return theme_revision_; }
 
   Q_INVOKABLE QString sourceUrlWithOptions(const QUrl& source, int size, const QVariantMap& options);

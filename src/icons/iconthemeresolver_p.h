@@ -19,6 +19,7 @@ struct IconThemeContext {
 };
 
 [[nodiscard]] quint64 artworkRevision();
+void requestArtworkRefresh();
 [[nodiscard]] ResolvedIcon assetAt(const QString& path);
 [[nodiscard]] ResolvedIcon sourceAsset(const QString& source);
 

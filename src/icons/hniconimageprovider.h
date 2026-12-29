@@ -30,9 +30,10 @@ class HnIconImageProvider final : public QQuickImageProvider {
   void resolved(const QString& request, const QString& name);
 
  private:
+  QImage render(const QUrlQuery& query, const QString& source, const QSize& logical_size, QString& matched);
   static ResolvedIcon resolveAsset(const QUrlQuery& query, const QString& source, QSize asset_size, int extent,
                                    qreal dpr);
-  QImage beginRequest(const QString& cache_key, QSize* size);
+  QImage beginRequest(const QString& cache_key);
   void finishRequest(const QString& cache_key, const QImage& image);
   static constexpr qsizetype kMaximumCacheCostBytes = 16 * 1024 * 1024;
 

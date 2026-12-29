@@ -16,7 +16,12 @@ the requested scale, then compares physical size ranges using the full DPR. Equa
 ranks retain root, directory and extension order. Each theme is exhausted before
 following its inheritance.
 
-A process-local LRU retains up to 16 parsed themes by name and ordered roots.
+Separate main-thread and worker LRUs each retain up to 16 parsed themes by name
+and ordered roots. Each owns its inotify descriptor and publishes immutable
+selections after draining raced changes. The existing provider timer reads an
+atomic artwork revision and coalesces background drains across engines. The
+asset cache lock covers only lookup and publication. Reading, hashing and
+visibility checks happen outside it.
 Selections, including misses, record the metadata, filename indexes and standalone
 directories they consulted. Linux inotify invalidates entries that depend on the
 changed paths and watches existing ancestors of missing directories. A queue overflow
@@ -55,9 +60,18 @@ watches. Cycles and paths that cannot be monitored bypass the affected caches.
 `HnIcon.asynchronous` and `HnIconButton.asynchronousIcon` opt into deferred Qt Quick loading.
 Deferred URLs carry the icon theme context, palette, requested size and DPR. Qt Quick
 replaces obsolete image requests when the source changes and discards them when the
-image is destroyed. The provider resolves, reads, hashes and renders deferred requests
-as `QImage` on Qt Quick's image loading thread. The platform icon engine still exposes
-synchronous `QIcon` methods.
+image is destroyed. Set the application property `holonightDeferredIcons` before creating QML
+engines to opt in by default. Applications that omit it keep synchronous
+defaults. An explicit property assignment on a control takes precedence.
+
+The `hndeferredicons` provider returns a cancellable response immediately.
+Qt's global pool resolves, hashes and renders into a QImage. Jobs own their
+inputs and renderer while a surface retires. Concurrent requests share a
+result by context, generation, ordered names, dimensions, DPR and rendering
+inputs. Request IDs remain per consumer. Exercise concurrent misses, live
+replacement, theme changes, hidden items and engine destruction during a
+delayed search. Verify the platform engine and synchronous `hnicons` paths
+remain available.
 
 ## Measuring cache reuse
 

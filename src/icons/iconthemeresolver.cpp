@@ -16,10 +16,13 @@
 #include <QResource>
 #include <QSet>
 #include <QSettings>
+#include <QThread>
+#include <QThreadPool>
 #include <QUrl>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cerrno>
 #include <cstring>
 #include <dirent.h>
@@ -200,6 +203,8 @@ struct Selection {
   QString matched_name;
 };
 
+std::atomic<quint64> artwork_revision{0};
+
 struct CachedSelection {
   Selection selection;
   Dependencies dependencies;
@@ -234,7 +239,6 @@ class SelectionCache {
   SelectionCache() = default;
   Q_DISABLE_COPY_MOVE(SelectionCache)
 
-  [[nodiscard]] quint64 revision() const { return revision_; }
   void refresh() {
     if (descriptor_ < 0) {
       return;
@@ -253,7 +257,7 @@ class SelectionCache {
         break;
       }
       if (count <= 0 || !decodeEvents(QByteArrayView{events.data(), count}, changed_paths, changed_listings)) {
-        ++revision_;
+        ++artwork_revision;
         reset();
         return;
       }
@@ -269,7 +273,7 @@ class SelectionCache {
       dependency->valid = dependency->valid && !dependency->paths.intersects(changed_paths) &&
                           !dependency->listings.intersects(changed_listings);
       if (!dependency->valid) {
-        ++revision_;
+        ++artwork_revision;
       }
       return !dependency->valid;
     });
@@ -624,14 +628,13 @@ class SelectionCache {
     return true;
   }
 
-  QCache<QStringList, CachedSelection> paths_{2048};
+  QCache<QStringList, const CachedSelection> paths_{2048};
   QCache<QStringList, CachedTheme> themes_{16};
   std::mutex mutex_;
   int descriptor_ = inotify_init1(IN_NONBLOCK | IN_CLOEXEC);
   QHash<int, QSet<QString>> watched_;
   QCache<QStringList, std::shared_ptr<CachedIndex>> indexes_{32};
   std::vector<std::weak_ptr<LookupDependencies>> dependencies_;
-  quint64 revision_ = 0;
   int registrations_ = 0;
 };
 
@@ -840,9 +843,11 @@ auto rankDirectories(const ThemeMetadata& metadata, int requested, qreal scale, 
   return {};
 }
 
-SelectionCache& selections() {
-  static SelectionCache cache;
-  return cache;
+// Synchronous platform icon engines must never queue behind a Quick image
+// worker. Each lane owns its indexes and inotify stream, including misses.
+SelectionCache& selections(bool main_thread) {
+  static SelectionCache caches[2];
+  return caches[static_cast<int>(main_thread)];
 }
 
 struct Candidate {
@@ -889,9 +894,6 @@ Selection selectExact(const Candidate& candidate, QSize size, qreal scale, const
 Selection exactSelection(const Candidate& candidate, QSize size, qreal scale, const IconThemeContext& context,
                          int logical_extent, bool& all_cached) {
   const auto& source = candidate.name;
-  auto& cache = selections();
-  const std::scoped_lock lock{cache.mutex()};
-  cache.refresh();
   Dependencies consulted;
   const auto relative = [](const QString& path) { return QDir::isRelativePath(path); };
   const bool relative_paths =
@@ -914,13 +916,18 @@ Selection exactSelection(const Candidate& candidate, QSize size, qreal scale, co
   const auto valid = [](const Dependencies& dependencies) {
     return std::ranges::all_of(dependencies, [](const auto& dependency) { return dependency->current(); });
   };
-  if (auto* cached = cache.paths().object(key);
+  auto& cache = selections(QThread::isMainThread());
+  const std::scoped_lock lock{cache.mutex()};
+  cache.refresh();
+  if (const auto* cached = cache.paths().object(key);
       cached != nullptr && valid(cached->dependencies) &&
       (cached->selection.path.isEmpty() || QFileInfo(cached->selection.path).isFile())) {
     return cached->selection;
   }
   all_cached = false;
   const auto selected = selectExact(candidate, size, scale, context, cache, consulted, logical_extent);
+  // Drain changes that raced discovery before publishing the snapshot.
+  cache.refresh();
   if (valid(consulted)) {
     cache.paths().insert(key, new CachedSelection{.selection = selected, .dependencies = std::move(consulted)});
   }
@@ -969,10 +976,25 @@ IconThemeContext IconThemeContext::current() {
 }
 
 quint64 artworkRevision() {
-  auto& cache = selections();
-  const std::scoped_lock lock{cache.mutex()};
-  cache.refresh();
-  return cache.revision();
+  return artwork_revision.load();
+}
+
+void requestArtworkRefresh() {
+  // All engines share one outstanding drain. A busy lane drains its own
+  // descriptor on lookup. Never queue a worker waiting for that lane.
+  static std::atomic_flag pending;
+  if (!pending.test_and_set()) {
+    QThreadPool::globalInstance()->start([] {
+      for (bool main_thread : {false, true}) {
+        auto& cache = selections(main_thread);
+        const std::unique_lock lock{cache.mutex(), std::try_to_lock};
+        if (lock) {
+          cache.refresh();
+        }
+      }
+      pending.clear();
+    });
+  }
 }
 
 ResolvedIcon IconThemeResolver::resolve(const QString& name, QSize size, qreal dpr) {
@@ -1024,9 +1046,9 @@ ResolvedIcon assetAt(const QString& path) {
   };
   static std::mutex mutex;
   static QCache<QString, CachedAsset> cache{32 * 1024 * 1024};
-  const std::scoped_lock lock{mutex};
   const auto stamp = assetStamp(path);
   if (stamp) {
+    const std::scoped_lock lock{mutex};
     if (const auto* cached = cache.object(path); cached != nullptr && cached->stamp == *stamp) {
       return cached->asset;
     }
@@ -1063,6 +1085,7 @@ ResolvedIcon assetAt(const QString& path) {
     asset = {};
   }
   if (stamp == assetStamp(path) && !bytes.isEmpty()) {
+    const std::scoped_lock lock{mutex};
     cache.insert(path, new CachedAsset{.asset = asset, .stamp = *stamp}, bytes.size());
   }
   return asset;

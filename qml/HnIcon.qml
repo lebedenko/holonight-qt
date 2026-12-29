@@ -23,7 +23,7 @@ Item {
     property list<string> names: []
     property url source: ""
 
-    property bool asynchronous: false
+    property bool asynchronous: HnIconProvider.asynchronousByDefault
     property int size: 24
     property int iconState: HnIcon.Normal
     property int rendering: HnIcon.Semantic

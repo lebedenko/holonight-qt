@@ -12,15 +12,62 @@
 #include <QEvent>
 #include <QIcon>
 #include <QQmlEngine>
+#include <QThreadPool>
 #include <QTimer>
 #include <QUrlQuery>
 
 #include <algorithm>
+#include <atomic>
+#include <memory>
 
 namespace {
 
 constexpr auto kProviderRegistrationProperty = "_holonightIconProviderRegistered";
 constexpr int kMaximumIconExtent = 1024;
+
+// A Quick engine joins its image reader on destruction. Return a response
+// immediately so retiring a surface never joins a filesystem search.
+class IconResponse final : public QQuickImageResponse {
+ public:
+  void cancel() override { cancelled_.store(true); }
+
+  void load(Holonight::HnIconImageProvider& renderer, const QString& id, QSize size) {
+    if (!cancelled_.load()) {
+      image_ = renderer.requestImage(id, nullptr, size);
+    }
+    // Qt owns the response until finished(), including after cancellation.
+    Q_EMIT finished();
+  }
+
+  QQuickTextureFactory* textureFactory() const override { return QQuickTextureFactory::textureFactoryForImage(image_); }
+
+  QString errorString() const override { return image_.isNull() ? QStringLiteral("Icon unavailable") : QString{}; }
+
+ private:
+  std::atomic_bool cancelled_{false};
+  QImage image_;
+};
+
+class DeferredIconProvider final : public QQuickAsyncImageProvider {
+ public:
+  explicit DeferredIconProvider(HnIconProvider* owner) {
+    connect(renderer_.get(), &Holonight::HnIconImageProvider::resolved, owner, &HnIconProvider::resolved,
+            Qt::QueuedConnection);
+  }
+
+  QQuickImageResponse* requestImageResponse(const QString& id, const QSize& size) override {
+    auto* response = new IconResponse;
+    QThreadPool::globalInstance()->start(
+        [response, renderer = renderer_, id, size] { response->load(*renderer, id, size); });
+    return response;
+  }
+
+ private:
+  // Only the renderer survives outstanding requests. No engine or QML item
+  // is captured by the job, and the signal connection expires with its owner.
+  std::shared_ptr<Holonight::HnIconImageProvider> renderer_{new Holonight::HnIconImageProvider,
+                                                            [](QObject* object) { object->deleteLater(); }};
+};
 
 [[nodiscard]] QString colorString(const QColor& color) { return color.name(QColor::HexArgb); }
 
@@ -40,6 +87,7 @@ HnIconProvider::HnIconProvider(QObject* parent) : QObject{parent} {
   connect(timer, &QTimer::timeout, this,
           [this, context = IconThemeContext::current(), revision = Holonight::artworkRevision()] mutable {
             const auto next = IconThemeContext::current();
+            Holonight::requestArtworkRefresh();
             const auto artwork = Holonight::artworkRevision();
             if (next != context || artwork != revision) {
               context = next;
@@ -76,13 +124,20 @@ void HnIconProvider::ensureProviderRegistered() {
   auto* provider = new Holonight::HnIconImageProvider{};
   connect(provider, &Holonight::HnIconImageProvider::resolved, this, &HnIconProvider::resolved, Qt::QueuedConnection);
   engine->addImageProvider(QStringLiteral("hnicons"), provider);
+  engine->addImageProvider(QStringLiteral("hndeferredicons"), new DeferredIconProvider(this));
   engine->setProperty(kProviderRegistrationProperty, true);
+}
+
+bool HnIconProvider::asynchronousByDefault() {
+  const auto* app = QCoreApplication::instance();
+  return app && app->property("holonightDeferredIcons").toBool();
 }
 
 QString HnIconProvider::sourceUrl(const QUrl& source, int size, const QColor& color, const QColor& highlight,
                                   const QColor& positive, const QColor& neutral, const QColor& negative,
                                   int palette_revision, bool semantic) {
-  return buildSourceUrl(source, size, 1.0, color, highlight, positive, neutral, negative, palette_revision, semantic);
+  return buildSourceUrl(source, size, 1.0, color, highlight, positive, neutral, negative, palette_revision, semantic,
+                        asynchronousByDefault());
 }
 
 QString HnIconProvider::buildSourceUrl(const QUrl& source, int size, qreal dpr, const QColor& color,
@@ -140,8 +195,9 @@ QString HnIconProvider::buildSourceUrl(const QUrl& source, int size, qreal dpr, 
   query.addQueryItem(QStringLiteral("negative"), colorString(negative));
   query.addQueryItem(QStringLiteral("palette"), paletteHash(highlight, positive, neutral, negative));
   query.addQueryItem(QStringLiteral("revision"), QString::number((std::max)(palette_revision, 0)));
-  return QStringLiteral("image://hnicons/%1?%2")
-      .arg(QString::fromLatin1(QUrl::toPercentEncoding(source_string)), query.toString(QUrl::FullyEncoded));
+  const auto provider = asynchronous ? QStringLiteral("hndeferredicons") : QStringLiteral("hnicons");
+  return QStringLiteral("image://%1/%2?%3")
+      .arg(provider, QString::fromLatin1(QUrl::toPercentEncoding(source_string)), query.toString(QUrl::FullyEncoded));
 }
 
 QString HnIconProvider::sourceUrlWithOptions(const QUrl& source, int size, const QVariantMap& options) {

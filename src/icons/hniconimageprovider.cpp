@@ -10,8 +10,12 @@
 #include <QMutexLocker>
 #include <QPainter>
 #include <QSvgRenderer>
+#include <QThread>
 #include <QUrl>
 #include <QUrlQuery>
+
+#include <future>
+#include <mutex>
 
 namespace Holonight {
 namespace {
@@ -56,6 +60,50 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
     }
     return {};
   }
+  QString matched;
+  QImage image;
+  const auto request = query.queryItemValue(QStringLiteral("request"));
+  if (!request.isEmpty() && !QThread::isMainThread()) {
+    // Share the whole operation across engines, including misses. The URL
+    // contains the generation, ordered candidates, roots, DPR and palette.
+    auto inputs = query;
+    inputs.removeAllQueryItems(QStringLiteral("request"));
+    const QStringList key{encoded_source, inputs.toString(QUrl::FullyEncoded), QString::number(logical_size.width()),
+                          QString::number(logical_size.height()), QString::number(artworkRevision())};
+    using Result = std::pair<QImage, QString>;
+    static std::mutex mutex;
+    static QHash<QStringList, std::shared_future<Result>> pending;
+    std::promise<Result> producer;
+    std::shared_future<Result> existing;
+    {
+      const std::scoped_lock lock{mutex};
+      existing = pending.value(key);
+      if (!existing.valid()) {
+        pending.insert(key, producer.get_future().share());
+      }
+    }
+    if (existing.valid()) {
+      std::tie(image, matched) = existing.get();
+    } else {
+      image = render(query, source, logical_size, matched);
+      producer.set_value({image, matched});
+      const std::scoped_lock lock{mutex};
+      pending.remove(key);
+    }
+  } else {
+    image = render(query, source, logical_size, matched);
+  }
+  if (size != nullptr) {
+    *size = image.isNull() ? QSize{} : image.size();
+  }
+  if (!request.isEmpty() && !image.isNull()) {
+    Q_EMIT resolved(request, matched);
+  }
+  return image;
+}
+
+QImage HnIconImageProvider::render(const QUrlQuery& query, const QString& source, const QSize& logical_size,
+                                   QString& matched) {
   const IconSemanticColors colors{
       .text = queryColor(query, QStringLiteral("color"), QColor{QStringLiteral("#ffffffff")}),
       .highlight = queryColor(query, QStringLiteral("highlight"), QColor{QStringLiteral("#ffffffff")}),
@@ -77,24 +125,15 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
                                : logical_size;
   const auto asset = resolveAsset(query, source, asset_size, extent, dpr);
   if (!asset.isValid()) {
-    if (size != nullptr) {
-      *size = {};
-    }
     return {};
   }
-  const auto request = query.queryItemValue(QStringLiteral("request"));
-  const auto completed = [&](const QImage& image) {
-    if (!request.isEmpty() && !image.isNull()) {
-      Q_EMIT resolved(request, asset.name);
-    }
-    return image;
-  };
+  matched = asset.name;
   const bool semantic = query.queryItemValue(QStringLiteral("semantic")) != QStringLiteral("0");
   const bool symbolic = asset.name.endsWith(QStringLiteral("-symbolic")) ||
                         (semantic && (source.contains(QLatin1Char('/')) || source.contains(QLatin1Char(':'))));
   const QString cache_key =
-      query.queryItemValue(QStringLiteral("revision")) + QLatin1Char('|') +
-      QString::number(static_cast<int>(colors.accent.isValid())) +
+      QString::number(QThread::isMainThread()) + QLatin1Char('|') + query.queryItemValue(QStringLiteral("revision")) +
+      QLatin1Char('|') + QString::number(static_cast<int>(colors.accent.isValid())) +
       QString::number(static_cast<int>(colors.background.isValid())) +
       QString::number(static_cast<int>(colors.highlightedText.isValid())) + QLatin1Char('|') +
       colors.accent.name(QColor::HexArgb) + QLatin1Char('|') + colors.background.name(QColor::HexArgb) +
@@ -109,16 +148,13 @@ QImage HnIconImageProvider::requestImage(const QString& identifier, QSize* size,
       QLatin1Char('|') + (semantic ? QLatin1Char('1') : QLatin1Char('0')) + QLatin1Char('|') +
       (symbolic ? QLatin1Char('1') : QLatin1Char('0'));
 
-  if (const QImage cached = beginRequest(cache_key, size); !cached.isNull()) {
-    return completed(cached);
+  if (const QImage cached = beginRequest(cache_key); !cached.isNull()) {
+    return cached;
   }
 
   const QImage image = IconRenderer::renderImage(asset.path, asset.bytes, logical_size, colors, semantic, symbolic);
-  if (size != nullptr) {
-    *size = image.size();
-  }
   finishRequest(cache_key, image);
-  return completed(image);
+  return image;
 }
 
 ResolvedIcon HnIconImageProvider::resolveAsset(const QUrlQuery& query, const QString& source, QSize asset_size,
@@ -152,14 +188,11 @@ ResolvedIcon HnIconImageProvider::resolveAsset(const QUrlQuery& query, const QSt
   return source.contains(QLatin1Char('/')) ? sourceAsset(source) : IconThemeResolver::resolve(source, asset_size, dpr);
 }
 
-QImage HnIconImageProvider::beginRequest(const QString& cache_key, QSize* size) {
+QImage HnIconImageProvider::beginRequest(const QString& cache_key) {
   QMutexLocker locker = QMutexLocker{&mutex_};
   while (true) {
     const auto cached = cache_.constFind(cache_key);
     if (cached != cache_.constEnd()) {
-      if (size != nullptr) {
-        *size = cached->size();
-      }
       return *cached;
     }
     if (!in_flight_.contains(cache_key)) {

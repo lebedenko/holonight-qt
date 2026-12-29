@@ -1240,3 +1240,42 @@ TEST(IconThemeResolver, CandidatesPreserveSpecificityAndSkipUnrenderableArtwork)
     EXPECT_EQ(lookup(name).name, name);
   }
 }
+
+TEST(HnIconImageProvider, ConcurrentDeferredMissesObserveNewHigherPriorityArtwork) {
+  QTemporaryDir directory;
+  ASSERT_TRUE(directory.isValid());
+  ASSERT_TRUE(QDir(directory.path()).mkpath("fixture/24"));
+  writeFile(directory.filePath("fixture/index.theme"), "[Icon Theme]\nDirectories=24\n[24]\nSize=24\nType=Fixed\n");
+  const QString input = QStringLiteral("candidates?deferred=0&theme=fixture&root=%1&candidate=first&candidate=second"
+                                      "&semantic=0&size=24&dpr=1.5&request=")
+                            .arg(directory.path());
+  auto batch = [&](const QString& expected) {
+    std::barrier start{5};
+    std::vector<std::jthread> workers;
+    for (int i = 0; i < 4; ++i) {
+      workers.emplace_back([&, i] {
+        Holonight::HnIconImageProvider provider;
+        QString matched;
+        QObject::connect(&provider, &Holonight::HnIconImageProvider::resolved, &provider,
+                         [&](const QString& id, const QString& name) {
+                           EXPECT_EQ(id, QString::number(i));
+                           matched = name;
+                         });
+        start.arrive_and_wait();
+        const auto image = provider.requestImage(input + QString::number(i), nullptr, {36, 36});
+        EXPECT_EQ(image.isNull(), expected.isEmpty());
+        EXPECT_EQ(matched, expected);
+      });
+    }
+    start.arrive_and_wait();
+    Holonight::requestArtworkRefresh();
+    const auto before = Holonight::artworkRevision();
+    workers.clear();
+    EXPECT_GE(Holonight::artworkRevision(), before);
+  };
+  batch({});
+  writeFile(directory.filePath("fixture/24/second.svg"), kSemanticSvg);
+  batch("second");
+  writeFile(directory.filePath("fixture/24/first.svg"), kSemanticSvg);
+  batch("first");
+}

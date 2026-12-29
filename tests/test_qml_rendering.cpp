@@ -23,6 +23,7 @@ TEST_F(QmlSmoke, HnIcon_LoadsWithCompatibleApi) {
   ASSERT_EQ(comp.status(), QQmlComponent::Ready) << comp.errorString().toStdString();
   std::unique_ptr<QObject> object{comp.create()};
   ASSERT_NE(object, nullptr);
+  EXPECT_FALSE(object->property("asynchronous").toBool());
   EXPECT_EQ(object->property("size").toInt(), 32);
   EXPECT_EQ(object->property("iconState").toInt(), 3);
   EXPECT_EQ(object->property("resolvedColor").value<QColor>(), QColor(QStringLiteral("#123456")));
@@ -716,6 +717,30 @@ Type=Fixed
   write("24x24@2/revision-test-icon.svg", standard);
   ASSERT_TRUE(QMetaObject::invokeMethod(object.get(), "scaledUrl", qReturnArg(url)));
   EXPECT_EQ(revision(url), hash(standard));
+}
+
+TEST_F(QmlSmoke, DeferredIconDefaultIsOptInAndAllowsExplicitOverride) {
+  const auto previous = qApp->property("holonightDeferredIcons");
+  const auto restore = qScopeGuard([&] { qApp->setProperty("holonightDeferredIcons", previous); });
+  qApp->setProperty("holonightDeferredIcons", true);
+  QQmlComponent component{&engine_};
+  component.setData(R"(
+    import QtQuick
+    import Holonight.Core
+    HnIcon { names: ["missing-first", "missing-second"] }
+  )",
+                    QUrl{});
+  ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+  const std::unique_ptr<QObject> icon(component.create());
+  ASSERT_TRUE(icon);
+  EXPECT_TRUE(icon->property("asynchronous").toBool());
+  const auto url = icon->property("_renderSource").toUrl();
+  EXPECT_EQ(url.host(), "hndeferredicons");
+  EXPECT_FALSE(QUrlQuery(url).hasQueryItem("resolvedAsset"));
+  ASSERT_TRUE(icon->setProperty("visible", false));
+  EXPECT_TRUE(icon->property("_renderSource").toUrl().isEmpty());
+  ASSERT_TRUE(icon->setProperty("asynchronous", false));
+  EXPECT_EQ(icon->property("_renderSource").toUrl().host(), "hnicons");
 }
 
 TEST_F(QmlSmoke, DeferredIconUsesCurrentRequestAfterVisibilityAndPaletteChanges) {
