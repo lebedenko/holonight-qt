@@ -10,14 +10,16 @@
 #include <QCoreApplication>
 #include <QDebug>
 #include <QEvent>
+#include <QFutureWatcher>
 #include <QIcon>
+#include <QPromise>
 #include <QQmlEngine>
+#include <QThread>
 #include <QThreadPool>
 #include <QTimer>
 #include <QUrlQuery>
 
 #include <algorithm>
-#include <atomic>
 #include <memory>
 
 namespace {
@@ -29,22 +31,36 @@ constexpr int kMaximumIconExtent = 1024;
 // immediately so retiring a surface never joins a filesystem search.
 class IconResponse final : public QQuickImageResponse {
  public:
-  void cancel() override { cancelled_.store(true); }
-
-  void load(Holonight::HnIconImageProvider& renderer, const QString& id, QSize size) {
-    if (!cancelled_.load()) {
-      image_ = renderer.requestImage(id, nullptr, size);
-    }
-    // Qt owns the response until finished(), including after cancellation.
-    Q_EMIT finished();
+  IconResponse(std::shared_ptr<Holonight::HnIconImageProvider> renderer, const QString& id, QSize size) {
+    // Publish only after the reader has registered the response. If the reader
+    // exits first, the worker can finish without touching a retired response.
+    connect(QThread::currentThread(), &QThread::finished, this, &QObject::deleteLater);
+    connect(&watcher_, &QFutureWatcher<QImage>::finished, this, [this] {
+      if (!watcher_.isCanceled()) {
+        image_ = watcher_.result();
+      }
+      Q_EMIT finished();
+    });
+    QPromise<QImage> promise;
+    promise.start();
+    watcher_.setFuture(promise.future());
+    QThreadPool::globalInstance()->start(
+        [promise = std::move(promise), renderer = std::move(renderer), id, size]() mutable {
+          if (!promise.isCanceled()) {
+            promise.addResult(renderer->requestImage(id, nullptr, size));
+          }
+          promise.finish();
+        });
   }
+
+  void cancel() override { watcher_.cancel(); }
 
   QQuickTextureFactory* textureFactory() const override { return QQuickTextureFactory::textureFactoryForImage(image_); }
 
   QString errorString() const override { return image_.isNull() ? QStringLiteral("Icon unavailable") : QString{}; }
 
  private:
-  std::atomic_bool cancelled_{false};
+  QFutureWatcher<QImage> watcher_;
   QImage image_;
 };
 
@@ -56,10 +72,7 @@ class DeferredIconProvider final : public QQuickAsyncImageProvider {
   }
 
   QQuickImageResponse* requestImageResponse(const QString& id, const QSize& size) override {
-    auto* response = new IconResponse;
-    QThreadPool::globalInstance()->start(
-        [response, renderer = renderer_, id, size] { response->load(*renderer, id, size); });
-    return response;
+    return new IconResponse(renderer_, id, size);
   }
 
  private:

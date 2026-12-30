@@ -3,6 +3,10 @@
 
 #include "qml_smoke_support.h"
 
+#include <QPointer>
+#include <QQuickAsyncImageProvider>
+#include <QThread>
+#include <QThreadPool>
 #include <QTimer>
 
 using namespace SmokeSupport;
@@ -741,6 +745,44 @@ TEST_F(QmlSmoke, DeferredIconDefaultIsOptInAndAllowsExplicitOverride) {
   EXPECT_TRUE(icon->property("_renderSource").toUrl().isEmpty());
   ASSERT_TRUE(icon->setProperty("asynchronous", false));
   EXPECT_EQ(icon->property("_renderSource").toUrl().host(), "hnicons");
+}
+
+TEST_F(QmlSmoke, DeferredIconCompletesOnReaderEvenAfterCancellation) {
+  QQmlComponent component{&engine_};
+  component.setData(R"(
+    import Holonight.Core
+    HnIcon { asynchronous: true; names: ["missing-test-icon"] }
+  )",
+                    QUrl{});
+  ASSERT_TRUE(component.isReady()) << component.errorString().toStdString();
+  const std::unique_ptr<QObject> icon{component.create()};
+  ASSERT_TRUE(icon);
+  auto* provider = static_cast<QQuickAsyncImageProvider*>(engine_.imageProvider("hndeferredicons"));
+  ASSERT_NE(provider, nullptr);
+  const auto id = QStringLiteral("missing-test-icon?request=1");
+  for (bool cancel : {false, true}) {
+    std::unique_ptr<QQuickImageResponse> response{provider->requestImageResponse(id, {24, 24})};
+    QSignalSpy finished(response.get(), &QQuickImageResponse::finished);
+    if (cancel) {
+      response->cancel();
+    }
+    // Model a reader still registering its response while the worker finishes.
+    ASSERT_TRUE(QThreadPool::globalInstance()->waitForDone(5000));
+    EXPECT_TRUE(finished.isEmpty());
+    EXPECT_TRUE(QTest::qWaitFor([&] { return !finished.isEmpty(); }));
+    EXPECT_EQ(finished.size(), 1);
+  }
+
+  // Simulate a retiring engine whose reader exits before processing the completion.
+  QPointer<QQuickImageResponse> pending;
+  const std::unique_ptr<QThread> reader{QThread::create([&] {
+    pending = provider->requestImageResponse(id, {24, 24});
+    pending->cancel();
+  })};
+  reader->start();
+  ASSERT_TRUE(reader->wait(5000));
+  EXPECT_TRUE(pending.isNull());
+  EXPECT_TRUE(QThreadPool::globalInstance()->waitForDone(5000));
 }
 
 TEST_F(QmlSmoke, DeferredIconUsesCurrentRequestAfterVisibilityAndPaletteChanges) {

@@ -66,7 +66,12 @@ defaults. An explicit property assignment on a control takes precedence.
 
 The `hndeferredicons` provider returns a cancellable response immediately.
 Qt's global pool resolves, hashes and renders into a QImage. Jobs own their
-inputs and renderer while a surface retires. Concurrent requests share a
+inputs, renderer and promise while a surface retires. A future watcher
+publishes the result on the reader thread after response registration.
+Cancellation still delivers one completion. If the reader exits before
+delivery, it retires the response and the job can finish independently.
+Exercise both cases in `DeferredIconCompletesOnReaderEvenAfterCancellation`.
+Concurrent requests share a
 result by context, generation, ordered names, dimensions, DPR and rendering
 inputs. Request IDs remain per consumer. Exercise concurrent misses, live
 replacement, theme changes, hidden items and engine destruction during a
