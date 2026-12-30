@@ -110,6 +110,10 @@ set_target_properties(holonight_core_qml PROPERTIES
     AUTOMOC ON
 )
 
+if(TARGET HolonightSearch::Search)
+    target_link_libraries(holonight_core_qml PRIVATE HolonightSearch::Search)
+    target_compile_definitions(holonight_core_qml PRIVATE HOLONIGHT_COMMAND_SEARCH)
+endif()
 target_link_libraries(holonight_core_qml PRIVATE
     holonight_appearance_runtime
     holonight_metrics

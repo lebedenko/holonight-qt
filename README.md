@@ -76,6 +76,10 @@ WCAG AA contrast (4.5:1) is enforced by the test suite for text and selection pa
 
 ## Build from source
 
+When CMake finds HolonightSearch, command palettes match unordered terms across
+titles, aliases, keywords, categories and command IDs. Exact aliases and titles
+retain priority. The coordinated build supplies this optional provider.
+
 ```bash
 cmake -B build/dev -G Ninja -DCMAKE_BUILD_TYPE=Release
 cmake --build build/dev -j$(nproc)

@@ -38,6 +38,7 @@ install(FILES "${CMAKE_CURRENT_BINARY_DIR}/holonight-qt.qt-build"
 
 find_package(Qt6 ${Qt6_VERSION} EXACT REQUIRED COMPONENTS GuiPrivate)
 find_package(HoloNightConfig CONFIG REQUIRED)
+find_package(HolonightSearch CONFIG QUIET)
 
 get_target_property(HOLONIGHT_CONFIG_RUNTIME_LIBRARY HoloNight::Config IMPORTED_LOCATION_DEBUG)
 if(NOT HOLONIGHT_CONFIG_RUNTIME_LIBRARY)

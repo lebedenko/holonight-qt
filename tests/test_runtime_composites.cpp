@@ -607,6 +607,12 @@ Item {
   EXPECT_EQ(root->property("invoked").toString(), "close");
   model->setProperty("query", "qlk");
   EXPECT_EQ(current(), "first");
+#ifdef HOLONIGHT_COMMAND_SEARCH
+  model->setProperty("query", "look quick");
+  EXPECT_EQ(current(), "first");
+  model->setProperty("query", "preview qlk");
+  EXPECT_EQ(current(), "first");
+#endif
   model->setProperty("query", "PREVIEW");
   EXPECT_EQ(current(), "first");
   model->setProperty("query", "é");

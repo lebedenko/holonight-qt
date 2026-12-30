@@ -3,6 +3,9 @@
 #include "hncommand.h"
 
 #include <algorithm>
+#ifdef HOLONIGHT_COMMAND_SEARCH
+#include <holonight/search/index.h>
+#endif
 
 namespace {
 constexpr int CommandId = Qt::UserRole + 1;
@@ -13,6 +16,37 @@ constexpr int Shortcut = Qt::UserRole + 5;
 constexpr int Available = Qt::UserRole + 6;
 constexpr int Positions = Qt::UserRole + 7;
 constexpr int Keywords = Qt::UserRole + 8;
+#ifdef HOLONIGHT_COMMAND_SEARCH
+QHash<QString, HolonightSearch::Result> commandMatches(const QList<HnCommand*>& catalog, const QString& query) {
+  if (query.isEmpty()) {
+    return {};
+  }
+  QVector<HolonightSearch::Record> records;
+  for (const auto* command : catalog) {
+    if (!command->visible()) {
+      continue;
+    }
+    HolonightSearch::Record record{
+        command->commandId(),
+        {{"title", command->title(), 40}, {"category", command->category()}, {"id", command->commandId(), 5}}};
+    for (const auto& alias : command->aliases()) {
+      record.fields.append({"alias", alias, 25});
+    }
+    for (const auto& keyword : command->keywords()) {
+      record.fields.append({"keyword", keyword, 10});
+    }
+    records.append(std::move(record));
+  }
+  HolonightSearch::Index index;
+  index.replace("commands", std::move(records));
+  QHash<QString, HolonightSearch::Result> matches;
+  for (const auto& result : index.search(query.toLower(), {.limit = static_cast<int>(index.size())})) {
+    matches.insert(result.id, result);
+  }
+  return matches;
+}
+#endif
+
 int scoreCommand(const HnCommand& command, const QString& query, QList<int>& positions) {
   if (query.isEmpty()) {
     return 0;
@@ -116,12 +150,28 @@ void HnCommandModel::rebuild(bool preserve) {
   beginResetModel();
   rows_.clear();
   const QString term = query_.trimmed();
+#ifdef HOLONIGHT_COMMAND_SEARCH
+  const auto matches = commandMatches(catalog_, term);
+#endif
   for (auto* command : catalog_) {
     if (!command->visible()) {
       continue;
     }
     Row row{.command = command, .score = 0, .positions = {}};
     row.score = scoreCommand(*command, term, row.positions);
+#ifdef HOLONIGHT_COMMAND_SEARCH
+    const auto hit = matches.constFind(command->commandId());
+    if (hit != matches.cend() && row.score < 3000) {
+      row.score = 2000 + std::clamp(hit->score, -999, 999);
+      row.positions.clear();
+      for (const auto& highlight : hit->highlights) {
+        if (highlight.field == "title") {
+          row.positions = highlight.positions;
+          std::ranges::sort(row.positions);
+        }
+      }
+    }
+#endif
     if (row.score >= 0) {
       rows_.append(row);
     }

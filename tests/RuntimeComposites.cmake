@@ -13,6 +13,9 @@ target_link_libraries(holonight_runtime_composite_tests PRIVATE
     holonight_theme holonight_theme_catalog holonight_palette holonight_metrics
     Qt6::Qml Qt6::QmlPrivate Qt6::Quick Qt6::QuickPrivate Qt6::QuickControls2 Qt6::QuickTemplates2Private
     Qt6::Widgets Qt6::Test GTest::gtest HoloNight::Config)
+if(TARGET HolonightSearch::Search)
+  target_compile_definitions(holonight_runtime_composite_tests PRIVATE HOLONIGHT_COMMAND_SEARCH)
+endif()
 add_dependencies(holonight_runtime_composite_tests holonight_qml holonight_controls_qml)
 set(composite_filter "SharedRendering.*:InputInteraction*.*:Controls/DropdownInteraction.*:Wrappers/FormFocus.*:RuntimeComposites.*:QmlSmoke.Controls_*:Variants/ComboBoxGeometry.*")
 foreach(style IN ITEMS Holonight Fusion)
