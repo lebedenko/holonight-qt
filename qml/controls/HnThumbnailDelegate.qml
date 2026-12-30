@@ -22,6 +22,7 @@ HnSelectableDelegate {
     // Grid current-item focus is independent of explicit application selection.
     readonly property bool explicitlySelected: checked || highlighted
     currentItemSelects: false
+    focusGlow: true
     solidSelection: false
     selectionStyle: HnSelectableDelegate.Outline
     Accessible.name: caption

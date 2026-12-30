@@ -26,6 +26,9 @@ HnSelectableDelegate {
     readonly property alias leadingItem: leadingLoader.item
     readonly property alias trailingItem: trailingLoader.item
 
+    topPadding: resolvedSizeRole === HnControlSize.Compact ? semanticSpacing : padding
+    bottomPadding: topPadding
+
     Accessible.name: root.title
     Accessible.description: root.subtitle
 
@@ -68,7 +71,8 @@ HnSelectableDelegate {
             rawText: root.metadata
             color: root.secondaryForeground
             visible: text.length > 0
-            Layout.alignment: Qt.AlignTop
+            Layout.alignment: root.resolvedSizeRole === HnControlSize.Compact && !root.subtitle.length
+                              ? Qt.AlignVCenter : Qt.AlignTop
         }
         Loader {
             id: trailingLoader
@@ -79,11 +83,12 @@ HnSelectableDelegate {
     }
 
     Rectangle {
+        objectName: "hnListDelegateDivider"
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         height: root.dividerVisible ? HnMetrics.separatorWidth : 0
-        color: HoloniightPalette.borderSubtle
+        color: HoloniightPalette.borderPassive
         visible: root.dividerVisible
         Accessible.ignored: true
     }

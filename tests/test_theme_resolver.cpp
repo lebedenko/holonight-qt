@@ -130,21 +130,21 @@ TEST(ThemeResolver, AccentBlueOverridesCorrectSlots) {
   const Holonight::ColorTokens tok =
       Holonight::ThemeResolver::resolve(makeConfig(Holonight::ColorMode::Dark, QStringLiteral("blue")));
 
-  expectDerivedAccent(tok, QColor{QStringLiteral("#5EA2FF")});
+  expectDerivedAccent(tok, QColor{QStringLiteral("#3A81F2")});
 }
 
 TEST(ThemeResolver, AccentVioletOverridesCorrectSlots) {
   const Holonight::ColorTokens tok =
       Holonight::ThemeResolver::resolve(makeConfig(Holonight::ColorMode::Dark, QStringLiteral("violet")));
 
-  expectDerivedAccent(tok, QColor{QStringLiteral("#9A8CFF")});
+  expectDerivedAccent(tok, QColor{QStringLiteral("#8A73FF")});
 }
 
 TEST(ThemeResolver, AccentYellowOverridesCorrectSlots) {
   const Holonight::ColorTokens tok =
       Holonight::ThemeResolver::resolve(makeConfig(Holonight::ColorMode::Dark, QStringLiteral("yellow")));
 
-  expectDerivedAccent(tok, QColor{QStringLiteral("#F2C46B")});
+  expectDerivedAccent(tok, QColor{QStringLiteral("#F8B83B")});
 }
 
 TEST(ThemeResolver, CatppuccinAccentCyanUsesSchemeNativeColors) {

@@ -27,8 +27,8 @@ with alpha first. In palette definitions, use `colorWithAlpha(tok.borderFocus, 0
 | `surfaceElevated` | `#18212D` | Cards, alternate rows, elevated content groups | Primary actions |
 | `surfaceRaised` | `#1E2836` | Buttons, toolbars, panels, menus, popovers | Page background |
 | `surfaceHover` | `#253243` | Opaque hover fill where an overlay is unsuitable | Selected or focused state |
-| `surfaceSelected` | `#5EA2FF`, alpha `0x24` | Quiet card and thumbnail selection | Filled primary actions |
-| `surfaceSelectedHover` | `#5EA2FF`, alpha `0x33` | Hovered state for a quiet selected surface | Unselected hover state |
+| `surfaceSelected` | `#3A81F2`, alpha `0x24` | Quiet card and thumbnail selection | Filled primary actions |
+| `surfaceSelectedHover` | `#3A81F2`, alpha `0x33` | Hovered state for a quiet selected surface | Unselected hover state |
 | `surfaceInverse` | `#F3F6FA` | Tooltips and deliberately inverse surfaces | General light panels |
 
 ### Text and content
@@ -40,15 +40,15 @@ with alpha first. In palette definitions, use `colorWithAlpha(tok.borderFocus, 0
 | `textMuted` | `#8D99AD` | Placeholder text and inactive but still meaningful content |
 | `textDisabled` | `#5B6678` | Unavailable actions and disabled fields |
 | `textInverse` | `#0F141C` | Text and icons on `surfaceInverse` |
-| `textAccent` | `#5EA2FF` | Accent-colored headings, labels, and monochrome icons |
+| `textAccent` | `#3A81F2` | Accent-colored headings, labels, and monochrome icons |
 
 ### Primary action and selection
 
 | Token | Default | Use for |
 | --- | --- | --- |
-| `primary` | `#5EA2FF` | Selection fill, active selection border, links, primary action fill |
-| `primaryHover` | `#77B2FF` | Hovered primary action |
-| `primaryPressed` | `#438CEB` | Pressed primary action |
+| `primary` | `#3A81F2` | Selection fill, active selection border, links, primary action fill |
+| `primaryHover` | `#4289FB` | Hovered primary action |
+| `primaryPressed` | `#4D92FF` | Pressed primary action |
 | `onPrimary` | `#081018` | Text and icons placed on a primary fill |
 
 Text selection in TextField, TextArea, SpinBox, HnSearchField, and HnTextArea uses the opaque
@@ -68,17 +68,17 @@ Bind custom slot text to the row’s `contentForeground` or `secondaryForeground
 | `borderStrong` | `#53677F` | High-emphasis neutral boundaries |
 | `borderHover` | `#56D7FF`, alpha `0x55` | Hover border overlay |
 | `borderFocus` | `#56D7FF` | Keyboard focus border |
-| `borderActive` | `#5EA2FF` | Current, selected, or active border |
-| `borderUrgent` | `#FF718C` | Invalid, destructive, critical, or urgent border |
-| `selectionIndicator` | `#5EA2FF` | High-emphasis selected edge, outline, or check indicator |
+| `borderActive` | `#3A81F2` | Current, selected, or active border |
+| `borderUrgent` | `#FF526F` | Invalid, destructive, critical, or urgent border |
+| `selectionIndicator` | `#3A81F2` | High-emphasis selected edge, outline, or check indicator |
 
 ### Overlays and effects
 
 | Token | Default | Alpha | Use for |
 | --- | --- | ---: | --- |
 | `glowCyanSoft` | `#56D7FF` | `0x33` (20%) | Subtle cyan glow |
-| `glowBlueSoft` | `#5EA2FF` | `0x30` (19%) | Subtle primary-blue glow |
-| `glowVioletSoft` | `#9A8CFF` | `0x30` (19%) | Subtle special/tertiary glow |
+| `glowBlueSoft` | `#3A81F2` | `0x30` (19%) | Subtle primary-blue glow |
+| `glowVioletSoft` | `#8A73FF` | `0x30` (19%) | Subtle special/tertiary glow |
 | `scrim` | `#000000` | `0x88` (53%) | Blocking modal backdrop |
 | `glassTint` | `#18212D` | `0xD8` (85%) | Translucent glass surface tint |
 | `hoverOverlay` | `#56D7FF` | `0x12` (7%) | Hover layer over the current surface |
@@ -91,14 +91,15 @@ Bind custom slot text to the row’s `contentForeground` or `secondaryForeground
 
 | Token | Default | Use for |
 | --- | --- | --- |
-| `error` | `#FF718C` | Error messages, destructive actions, failed status |
-| `warning` | `#F2C46B` | Caution and warning status |
-| `success` | `#79D97F` | Completion, confirmation, healthy status |
+| `error` | `#FF526F` | Error messages, destructive actions, failed status |
+| `warning` | `#F8B83B` | Caution and warning status |
+| `success` | `#50D66A` | Completion, confirmation, healthy status |
 | `onError` | `#081018` | Text/icons on a filled error surface |
 | `accentCyan` | `#56D7FF` | General neon/cyan accent |
-| `accentBlue` | `#5EA2FF` | Secondary blue accent; equal to `primary` in the default scheme |
-| `accentViolet` | `#9A8CFF` | Special, tertiary, or workspace distinction |
-| `accentYellow` | `#F2C46B` | Warm attention accent; equal to `warning` in the default scheme |
+| `accentBlue` | `#3A81F2` | Secondary blue accent; equal to `primary` in the default scheme |
+| `accentViolet` | `#8A73FF` | Special, tertiary, or workspace distinction |
+| `brandForeground` | `#907FFF` | Brand text with at least 4.5:1 contrast on all four surfaces |
+| `accentYellow` | `#F8B83B` | Warm attention accent; equal to `warning` in the default scheme |
 
 ### Workspace fills
 
@@ -112,11 +113,11 @@ Bind custom slot text to the row’s `contentForeground` or `secondaryForeground
 | Token | Default | Token | Default |
 | --- | --- | --- | --- |
 | `ansiBlack` | `#1A222D` | `ansiBrightBlack` | `#4B5B70` |
-| `ansiRed` | `#F06A84` | `ansiBrightRed` | `#FF8CA0` |
-| `ansiGreen` | `#74D88B` | `ansiBrightGreen` | `#99F2A9` |
-| `ansiYellow` | `#EFC36B` | `ansiBrightYellow` | `#FFD98A` |
-| `ansiBlue` | `#5EA2FF` | `ansiBrightBlue` | `#82BAFF` |
-| `ansiMagenta` | `#A88CFF` | `ansiBrightMagenta` | `#C3AEFF` |
+| `ansiRed` | `#E94E6A` | `ansiBrightRed` | `#FF7790` |
+| `ansiGreen` | `#4AD572` | `ansiBrightGreen` | `#78F593` |
+| `ansiYellow` | `#F3B538` | `ansiBrightYellow` | `#FFD066` |
+| `ansiBlue` | `#3A81F2` | `ansiBrightBlue` | `#67A4FF` |
+| `ansiMagenta` | `#9671FF` | `ansiBrightMagenta` | `#B594FF` |
 | `ansiCyan` | `#56D7FF` | `ansiBrightCyan` | `#8EE8FF` |
 | `ansiWhite` | `#DCE6F2` | `ansiBrightWhite` | `#FFFFFF` |
 

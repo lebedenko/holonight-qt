@@ -101,7 +101,7 @@ ColorTokens holoNightDarkTokens() {
   tok.textDisabled = QColor{QStringLiteral("#5B6678")};
   tok.textInverse = QColor{QStringLiteral("#0F141C")};
 
-  tok.primary = QColor{QStringLiteral("#5EA2FF")};
+  tok.primary = QColor{QStringLiteral("#3A81F2")};
   tok.onPrimary = QColor{QStringLiteral("#081018")};
 
   tok.borderSubtle = QColor{QStringLiteral("#263241")};
@@ -109,14 +109,14 @@ ColorTokens holoNightDarkTokens() {
   tok.borderStrong = QColor{QStringLiteral("#53677F")};
   tok.borderFocus = QColor{QStringLiteral("#56D7FF")};
   tok.borderHover = colorWithAlpha(tok.borderFocus, 0x55);
-  tok.borderActive = QColor{QStringLiteral("#5EA2FF")};
-  tok.borderUrgent = QColor{QStringLiteral("#FF718C")};
+  tok.borderActive = QColor{QStringLiteral("#3A81F2")};
+  tok.borderUrgent = QColor{QStringLiteral("#FF526F")};
 
   tok.accentCyan = QColor{QStringLiteral("#56D7FF")};
-  tok.accentBlue = QColor{QStringLiteral("#5EA2FF")};
-  tok.accentViolet = QColor{QStringLiteral("#9A8CFF")};
-  tok.brandForeground = QColor{QStringLiteral("#9A8CFF")};
-  tok.accentYellow = QColor{QStringLiteral("#F2C46B")};
+  tok.accentBlue = QColor{QStringLiteral("#3A81F2")};
+  tok.accentViolet = QColor{QStringLiteral("#8A73FF")};
+  tok.brandForeground = QColor{QStringLiteral("#907FFF")};
+  tok.accentYellow = QColor{QStringLiteral("#F8B83B")};
 
   tok.glowCyanSoft = colorWithAlpha(tok.accentCyan, 0x33);
   tok.glowBlueSoft = colorWithAlpha(tok.accentBlue, 0x30);
@@ -129,28 +129,28 @@ ColorTokens holoNightDarkTokens() {
   tok.focusRing = QColor{QStringLiteral("#56D7FF")};
   tok.shadow = QColor{0x00, 0x00, 0x00};
 
-  tok.error = QColor{QStringLiteral("#FF718C")};
-  tok.warning = QColor{QStringLiteral("#F2C46B")};
-  tok.success = QColor{QStringLiteral("#79D97F")};
+  tok.error = QColor{QStringLiteral("#FF526F")};
+  tok.warning = QColor{QStringLiteral("#F8B83B")};
+  tok.success = QColor{QStringLiteral("#50D66A")};
   tok.onError = QColor{QStringLiteral("#081018")};
 
   tok.workspaceOccupied = QColor{QStringLiteral("#18212D")};
   tok.workspaceActive = QColor{QStringLiteral("#202B39")};
 
   tok.ansiBlack = QColor{QStringLiteral("#1A222D")};
-  tok.ansiRed = QColor{QStringLiteral("#F06A84")};
-  tok.ansiGreen = QColor{QStringLiteral("#74D88B")};
-  tok.ansiYellow = QColor{QStringLiteral("#EFC36B")};
-  tok.ansiBlue = QColor{QStringLiteral("#5EA2FF")};
-  tok.ansiMagenta = QColor{QStringLiteral("#A88CFF")};
+  tok.ansiRed = QColor{QStringLiteral("#E94E6A")};
+  tok.ansiGreen = QColor{QStringLiteral("#4AD572")};
+  tok.ansiYellow = QColor{QStringLiteral("#F3B538")};
+  tok.ansiBlue = QColor{QStringLiteral("#3A81F2")};
+  tok.ansiMagenta = QColor{QStringLiteral("#9671FF")};
   tok.ansiCyan = QColor{QStringLiteral("#56D7FF")};
   tok.ansiWhite = QColor{QStringLiteral("#DCE6F2")};
   tok.ansiBrightBlack = QColor{QStringLiteral("#4B5B70")};
-  tok.ansiBrightRed = QColor{QStringLiteral("#FF8CA0")};
-  tok.ansiBrightGreen = QColor{QStringLiteral("#99F2A9")};
-  tok.ansiBrightYellow = QColor{QStringLiteral("#FFD98A")};
-  tok.ansiBrightBlue = QColor{QStringLiteral("#82BAFF")};
-  tok.ansiBrightMagenta = QColor{QStringLiteral("#C3AEFF")};
+  tok.ansiBrightRed = QColor{QStringLiteral("#FF7790")};
+  tok.ansiBrightGreen = QColor{QStringLiteral("#78F593")};
+  tok.ansiBrightYellow = QColor{QStringLiteral("#FFD066")};
+  tok.ansiBrightBlue = QColor{QStringLiteral("#67A4FF")};
+  tok.ansiBrightMagenta = QColor{QStringLiteral("#B594FF")};
   tok.ansiBrightCyan = QColor{QStringLiteral("#8EE8FF")};
   tok.ansiBrightWhite = QColor{QStringLiteral("#FFFFFF")};
 

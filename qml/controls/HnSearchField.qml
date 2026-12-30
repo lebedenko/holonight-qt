@@ -31,6 +31,7 @@ C.TextField {
     property int sizeRole: HnControlSize.Normal
     property Component leadingContent
     property Component trailingContent
+    property string shortcutHint
 
     readonly property int resolvedSizeRole: HnMetrics.normalizedSizeRole(root.sizeRole)
     readonly property bool clearButtonVisible: clearButton.visible
@@ -98,7 +99,10 @@ C.TextField {
             anchors.centerIn: parent
             source: Qt.resolvedUrl("assets/search.svg")
             size: HnMetrics.iconSize(root.resolvedSizeRole)
-            iconState: root.enabled ? HnIcon.Muted : HnIcon.Disabled
+            mutedColor: root.frameColors.colors.textMuted
+            activeColor: accentColor
+            iconState: !root.enabled ? HnIcon.Disabled
+                       : root.activeFocus || root.length > 0 ? HnIcon.Active : HnIcon.Muted
             visible: !customLeadingLoader.active
         }
 
@@ -128,6 +132,17 @@ C.TextField {
             anchors.verticalCenter: parent.verticalCenter
             active: root.trailingContent !== null
             sourceComponent: root.trailingContent
+        }
+
+        HnLabel {
+            objectName: "hnSearchShortcutHint"
+            anchors.verticalCenter: parent.verticalCenter
+            visible: root.enabled && !root.readOnly && !root.clearButtonVisible
+                     && !customTrailingLoader.active && root.shortcutHint.length > 0
+            role: HnTypographyRole.Caption
+            rawText: root.shortcutHint
+            color: HoloniightPalette.textSecondary
+            Accessible.ignored: true
         }
 
         T.AbstractButton {

@@ -174,6 +174,13 @@ Controls.ScrollView {
                 HnLabel { role: HnTypographyRole.Title; rawText: "HnListDelegate" }
 
                 HnListDelegate {
+                    title: qsTr("Mountain lake.jpg")
+                    metadata: qsTr("8.4 MB")
+                    sizeRole: HnControlSize.Compact
+                    dividerVisible: true
+                    Layout.fillWidth: true
+                }
+                HnListDelegate {
                     title: qsTr("Descriptive list row")
                     subtitle: qsTr("Long secondary text wraps while metadata and trailing content remain optional.")
                     metadata: qsTr("Now")

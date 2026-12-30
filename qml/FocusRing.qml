@@ -10,6 +10,7 @@ Rectangle {
     property real outerStroke: 0
     property bool onFill: false
     property color edgeColor: HoloniightPalette.onPrimary
+    property bool glowEnabled: false
 
     objectName: "hnFocusRing"
     anchors.fill: parent
@@ -18,6 +19,26 @@ Rectangle {
     border.color: HoloniightPalette.borderFocus
     border.width: HnMetrics.focusBorderWidth
     Accessible.ignored: true
+
+    Repeater {
+        model: ring.glowEnabled && ring.visible ? 3 : 0
+
+        Rectangle {
+            required property int index
+            readonly property real outset: ring.anchors.margins + 2 * (index + 1)
+            anchors.fill: ring
+            anchors.margins: -outset
+            color: "transparent"
+            border.color: HoloniightPalette.focusRing
+            border.width: 2
+            opacity: (3 - index) / 15
+            topLeftRadius: ring.topLeftRadius + outset
+            topRightRadius: ring.topRightRadius + outset
+            bottomLeftRadius: ring.bottomLeftRadius + outset
+            bottomRightRadius: ring.bottomRightRadius + outset
+            Accessible.ignored: true
+        }
+    }
 
     Rectangle {
         visible: ring.onFill

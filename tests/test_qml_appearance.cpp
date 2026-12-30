@@ -385,7 +385,7 @@ TEST_F(QmlSmoke, HolonightTheme_ConfigPropertiesAreValid) {
   std::unique_ptr<QObject> object{comp.create()};
   ASSERT_NE(object, nullptr);
   EXPECT_EQ(object->property("appTitleSize").toInt(), 16);
-  EXPECT_EQ(object->property("brandForeground").value<QColor>(), QColor(QStringLiteral("#9A8CFF")));
+  EXPECT_EQ(object->property("brandForeground").value<QColor>(), QColor(QStringLiteral("#907FFF")));
 }
 
 TEST_F(QmlSmoke, HolonightTheme_ReloadUpdatesExistingLabelTypography) {

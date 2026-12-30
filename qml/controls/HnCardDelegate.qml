@@ -51,6 +51,7 @@ HnSelectableDelegate {
             border.color: root.selected ? HoloniightPalette.selectionIndicator : HoloniightPalette.borderPassive
             Impl.FocusRing {
                 visible: root.enabled && (root.visualFocus || root.keyboardCursor)
+                glowEnabled: true
                 outerStroke: root.selected ? HnMetrics.focusBorderWidth : 0
                 radius: Math.max(0, parent.radius - anchors.margins)
             }

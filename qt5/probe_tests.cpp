@@ -98,7 +98,7 @@ int main(int argc, char** argv) {
   expect(theme.themeHint(QPlatformTheme::SystemIconThemeName).toString() == QStringLiteral("holonight"),
          "platform theme exposes icon hint");
   expect(theme.font(QPlatformTheme::SystemFont)->pointSize() == 12, "platform theme exposes font hint");
-  expect(theme.palette()->color(QPalette::Highlight) == QColor(QStringLiteral("#5EA2FF")),
+  expect(theme.palette()->color(QPalette::Highlight) == QColor(QStringLiteral("#3A81F2")),
          "platform theme exposes semantic palette");
   return failureCount() == 0 ? 0 : 1;
 }

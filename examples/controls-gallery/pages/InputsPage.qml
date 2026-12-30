@@ -57,9 +57,17 @@ Controls.ScrollView {
                 }
 
                 HnSearchField {
+                    id: search
                     sizeRole: parent.modelData.role
                     placeholderText: qsTr("Search applications")
+                    shortcutHint: sizeRole === HnControlSize.Normal ? qsTr("Ctrl+F") : ""
                     Layout.fillWidth: true
+
+                    Shortcut {
+                        sequences: [StandardKey.Find]
+                        enabled: search.visible && search.shortcutHint.length > 0
+                        onActivated: search.forceActiveFocus(Qt.ShortcutFocusReason)
+                    }
                 }
             }
         }

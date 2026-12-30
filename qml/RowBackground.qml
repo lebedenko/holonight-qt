@@ -16,6 +16,7 @@ Rectangle {
     property bool solid: true
     property bool accentEdge: false
     property bool outline: false
+    property bool focusGlow: false
     property string namePrefix: "hnItemDelegate"
     readonly property bool paintedSelection: enabled && selected && (solid || !pressed)
     readonly property real semanticRadius: HnAppearance.roundedRadius(HnSurfaceRole.Control, width, height,
@@ -56,6 +57,7 @@ Rectangle {
     FocusRing {
         objectName: row.namePrefix + "Outline"
         visible: row.enabled && row.cursor
+        glowEnabled: row.focusGlow
         outerStroke: row.outline && row.paintedSelection ? HnMetrics.borderWidth : 0
         topLeftRadius: Math.max(0, row.topLeftRadius - anchors.margins)
         topRightRadius: Math.max(0, row.topRightRadius - anchors.margins)

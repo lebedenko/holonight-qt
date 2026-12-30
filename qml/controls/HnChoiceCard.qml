@@ -76,6 +76,7 @@ T.CheckDelegate {
             border.color: root.checked ? HoloniightPalette.selectionIndicator : HoloniightPalette.borderPassive
             Impl.FocusRing {
                 visible: root.enabled && root.visualFocus
+                glowEnabled: true
                 outerStroke: root.checked ? HnMetrics.focusBorderWidth : 0
                 radius: Math.max(0, parent.radius - anchors.margins)
             }

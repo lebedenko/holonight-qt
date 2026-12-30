@@ -58,9 +58,9 @@ Key HoloNight Dark defaults:
 | `textSecondary` | `#C5D0DE` | Secondary readable text |
 | `textMuted` | `#8D99AD` | Placeholder and inactive text |
 | `textDisabled` | `#5B6678` | Disabled UI text |
-| `primary` | `#5EA2FF` | Selection/link fill |
+| `primary` | `#3A81F2` | Selection/link fill |
 | `borderFocus` | `#56D7FF` | Keyboard focus only |
-| `borderActive` | `#5EA2FF` | Current, selected, or active border |
+| `borderActive` | `#3A81F2` | Current, selected, or active border |
 | `borderPassive` | `#36465A` | Passive frames and separators |
 
 The token model also includes semantic status colors, overlay/effect tokens, radius and metric tokens, workspace indicators, and ANSI terminal colors. See [`docs/theme-tokens.md`](docs/theme-tokens.md) for the full schema, deprecated alias mapping, Qt palette mapping, variant status, and future `config.toml` shape.

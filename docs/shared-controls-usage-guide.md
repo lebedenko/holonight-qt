@@ -102,8 +102,12 @@ includes matched workloads and a rendering matrix.
 
 ### Inputs and structure
 
-- `HnSearchField`: semantic sizes, leading/trailing slots, clear action, error,
-  read-only, and disabled states.
+- `HnSearchField`: the default icon uses the accent while focused or when the
+  field contains a query. Set `shortcutHint` to the application's shortcut
+  label, such as `qsTr("Ctrl+F")`. The application owns the binding. The hint
+  appears in an empty editable field and gives way to the clear action.
+  Custom leading and trailing content takes precedence over the corresponding
+  default icon or hint.
 - `HnIconComboBox`: model-backed combo box with optional icon roles. Its popup
   shows at most eight entries by default; set `maximumVisibleItems` to choose a
   different limit without replacing the popup. Both it and the HoloNight standard ComboBox compensate
@@ -131,9 +135,12 @@ includes matched workloads and a rendering matrix.
 - `HnNavigationDelegate`: `title`, `badgeText`, leading and trailing slots.
   Elided titles show the full value on hover by default; set
   `showTitleToolTipWhenElided: false` when another disclosure mechanism exists.
-- `HnListDelegate`: `title`, `subtitle`, `metadata`, leading/trailing slots, and
-  divider.
+- `HnListDelegate`: use `HnControlSize.Compact` for single-line files and
+  `HnControlSize.Normal` for two-line choices. Let the implicit height grow
+  with the text. Optional dividers use `borderPassive`.
 - `HnCardDelegate`: elevated title/subtitle/status card with two slots.
+  Cards, choice cards and thumbnails add a soft keyboard glow around the
+  focus ring. Leave six logical pixels around the target to avoid clipping.
 - `HnActionDelegate`: icon source, title, description, and optional chevron.
 - `HnSegmentedControl`: model, `textRole`, `valueRole`, `currentIndex`,
   read-only `currentValue`, and `activated(index, value)`.

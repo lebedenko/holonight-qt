@@ -20,6 +20,7 @@ T.ItemDelegate {
     property int selectionStyle: HnSelectableDelegate.Fill
     readonly property int resolvedSizeRole: HnMetrics.normalizedSizeRole(root.sizeRole)
     property bool keyboardCursor: false
+    property bool focusGlow: false
     property bool currentItemSelects: true
     readonly property bool selected: root.highlighted || root.checked || (root.currentItemSelects && root.ListView ? root.ListView.isCurrentItem : false)
     readonly property real semanticSpacing: HnMetrics.internalSpacing(root.resolvedSizeRole)
@@ -59,6 +60,7 @@ T.ItemDelegate {
         hovered: root.HnInputInteraction.hoverAllowed && root.hovered
         pressed: root.down
         cursor: root.visualFocus || root.keyboardCursor
+        focusGlow: root.focusGlow
         solid: root.solidSelection
         accentEdge: root.selectionStyle === HnSelectableDelegate.AccentEdge
         outline: root.selectionStyle === HnSelectableDelegate.Outline

@@ -407,7 +407,7 @@ TEST_F(QmlSmoke, Controls_SearchFieldClearActionRestoresFocusAndHonorsStates) {
       width: 320
       height: 120
       property alias field: field
-      HnSearchField { id: field; text: "query" }
+      HnSearchField { id: field; text: "query"; shortcutHint: "Ctrl+F" }
     }
   )",
                QUrl{});
@@ -417,19 +417,29 @@ TEST_F(QmlSmoke, Controls_SearchFieldClearActionRestoresFocusAndHonorsStates) {
   auto* field = window->property("field").value<QObject*>();
   auto* clearButton = field->findChild<QObject*>(QStringLiteral("hnSearchClearButton"));
   ASSERT_NE(clearButton, nullptr);
+  auto* hint = field->findChild<QObject*>(QStringLiteral("hnSearchShortcutHint"));
+  auto* icon = field->findChild<QObject*>(QStringLiteral("hnSearchDefaultIcon"));
+  ASSERT_NE(hint, nullptr);
+  ASSERT_NE(icon, nullptr);
+  EXPECT_FALSE(hint->property("visible").toBool());
+  EXPECT_EQ(icon->property("resolvedColor"), icon->property("accentColor"));
 
   ASSERT_TRUE(QMetaObject::invokeMethod(clearButton, "clicked", Qt::DirectConnection));
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   EXPECT_TRUE(field->property("text").toString().isEmpty());
   EXPECT_TRUE(field->property("activeFocus").toBool());
+  EXPECT_TRUE(hint->property("visible").toBool());
+  EXPECT_EQ(icon->property("resolvedColor"), icon->property("accentColor"));
 
   field->setProperty("text", QStringLiteral("read only"));
   field->setProperty("readOnly", true);
   EXPECT_FALSE(clearButton->property("visible").toBool());
+  EXPECT_FALSE(hint->property("visible").toBool());
   EXPECT_TRUE(field->property("hasError").isValid());
   field->setProperty("readOnly", false);
   field->setProperty("enabled", false);
   EXPECT_FALSE(clearButton->property("visible").toBool());
+  EXPECT_EQ(icon->property("resolvedColor"), icon->property("disabledColor"));
 }
 
 TEST_F(QmlSmoke, Controls_SearchFieldEscapeClearsThenPropagatesWhenEmpty) {
@@ -1381,6 +1391,42 @@ TEST_F(QmlSmoke, Controls_SharedSelectionTypesConstructAndOwnSlots) {
   EXPECT_EQ(list->property("trailingItem").value<QObject*>()->objectName(), QStringLiteral("listTrailing"));
   EXPECT_NE(root->property("card").value<QObject*>(), nullptr);
   EXPECT_NE(root->property("action").value<QObject*>(), nullptr);
+}
+
+TEST_F(QmlSmoke, Controls_CompactFileRowsUseSpacingAndPassiveDividers) {
+  QQmlComponent comp{&engine_};
+  comp.setData(R"(
+    import QtQuick
+    import Holonight.Core
+    import Holonight.Controls
+    Item {
+      property alias compact: compact
+      property alias normal: normal
+      HnListDelegate {
+        id: compact
+        title: "Mountain lake.jpg"
+        metadata: "8.4 MB"
+        sizeRole: HnControlSize.Compact
+        dividerVisible: true
+      }
+      HnListDelegate { id: normal; title: compact.title; metadata: compact.metadata }
+    }
+  )", QUrl{});
+  ASSERT_EQ(comp.status(), QQmlComponent::Ready) << comp.errorString().toStdString();
+  std::unique_ptr<QObject> root{comp.create()};
+  ASSERT_NE(root, nullptr);
+  QCoreApplication::processEvents();
+  auto* compact = root->property("compact").value<QObject*>();
+  auto* normal = root->property("normal").value<QObject*>();
+  ASSERT_NE(compact, nullptr);
+  ASSERT_NE(normal, nullptr);
+  EXPECT_LT(compact->property("implicitHeight").toReal(), normal->property("implicitHeight").toReal());
+  EXPECT_EQ(compact->property("topPadding"), compact->property("semanticSpacing"));
+  EXPECT_EQ(compact->property("bottomPadding"), compact->property("topPadding"));
+  EXPECT_EQ(normal->property("topPadding"), normal->property("padding"));
+  auto* divider = compact->findChild<QObject*>(QStringLiteral("hnListDelegateDivider"));
+  ASSERT_NE(divider, nullptr);
+  EXPECT_EQ(divider->property("color").value<QColor>(), canonicalDefaultTokens().borderPassive);
 }
 
 TEST_F(QmlSmoke, Controls_ListDelegateLeadingContentAlignmentPolicy) {
@@ -2523,6 +2569,13 @@ TEST_F(QmlSmoke, Controls_ThumbnailDoesNotSelectCurrentListItem) {
   QCoreApplication::processEvents();
   auto* item = root->property("currentItem").value<QObject*>();
   ASSERT_NE(item, nullptr);
+  EXPECT_FALSE(item->property("selected").toBool());
+  auto* ring = item->findChild<QObject*>(QStringLiteral("hnSelectableDelegateOutline"));
+  ASSERT_NE(ring, nullptr);
+  EXPECT_TRUE(ring->property("glowEnabled").toBool());
+  EXPECT_FALSE(ring->property("visible").toBool());
+  ASSERT_TRUE(item->setProperty("keyboardCursor", true));
+  EXPECT_TRUE(ring->property("visible").toBool());
   EXPECT_FALSE(item->property("selected").toBool());
   ASSERT_TRUE(item->setProperty("checked", true));
   EXPECT_TRUE(item->property("selected").toBool());

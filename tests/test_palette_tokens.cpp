@@ -10,7 +10,7 @@
 TEST(BrandForegroundTokens, EveryBuiltInSchemeMatchesDocumentedValue) {
   const std::array<std::pair<Holonight::ThemeSchemeKind, QColor>, 16> expected{
       {
-          {Holonight::ThemeSchemeKind::HoloNightDark, QColor{QStringLiteral("#9A8CFF")}},
+          {Holonight::ThemeSchemeKind::HoloNightDark, QColor{QStringLiteral("#907FFF")}},
           {Holonight::ThemeSchemeKind::HoloNightLight, QColor{QStringLiteral("#685BBD")}},
           {Holonight::ThemeSchemeKind::HoloNightMocha, QColor{QStringLiteral("#CBA6F7")}},
           {Holonight::ThemeSchemeKind::HoloNightLatte, QColor{QStringLiteral("#642AB0")}},
@@ -344,15 +344,20 @@ TEST(SchemeCatalog, HoloNightDarkMatchesDocumentedValues) {
   EXPECT_EQ(tok.textMuted, QColor(QStringLiteral("#8D99AD")));
   EXPECT_EQ(tok.textDisabled, QColor(QStringLiteral("#5B6678")));
   EXPECT_EQ(tok.textInverse, QColor(QStringLiteral("#0F141C")));
-  EXPECT_EQ(tok.primary, QColor(QStringLiteral("#5EA2FF")));
+  EXPECT_EQ(tok.primary, QColor(QStringLiteral("#3A81F2")));
+  EXPECT_EQ(tok.primaryHover, QColor(QStringLiteral("#4289FB")));
+  EXPECT_EQ(tok.primaryPressed, QColor(QStringLiteral("#4D92FF")));
+  EXPECT_EQ(tok.accentBlue, tok.primary);
+  EXPECT_EQ(tok.accentViolet, QColor(QStringLiteral("#8A73FF")));
+  EXPECT_EQ(tok.accentYellow, tok.warning);
   EXPECT_EQ(tok.onPrimary, QColor(QStringLiteral("#081018")));
   EXPECT_EQ(tok.borderSubtle, QColor(QStringLiteral("#263241")));
   EXPECT_EQ(tok.borderPassive, QColor(QStringLiteral("#36465A")));
   EXPECT_EQ(tok.borderStrong, QColor(QStringLiteral("#53677F")));
   EXPECT_EQ(tok.borderHover, QColor(86, 215, 255, 85));
   EXPECT_EQ(tok.glowCyanSoft, QColor(86, 215, 255, 51));
-  EXPECT_EQ(tok.glowBlueSoft, QColor(94, 162, 255, 48));
-  EXPECT_EQ(tok.glowVioletSoft, QColor(154, 140, 255, 48));
+  EXPECT_EQ(tok.glowBlueSoft, QColor(58, 129, 242, 48));
+  EXPECT_EQ(tok.glowVioletSoft, QColor(138, 115, 255, 48));
   EXPECT_EQ(tok.scrim, QColor(0, 0, 0, 136));
   EXPECT_EQ(tok.glassTint, QColor(24, 33, 45, 216));
   EXPECT_EQ(tok.hoverOverlay, QColor(86, 215, 255, 18));
@@ -363,12 +368,22 @@ TEST(SchemeCatalog, HoloNightDarkMatchesDocumentedValues) {
   EXPECT_LT(tok.borderHover.alpha(), 255);
   EXPECT_GT(tok.pressedOverlay.alpha(), tok.hoverOverlay.alpha());
   EXPECT_EQ(tok.borderFocus, QColor(QStringLiteral("#56D7FF")));
-  EXPECT_EQ(tok.borderActive, QColor(QStringLiteral("#5EA2FF")));
-  EXPECT_EQ(tok.borderUrgent, QColor(QStringLiteral("#FF718C")));
-  EXPECT_EQ(tok.success, QColor(QStringLiteral("#79D97F")));
-  EXPECT_EQ(tok.warning, QColor(QStringLiteral("#F2C46B")));
-  EXPECT_EQ(tok.error, QColor(QStringLiteral("#FF718C")));
+  EXPECT_EQ(tok.borderActive, QColor(QStringLiteral("#3A81F2")));
+  EXPECT_EQ(tok.borderUrgent, QColor(QStringLiteral("#FF526F")));
+  EXPECT_EQ(tok.success, QColor(QStringLiteral("#50D66A")));
+  EXPECT_EQ(tok.warning, QColor(QStringLiteral("#F8B83B")));
+  EXPECT_EQ(tok.error, QColor(QStringLiteral("#FF526F")));
   EXPECT_EQ(tok.ansiBlack, QColor(QStringLiteral("#1A222D")));
+  EXPECT_EQ(tok.ansiRed, QColor(QStringLiteral("#E94E6A")));
+  EXPECT_EQ(tok.ansiGreen, QColor(QStringLiteral("#4AD572")));
+  EXPECT_EQ(tok.ansiYellow, QColor(QStringLiteral("#F3B538")));
+  EXPECT_EQ(tok.ansiBlue, tok.primary);
+  EXPECT_EQ(tok.ansiMagenta, QColor(QStringLiteral("#9671FF")));
+  EXPECT_EQ(tok.ansiBrightRed, QColor(QStringLiteral("#FF7790")));
+  EXPECT_EQ(tok.ansiBrightGreen, QColor(QStringLiteral("#78F593")));
+  EXPECT_EQ(tok.ansiBrightYellow, QColor(QStringLiteral("#FFD066")));
+  EXPECT_EQ(tok.ansiBrightBlue, QColor(QStringLiteral("#67A4FF")));
+  EXPECT_EQ(tok.ansiBrightMagenta, QColor(QStringLiteral("#B594FF")));
   EXPECT_EQ(tok.ansiBrightWhite, QColor(QStringLiteral("#FFFFFF")));
 }
 

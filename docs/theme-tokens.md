@@ -41,6 +41,12 @@ for contrast or lightness limits. Reduce chroma at fixed hue to fit sRGB.
 Check contrast after rounding. Keep surface and elevation roles independent.
 Explicit Quick palette overrides retain their existing RGBA blending rules.
 
+HoloNight Dark uses `#3A81F2` for the default blue. Its hover and pressed
+fills are `#4289FB` and `#4D92FF`. The pressed fill brightens because a darker
+fill would fall below 4.5:1 with `#081018` text. Violet, red, green and
+yellow use higher chroma in the Dark accent, status and terminal roles.
+The [Dark role table](theme-colors-usage.md) lists the exact values.
+
 ## Structural surfaces
 
 The following values are explicit HoloNight tokens. Catppuccin, Tokyo Night,
