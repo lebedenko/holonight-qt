@@ -38,49 +38,38 @@ T.CheckDelegate {
             role: HnTypographyRole.Body
             font.bold: true
             rawText: root.title
-            color: root.enabled ? HoloniightPalette.textPrimary : HoloniightPalette.textDisabled
+            color: root.contentForeground
             Layout.fillWidth: true
         }
         HnLabel {
             role: HnTypographyRole.Caption
             rawText: root.description
-            color: HoloniightPalette.textMuted
+            color: root.checked || !root.enabled ? root.contentForeground : HoloniightPalette.textMuted
             wrapMode: Text.WordWrap
             visible: text.length > 0
             Layout.fillWidth: true
         }
     }
-    background: Item {
-        Rectangle {
-            objectName: "hnChoiceCardBase"
-            anchors.fill: parent
-            color: root.down ? HoloniightPalette.surfaceElevated
-                             : (!root.checked && (root.HnInputInteraction.hoverAllowed && root.hovered) ? HoloniightPalette.surfaceHover
-                                                              : HoloniightPalette.surfaceElevated)
-            radius: HnAppearance.roundedRadius(HnSurfaceRole.Control, width, height, HnAppearance.revision)
-            Accessible.ignored: true
-        }
-        Rectangle {
-            objectName: "hnChoiceCardSelectedOverlay"
-            anchors.fill: parent
-            color: HoloniightPalette.surfaceSelected
-            radius: HnAppearance.roundedRadius(HnSurfaceRole.Control, width, height, HnAppearance.revision)
-            visible: root.checked && !root.down
-            Accessible.ignored: true
-        }
-        Rectangle {
-            anchors.fill: parent
-            color: "transparent"
-            radius: HnAppearance.roundedRadius(HnSurfaceRole.Control, width, height, HnAppearance.revision)
-            border.width: root.checked ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
-            border.color: root.checked ? HoloniightPalette.selectionIndicator : HoloniightPalette.borderPassive
-            Impl.FocusRing {
-                visible: root.enabled && root.visualFocus
-                glowEnabled: true
-                outerStroke: root.checked ? HnMetrics.focusBorderWidth : 0
-                radius: Math.max(0, parent.radius - anchors.margins)
-            }
-            Accessible.ignored: true
-        }
+    readonly property Impl.ControlPalette controlColors: Impl.ControlPalette {
+        palette: root.palette
+        appearanceDefaults: true
+        colorGroup: !root.enabled ? Impl.ControlPalette.Disabled
+                                 : (root.Window.window && !root.Window.window.active
+                                    ? Impl.ControlPalette.Inactive : Impl.ControlPalette.Active)
     }
+    readonly property color contentForeground: !enabled ? controlColors.colors.textDisabled
+                                            : checked ? controlColors.colors.rowForeground
+                                            : controlColors.colors.textPrimary
+
+    background: Impl.RowBackground {
+        namePrefix: "hnChoiceCard"
+        colors: root.controlColors.colors
+        elevated: true
+        outline: true
+        selected: root.checked
+        hovered: root.HnInputInteraction.hoverAllowed && root.hovered
+        pressed: root.down
+        cursor: root.visualFocus
+    }
+
 }

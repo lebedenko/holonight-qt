@@ -13,12 +13,14 @@ T.ItemDelegate {
     enum SelectionStyle {
         Fill,
         AccentEdge,
-        Outline
+        Outline,
+        Glow
     }
 
     property int sizeRole: HnControlSize.Normal
-    property int selectionStyle: HnSelectableDelegate.Fill
+    property int selectionStyle: HnSelectableDelegate.Glow
     readonly property int resolvedSizeRole: HnMetrics.normalizedSizeRole(root.sizeRole)
+    property bool selectionOutline: selectionStyle === HnSelectableDelegate.Outline
     property bool keyboardCursor: false
     property bool focusGlow: false
     property bool currentItemSelects: true
@@ -44,13 +46,15 @@ T.ItemDelegate {
         fillRole: Impl.ControlPalette.Base
     }
 
-    property bool solidSelection: true
+    property bool solidSelection: selectionStyle !== HnSelectableDelegate.Glow
+    readonly property bool selectionGlow: !solidSelection && selectionStyle === HnSelectableDelegate.Glow
     readonly property color contentForeground: !enabled ? controlColors.colors.textDisabled
                                             : solidSelection && selected ? controlColors.colors.onPrimary
+                                            : selectionGlow && selected ? controlColors.colors.rowForeground
                                             : controlColors.colors.textPrimary
-    readonly property color secondaryForeground: !enabled || (solidSelection && selected)
+    readonly property color secondaryForeground: !enabled || (selected && (solidSelection || selectionGlow))
                                               ? contentForeground : HoloniightPalette.textSecondary
-    readonly property color mutedForeground: !enabled || (solidSelection && selected)
+    readonly property color mutedForeground: !enabled || (selected && (solidSelection || selectionGlow))
                                           ? contentForeground : controlColors.colors.textMuted
 
     background: Impl.RowBackground {
@@ -62,7 +66,8 @@ T.ItemDelegate {
         cursor: root.visualFocus || root.keyboardCursor
         focusGlow: root.focusGlow
         solid: root.solidSelection
+        glow: root.selectionGlow
         accentEdge: root.selectionStyle === HnSelectableDelegate.AccentEdge
-        outline: root.selectionStyle === HnSelectableDelegate.Outline
+        outline: root.selectionOutline
     }
 }

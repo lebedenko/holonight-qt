@@ -45,17 +45,18 @@ See [umbrella theme usage](https://github.com/lebedenko/holonight/blob/main/docs
 
 | Pattern | Control | Committed state |
 |---|---|---|
-| Navigation | `HnNavigationDelegate` | Continuous solid fill |
-| Descriptive row | `HnListDelegate`, `HnActionDelegate` | Solid row including metadata and semantic icons |
-| Dropdown | `ComboBox`, `HnIconComboBox` | Solid `currentIndex`, independent keyboard ring at `highlightedIndex` |
-| Elevated or visual choice | `HnCardDelegate`, `HnThumbnailDelegate`, `HnChoiceCard` | Quiet selection with an outline |
+| Navigation | `HnNavigationDelegate` | Tint and inward glow |
+| Descriptive row | `HnListDelegate`, `HnActionDelegate` | Tint and glow with matching text, metadata and semantic icons |
+| Dropdown | `ComboBox`, `HnIconComboBox` | Glow at `currentIndex`, independent keyboard ring at `highlightedIndex` |
+| Elevated or visual choice | `HnCardDelegate`, `HnThumbnailDelegate`, `HnChoiceCard` | Glow with an outline |
 | Mutually exclusive mode | `HnSegmentedControl` | Checked segment |
 
 Shared list rows combine `highlighted`, `checked` and, by default,
-`ListView.isCurrentItem`. Use the default Fill for list and navigation rows.
-Standard item and dropdown delegates share their control corners and continuous
-accent fill through hover and press. Reserve AccentEdge and Outline for
-specialized controls and compatibility. Use highlighted buttons for primary
+`ListView.isCurrentItem`. The default `Glow` style uses a translucent accent
+and an inward glow. Set `solidSelection: true` for solid selection. For quiet
+selection use `selectionStyle: HnListDelegate.Fill` with `solidSelection: false`.
+`Fill`, `AccentEdge` and `Outline` default to solid selection. Reserve the latter
+two for specialized controls. Use highlighted buttons for primary
 actions and let the style derive feedback from each resting fill. When current means cursor, set `currentItemSelects: false`.
 Bind `keyboardCursor` independently, including on the committed row.
 See [navigation](navigation.md).
@@ -139,8 +140,10 @@ includes matched workloads and a rendering matrix.
   `HnControlSize.Normal` for two-line choices. Let the implicit height grow
   with the text. Optional dividers use `borderPassive`.
 - `HnCardDelegate`: elevated title/subtitle/status card with two slots.
-  Cards, choice cards and thumbnails add a soft keyboard glow around the
-  focus ring. Leave six logical pixels around the target to avoid clipping.
+  Cards, choice cards and thumbnails keep their outlines and glow inside
+  the selected bounds. Keyboard focus uses a separate ring. Legacy delegates
+  can opt in to an outer keyboard glow with `focusGlow: true` and six logical
+  pixels of clearance.
 - `HnActionDelegate`: icon source, title, description, and optional chevron.
 - `HnSegmentedControl`: model, `textRole`, `valueRole`, `currentIndex`,
   read-only `currentValue`, and `activated(index, value)`.

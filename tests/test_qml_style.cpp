@@ -213,11 +213,11 @@ TEST_F(QmlSmoke, ItemDelegate_SelectionAndStateColors) {
   ASSERT_NE(highlightedBase, nullptr);
   ASSERT_NE(highlightedSelection, nullptr);
   EXPECT_EQ(highlightedBase->property("color").value<QColor>(), QColor{Qt::transparent});
-  EXPECT_EQ(highlightedSelection->property("color").value<QColor>(), tok.primary);
+  EXPECT_EQ(highlightedSelection->property("color").value<QColor>(), tok.surfaceSelected);
   EXPECT_TRUE(highlightedSelection->property("visible").toBool());
   auto* label = highlightedDelegate->findChild<QObject*>(QStringLiteral("hnItemDelegateLabel"));
   ASSERT_NE(label, nullptr);
-  EXPECT_EQ(label->property("color").value<QColor>(), tok.onPrimary);
+  EXPECT_EQ(label->property("color").value<QColor>(), tok.textPrimary);
 
   // Pressed item delegates use the same opaque resolved surface as segmented controls.
   auto* pressedBase = pressedDelegate->findChild<QObject*>(QStringLiteral("hnItemDelegateBase"));

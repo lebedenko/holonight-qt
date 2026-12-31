@@ -13,22 +13,29 @@ Rectangle {
     required property bool hovered
     required property bool pressed
     required property bool cursor
-    property bool solid: true
+    property bool solid: false
+    property bool glow: !solid
+    property bool elevated: false
+    property int surfaceRole: HnSurfaceRole.Control
     property bool accentEdge: false
     property bool outline: false
     property bool focusGlow: false
     property string namePrefix: "hnItemDelegate"
-    readonly property bool paintedSelection: enabled && selected && (solid || !pressed)
-    readonly property real semanticRadius: HnAppearance.roundedRadius(HnSurfaceRole.Control, width, height,
+    readonly property bool paintedSelection: enabled && selected
+    readonly property real semanticRadius: HnAppearance.roundedRadius(surfaceRole, width, height,
                                                                      HnAppearance.revision)
 
     objectName: namePrefix + "Base"
     radius: semanticRadius
-    color: !enabled || paintedSelection ? "transparent"
+    color: elevated && (!enabled || paintedSelection || pressed || !hovered) ? colors.surfaceElevated
+         : !enabled || paintedSelection ? "transparent"
          : pressed ? colors.surfaceElevated : hovered ? colors.surfaceHover : "transparent"
+    border.width: elevated && !paintedSelection ? HnMetrics.borderWidth : 0
+    border.color: HoloniightPalette.borderPassive
     Accessible.ignored: true
 
     Rectangle {
+        id: selection
         objectName: row.namePrefix + "SelectedOverlay"
         anchors.fill: parent
         visible: row.paintedSelection
@@ -36,11 +43,31 @@ Rectangle {
         topRightRadius: row.topRightRadius
         bottomLeftRadius: row.bottomLeftRadius
         bottomRightRadius: row.bottomRightRadius
-        color: !row.solid ? (row.hovered ? row.colors.surfaceSelectedHover : row.colors.surfaceSelected)
-             : row.pressed ? row.colors.primaryPressed : row.hovered ? row.colors.primaryHover : row.colors.primary
-        border.width: row.outline ? HnMetrics.borderWidth : 0
-        border.color: row.solid ? row.colors.onPrimary : HoloniightPalette.selectionIndicator
+        color: row.solid ? (row.pressed ? row.colors.primaryPressed : row.hovered ? row.colors.primaryHover : row.colors.primary)
+             : row.glow ? (row.pressed ? row.colors.rowSelectedPressed : row.hovered ? row.colors.rowSelectedHover : row.colors.rowSelected)
+             : row.hovered ? row.colors.surfaceSelectedHover : row.colors.surfaceSelected
+        border.width: !row.outline ? 0 : row.elevated ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
+        border.color: row.solid ? row.colors.onPrimary : row.colors.primary
         Accessible.ignored: true
+
+        Repeater {
+            model: row.paintedSelection && row.glow && row.colors.primary.a > 0 ? 3 : 0
+
+            Rectangle {
+                required property int index
+                anchors.fill: parent
+                anchors.margins: selection.border.width + 2 * index
+                color: "transparent"
+                border.width: 2
+                border.color: row.colors.primary
+                opacity: (3 - index) / 15
+                topLeftRadius: Math.max(0, row.topLeftRadius - anchors.margins)
+                topRightRadius: Math.max(0, row.topRightRadius - anchors.margins)
+                bottomLeftRadius: Math.max(0, row.bottomLeftRadius - anchors.margins)
+                bottomRightRadius: Math.max(0, row.bottomRightRadius - anchors.margins)
+                Accessible.ignored: true
+            }
+        }
 
         Rectangle {
             visible: row.accentEdge
@@ -55,10 +82,10 @@ Rectangle {
     }
 
     FocusRing {
-        objectName: row.namePrefix + "Outline"
+        objectName: row.elevated ? "hnFocusRing" : row.namePrefix + "Outline"
         visible: row.enabled && row.cursor
         glowEnabled: row.focusGlow
-        outerStroke: row.outline && row.paintedSelection ? HnMetrics.borderWidth : 0
+        outerStroke: row.paintedSelection ? selection.border.width : 0
         topLeftRadius: Math.max(0, row.topLeftRadius - anchors.margins)
         topRightRadius: Math.max(0, row.topRightRadius - anchors.margins)
         bottomLeftRadius: Math.max(0, row.bottomLeftRadius - anchors.margins)

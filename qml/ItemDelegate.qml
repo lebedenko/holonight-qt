@@ -23,7 +23,7 @@ T.ItemDelegate {
 
     property bool keyboardCursor: visualFocus
     readonly property color contentForeground: !enabled ? controlColors.colors.textDisabled
-                                            : highlighted || checked ? controlColors.colors.onPrimary
+                                            : highlighted || checked ? controlColors.colors.rowForeground
                                             : controlColors.colors.textPrimary
 
     property real topLeftRadius: -1

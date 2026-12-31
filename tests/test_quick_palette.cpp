@@ -436,13 +436,69 @@ Window {
     EXPECT_EQ(control->size(), size);
     const auto rendered = window->grabWindow();
     const int controlY = qRound(control->y());
-    EXPECT_EQ(logicalPixel(rendered, window, 80, controlY),
-              control->property("hasError").toBool() ? tokens.borderUrgent : tokens.selectionIndicator);
+    if (control->property("hasError").toBool()) {
+      EXPECT_EQ(logicalPixel(rendered, window, 80, controlY), tokens.borderUrgent);
+    } else {
+      auto* selection = control->findChild<QQuickItem*>("hnChoiceCardSelectedOverlay");
+      ASSERT_TRUE(selection);
+      EXPECT_EQ(selection->property("color").value<QColor>(), QColor("#80665544"));
+      EXPECT_EQ(control->property("contentForeground").value<QColor>(), QColor("#40776655"));
+      auto* border = selection->property("border").value<QObject*>();
+      ASSERT_TRUE(border);
+      EXPECT_EQ(border->property("color").value<QColor>(), QColor("#80665544"));
+    }
     EXPECT_EQ(logicalPixel(rendered, window, 80, controlY + qRound(ring->y())), tokens.borderFocus);
     standard->forceActiveFocus(Qt::TabFocusReason);
     QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, QPoint(80, controlY + 12));
     EXPECT_FALSE(ring->isVisible());
   }
+}
+
+TEST_F(QuickPalette, SelectionStylesKeepExplicitFillsAndThumbnailArtwork) {
+  auto root = create(R"(
+import QtQuick
+import Holonight.Controls
+Window {
+    width: 240; height: 160; visible: true
+    HnListDelegate { objectName: "solid"; width: 120; height: 40; checked: true; solidSelection: true }
+    HnListDelegate {
+        objectName: "quiet"; y: 40; width: 120; height: 40; checked: true
+        selectionStyle: HnListDelegate.Fill; solidSelection: false
+    }
+    HnListDelegate {
+        objectName: "override"; y: 80; width: 120; height: 40; checked: true
+        palette.highlight: "#88442266"; palette.highlightedText: "#ccffcc77"
+    }
+    GridView {
+        x: 120; width: 100; height: 100; cellWidth: 100; cellHeight: 100; clip: true
+        model: 2
+        delegate: HnThumbnailDelegate {
+            width: 100; height: 100; checked: true; showSelectionMarker: true
+            thumbnailContent: Rectangle { color: "#cc7722" }
+        }
+    }
+})");
+  auto* window = qobject_cast<QQuickWindow*>(root.get());
+  ASSERT_TRUE(window && QTest::qWaitForWindowExposed(window));
+  QTest::mouseMove(window, QPoint(230, 150));
+  const auto tokens = appearanceTokens();
+  const auto check = [&](const char* name, const QColor& fill, const QColor& foreground) {
+    auto* row = window->findChild<QQuickItem*>(name);
+    ASSERT_TRUE(row);
+    auto* overlay = row->findChild<QQuickItem*>("hnSelectableDelegateSelectedOverlay");
+    ASSERT_TRUE(overlay && overlay->isVisible());
+    EXPECT_EQ(overlay->property("color").value<QColor>(), fill);
+    EXPECT_EQ(row->property("contentForeground").value<QColor>(), foreground);
+  };
+  check("solid", tokens.primary, tokens.onPrimary);
+  check("quiet", tokens.surfaceSelected, tokens.textPrimary);
+  check("override", QColor("#88442266"), QColor("#ccffcc77"));
+  const auto frame = window->grabWindow();
+  EXPECT_EQ(logicalPixel(frame, window, 1, 60), logicalPixel(frame, window, 60, 60));
+  EXPECT_EQ(logicalPixel(frame, window, 170, 50), QColor("#cc7722"));
+  EXPECT_EQ(logicalPixel(frame, window, 170, 0), tokens.selectionIndicator);
+  EXPECT_NE(logicalPixel(frame, window, 170, 3), logicalPixel(frame, window, 170, 8));
+  EXPECT_EQ(logicalPixel(frame, window, 170, 101), logicalPixel(frame, window, 230, 101));
 }
 
 TEST_F(QuickPalette, OffscreenRenderingButtonFocusLifecycle) {

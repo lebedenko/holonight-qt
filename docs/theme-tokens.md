@@ -29,6 +29,12 @@ The [umbrella theme usage](https://github.com/lebedenko/holonight/blob/main/docs
 [Native schemes](../palette/palette.cpp) and the [resolver](../src/theme/themeresolver.cpp)
 finalize the same roles after choosing the accent. `primary`, `textAccent` and
 `selectionIndicator` share its RGB. Quiet selection uses 14% alpha and 20% on hover.
+Quick rows and visual choices use the same tints and add 24% on press.
+Their six-pixel inward glow uses the resolved accent. Selected text, metadata
+and semantic icons use `textPrimary`, with a contrast-safe black or white
+fallback where needed. Explicit Highlight and HighlightedText override the
+corresponding roles with their exact alpha. A transparent Highlight also
+suppresses the glow. Solid selection and editor selections use `onPrimary`.
 An explicit accent also sets `borderActive` and the accent glows. Keyboard focus
 keeps the scheme's `borderFocus` and `focusRing`, including alpha.
 
@@ -39,7 +45,7 @@ higher-contrast black or white. After accent resolution, derive `primaryHover` a
 Adjust OKLCH lightness by +2.5 and −5 points respectively, reversing direction
 for contrast or lightness limits. Reduce chroma at fixed hue to fit sRGB.
 Check contrast after rounding. Keep surface and elevation roles independent.
-Explicit Quick palette overrides retain their existing RGBA blending rules.
+Explicit Quick button palette overrides retain their existing RGBA blending rules.
 
 HoloNight Dark uses `#3A81F2` for the default blue. Its hover and pressed
 fills are `#4289FB` and `#4D92FF`. The pressed fill brightens because a darker

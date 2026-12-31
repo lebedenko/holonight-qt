@@ -19,44 +19,19 @@ HnSelectableDelegate {
     readonly property alias leadingItem: leadingLoader.item
     readonly property alias trailingItem: trailingLoader.item
 
-    solidSelection: false
-    selectionStyle: HnSelectableDelegate.Outline
-    background: Item {
-        readonly property real semanticRadius: HnAppearance.roundedRadius(HnSurfaceRole.Card, width, height,
-                                                                          HnAppearance.revision)
-
-        Rectangle {
-            objectName: "hnCardDelegateBase"
-            anchors.fill: parent
-            color: root.down ? HoloniightPalette.surfaceElevated
-                             : (!root.selected && (root.HnInputInteraction.hoverAllowed && root.hovered) ? HoloniightPalette.surfaceHover
-                                                               : HoloniightPalette.surfaceElevated)
-            radius: parent.semanticRadius
-            Accessible.ignored: true
-        }
-        Rectangle {
-            objectName: "hnCardDelegateSelectedOverlay"
-            anchors.fill: parent
-            color: (root.HnInputInteraction.hoverAllowed && root.hovered) ? HoloniightPalette.surfaceSelectedHover
-                                : HoloniightPalette.surfaceSelected
-            radius: parent.semanticRadius
-            visible: root.selected && !root.down
-            Accessible.ignored: true
-        }
-        Rectangle {
-            anchors.fill: parent
-            color: "transparent"
-            radius: parent.semanticRadius
-            border.width: root.selected ? HnMetrics.focusBorderWidth : HnMetrics.borderWidth
-            border.color: root.selected ? HoloniightPalette.selectionIndicator : HoloniightPalette.borderPassive
-            Impl.FocusRing {
-                visible: root.enabled && (root.visualFocus || root.keyboardCursor)
-                glowEnabled: true
-                outerStroke: root.selected ? HnMetrics.focusBorderWidth : 0
-                radius: Math.max(0, parent.radius - anchors.margins)
-            }
-            Accessible.ignored: true
-        }
+    background: Impl.RowBackground {
+        namePrefix: "hnCardDelegate"
+        colors: root.controlColors.colors
+        elevated: true
+        outline: true
+        selected: root.selected
+        hovered: root.HnInputInteraction.hoverAllowed && root.hovered
+        pressed: root.down
+        cursor: root.visualFocus || root.keyboardCursor
+        focusGlow: root.focusGlow
+        surfaceRole: HnSurfaceRole.Card
+        solid: root.solidSelection
+        glow: root.selectionGlow
     }
     Accessible.name: root.title
     Accessible.description: root.subtitle
@@ -76,13 +51,13 @@ HnSelectableDelegate {
                 role: HnTypographyRole.Body
                 font.bold: true
                 rawText: root.title
-                color: root.enabled ? HoloniightPalette.textPrimary : HoloniightPalette.textDisabled
+                color: root.contentForeground
                 Layout.fillWidth: true
             }
             HnLabel {
                 role: HnTypographyRole.Caption
                 rawText: root.subtitle
-                color: HoloniightPalette.textMuted
+                color: root.mutedForeground
                 wrapMode: Text.WordWrap
                 visible: text.length > 0
                 Layout.fillWidth: true
@@ -90,7 +65,7 @@ HnSelectableDelegate {
             HnLabel {
                 role: HnTypographyRole.Caption
                 rawText: root.statusText
-                color: HoloniightPalette.textSecondary
+                color: root.secondaryForeground
                 visible: text.length > 0
                 Layout.fillWidth: true
             }

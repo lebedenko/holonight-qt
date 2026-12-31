@@ -228,7 +228,7 @@ C.ComboBox {
             bottomPadding: 0
             font: root.font
             readonly property color foreground: !enabled ? root.frameColors.colors.textDisabled
-                                              : highlighted ? root.frameColors.colors.onPrimary
+                                              : highlighted ? root.frameColors.colors.rowForeground
                                               : root.frameColors.colors.textPrimary
 
             contentItem: Text {

@@ -318,6 +318,9 @@ TEST_P(DropdownInteraction, CommittedFillAndKeyboardRingMoveIndependently) {
   auto* ring = choice->findChild<QQuickItem*>("hnItemDelegateOutline");
   ASSERT_TRUE(fill && ring);
   EXPECT_TRUE(fill->isVisible());
+  EXPECT_TRUE(choice->property("background").value<QQuickItem*>()->property("glow").toBool());
+  EXPECT_FALSE(ring->property("glowEnabled").toBool());
+  EXPECT_NE(fill->property("color").value<QColor>().alpha(), 255);
   EXPECT_TRUE(ring->isVisible());
   QTest::keyClick(window, Qt::Key_Down);
   ASSERT_TRUE(choice);

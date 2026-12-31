@@ -54,7 +54,7 @@ void checkRow(QQuickItem* row, int index, const QString& workload) {
   }
   const auto foreground = row->property("contentForeground").value<QColor>();
   ASSERT_TRUE(foreground.isValid());
-  const auto* role = selected ? "onPrimary" : "textPrimary";
+  const auto* role = selected ? "rowForeground" : "textPrimary";
   if (!enabled) {
     role = "textDisabled";
   }

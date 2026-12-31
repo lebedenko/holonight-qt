@@ -267,6 +267,15 @@ TEST(ThemeResolver, EveryCatalogAccentPreservesFocusAndReadableSelection) {
       EXPECT_EQ(tok.surfaceSelected, tint);
       tint.setAlphaF(0.20);
       EXPECT_EQ(tok.surfaceSelectedHover, tint);
+      const auto foreground = Holonight::detail::selectionForeground(tok);
+      for (const auto& surface : {tok.background, tok.surface, tok.surfaceElevated, tok.surfaceRaised}) {
+        for (double alpha : {0.14, 0.20, 0.24}) {
+          const auto blend = [alpha](int base, int accent) { return qRound((1 - alpha) * base + alpha * accent); };
+          const QColor fill{blend(surface.red(), tok.primary.red()), blend(surface.green(), tok.primary.green()),
+                            blend(surface.blue(), tok.primary.blue())};
+          EXPECT_GE(contrastRatio(foreground, fill), 4.5) << fill.name().toStdString();
+        }
+      }
       expectInteraction(tok.primary, tok.primaryHover, 2.5);
       expectInteraction(tok.primary, tok.primaryPressed, 5);
       EXPECT_NE(tok.primary.rgb(), tok.primaryHover.rgb());

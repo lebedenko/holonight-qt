@@ -193,6 +193,23 @@ QVariantMap ControlPalette::computeColors(const QPalette& effective) const {
   direct("textMuted", QPalette::PlaceholderText, tokens_.textMuted);
   direct("primary", QPalette::Highlight, tokens_.primary);
   direct("onPrimary", QPalette::HighlightedText, tokens_.onPrimary);
+  // An explicit Highlight is already a complete fill, including its alpha.
+  const bool themedHighlight = matches({QPalette::Highlight});
+  const auto rowFill = [&](const char* name, const QColor& tint) {
+    result.insert(QLatin1String(name), themedHighlight ? tint : color(QPalette::Highlight));
+  };
+  rowFill("rowSelected", tokens_.surfaceSelected);
+  rowFill("rowSelectedHover", tokens_.surfaceSelectedHover);
+  auto pressed = tokens_.primary;
+  pressed.setAlphaF(0.24);
+  rowFill("rowSelectedPressed", pressed);
+  QColor foreground = color(text);
+  if (!matches({QPalette::HighlightedText})) {
+    foreground = color(QPalette::HighlightedText);
+  } else if (matches({text}) && themedHighlight) {
+    foreground = Holonight::detail::selectionForeground(tokens_);
+  }
+  result.insert(QStringLiteral("rowForeground"), foreground);
   direct("borderPassive", QPalette::Mid, tokens_.borderPassive);
   result.insert(QStringLiteral("borderFocus"), tokens_.borderFocus);
   direct("borderActive", QPalette::Highlight, tokens_.borderActive);

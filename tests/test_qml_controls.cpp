@@ -1504,7 +1504,7 @@ TEST_F(QmlSmoke, Controls_ListDelegateLeadingContentAlignmentPolicy) {
   EXPECT_EQ(leading_loader->property("effectiveAlignment").toInt(), root->property("alignVCenter").toInt());
 }
 
-TEST_F(QmlSmoke, Controls_SolidSelectionHasContinuousFillAndIndependentFocus) {
+TEST_F(QmlSmoke, Controls_GlowSelectionAndIndependentFocus) {
   QQmlComponent comp = QQmlComponent{&engine_};
   comp.setData(R"(
     import QtQuick
@@ -1544,9 +1544,9 @@ TEST_F(QmlSmoke, Controls_SolidSelectionHasContinuousFillAndIndependentFocus) {
   auto* overlay = navigation->findChild<QObject*>(QStringLiteral("hnSelectableDelegateSelectedOverlay"));
   ASSERT_NE(overlay, nullptr);
   const auto tok = canonicalDefaultTokens();
-  EXPECT_EQ(overlay->property("color").value<QColor>(), tok.primary);
-  EXPECT_EQ(navigation->property("contentForeground").value<QColor>(), tok.onPrimary);
-  EXPECT_EQ(navigation->property("secondaryForeground").value<QColor>(), tok.onPrimary);
+  EXPECT_EQ(overlay->property("color").value<QColor>(), tok.surfaceSelected);
+  EXPECT_EQ(navigation->property("contentForeground").value<QColor>(), tok.textPrimary);
+  EXPECT_EQ(navigation->property("secondaryForeground").value<QColor>(), tok.textPrimary);
 
   ASSERT_TRUE(QTest::qWaitForWindowExposed(window));
   QTest::mouseMove(window, QPoint{190, 90});
@@ -1554,24 +1554,35 @@ TEST_F(QmlSmoke, Controls_SolidSelectionHasContinuousFillAndIndependentFocus) {
   window->requestUpdate();
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   const QImage rendered = window->grabWindow();
-  EXPECT_EQ(rendered.pixelColor(1, 20), tok.primary);
-  EXPECT_EQ(rendered.pixelColor(1, 68), tok.primary);
-  EXPECT_EQ(rendered.pixelColor(8, 35), tok.primary);
-  EXPECT_EQ(rendered.pixelColor(8, 35), rendered.pixelColor(120, 35));
+  for (int y : {20, 68}) {
+    const auto center = rendered.pixelColor(80, y);
+    const auto distance = [&](int x) {
+      const auto pixel = rendered.pixelColor(x, y);
+      return std::abs(pixel.red() - tok.primary.red()) + std::abs(pixel.green() - tok.primary.green()) +
+             std::abs(pixel.blue() - tok.primary.blue());
+    };
+    EXPECT_LT(distance(1), distance(3));
+    EXPECT_LT(distance(3), distance(5));
+    EXPECT_LT(distance(5), distance(80));
+    EXPECT_EQ(rendered.pixelColor(8, y), center);
+    EXPECT_EQ(rendered.pixelColor(160, y), rendered.pixelColor(180, y));
+  }
 
   QTest::mouseMove(window, QPoint{80, 20});
   QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
   EXPECT_TRUE(navigation->property("hovered").toBool());
-  EXPECT_EQ(overlay->property("color").value<QColor>(), tok.primaryHover);
+  EXPECT_EQ(overlay->property("color").value<QColor>(), tok.surfaceSelectedHover);
   QTest::mousePress(window, Qt::LeftButton, Qt::NoModifier, QPoint{80, 20});
-  EXPECT_EQ(window->grabWindow().pixelColor(80, 20).rgb(), tok.primaryPressed.rgb());
+  auto pressed = tok.primary;
+  pressed.setAlphaF(0.24);
+  EXPECT_EQ(overlay->property("color").value<QColor>(), pressed);
   QTest::mouseRelease(window, Qt::LeftButton, Qt::NoModifier, QPoint{80, 20});
 
   ASSERT_TRUE(list->setProperty("keyboardCursor", true));
   const auto focused = window->grabWindow();
   EXPECT_EQ(focused.pixelColor(80, 48), tok.borderFocus);
-  EXPECT_EQ(focused.pixelColor(80, 48 + Holonight::metricTokens().focus_border_width), tok.onPrimary);
-  EXPECT_EQ(focused.pixelColor(80, 68), tok.primary);
+  EXPECT_NE(focused.pixelColor(80, 51), focused.pixelColor(80, 68));
+  EXPECT_EQ(focused.pixelColor(80, 68), rendered.pixelColor(80, 68));
   ASSERT_TRUE(list->setProperty("enabled", false));
   EXPECT_TRUE(list->property("selected").toBool());
   EXPECT_EQ(list->property("contentForeground").value<QColor>(), tok.textDisabled);
@@ -1690,10 +1701,11 @@ TEST_F(QmlSmoke, Controls_PressedStatesMatchSegmentedControlSurface) {
     EXPECT_EQ(base->property("color").value<QColor>(), tok.surfaceElevated);
 
     ASSERT_TRUE(control->setProperty("checked", true));
-    const bool solid = idle_base_color == QColor(Qt::transparent);
-    EXPECT_EQ(base->property("color").value<QColor>(), solid ? idle_base_color : tok.surfaceElevated);
-    EXPECT_EQ(selection->property("color").value<QColor>(), solid ? tok.primaryPressed : tok.surfaceSelected);
-    EXPECT_EQ(selection->property("visible").toBool(), solid);
+    EXPECT_EQ(base->property("color").value<QColor>(), idle_base_color);
+    auto pressed = tok.primary;
+    pressed.setAlphaF(0.24);
+    EXPECT_EQ(selection->property("color").value<QColor>(), pressed);
+    EXPECT_TRUE(selection->property("visible").toBool());
 
     ASSERT_TRUE(control->setProperty("down", false));
     EXPECT_EQ(base->property("color").value<QColor>(), idle_base_color);
@@ -1701,6 +1713,7 @@ TEST_F(QmlSmoke, Controls_PressedStatesMatchSegmentedControlSurface) {
 
     ASSERT_TRUE(control->setProperty("enabled", false));
     EXPECT_FALSE(control->property("down").toBool());
+    EXPECT_FALSE(selection->property("visible").toBool());
   };
 
   verify_state(root->property("choice").value<QObject*>(), QStringLiteral("hnChoiceCardBase"),
@@ -1758,7 +1771,10 @@ TEST_F(QmlSmoke, Controls_ChoiceCardPressedRenderingDoesNotDependOnAncestorColor
   EXPECT_TRUE(choice->property("down").toBool());
 
   const Holonight::ColorTokens tok = canonicalDefaultTokens();
-  const QColor expected = tok.surfaceElevated;
+  const auto blend = [](int base, int accent) { return qRound(0.76 * base + 0.24 * accent); };
+  const QColor expected{blend(tok.surfaceElevated.red(), tok.primary.red()),
+                        blend(tok.surfaceElevated.green(), tok.primary.green()),
+                        blend(tok.surfaceElevated.blue(), tok.primary.blue())};
   const auto sample_center = [window] {
     window->requestUpdate();
     QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
@@ -2572,13 +2588,15 @@ TEST_F(QmlSmoke, Controls_ThumbnailDoesNotSelectCurrentListItem) {
   EXPECT_FALSE(item->property("selected").toBool());
   auto* ring = item->findChild<QObject*>(QStringLiteral("hnSelectableDelegateOutline"));
   ASSERT_NE(ring, nullptr);
-  EXPECT_TRUE(ring->property("glowEnabled").toBool());
+  EXPECT_FALSE(ring->property("glowEnabled").toBool());
   EXPECT_FALSE(ring->property("visible").toBool());
   ASSERT_TRUE(item->setProperty("keyboardCursor", true));
   EXPECT_TRUE(ring->property("visible").toBool());
   EXPECT_FALSE(item->property("selected").toBool());
   ASSERT_TRUE(item->setProperty("checked", true));
   EXPECT_TRUE(item->property("selected").toBool());
+  ASSERT_TRUE(item->setProperty("focusGlow", true));
+  EXPECT_TRUE(ring->property("glowEnabled").toBool());
 }
 
 TEST_F(QmlSmoke, Controls_BreadcrumbCollapsesAndMetadataLoads) {

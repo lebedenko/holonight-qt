@@ -22,9 +22,7 @@ HnSelectableDelegate {
     // Grid current-item focus is independent of explicit application selection.
     readonly property bool explicitlySelected: checked || highlighted
     currentItemSelects: false
-    focusGlow: true
-    solidSelection: false
-    selectionStyle: HnSelectableDelegate.Outline
+    selectionOutline: true
     Accessible.name: caption
     onClicked: activated()
     onPressAndHold: contextRequested()
@@ -51,6 +49,7 @@ HnSelectableDelegate {
             id: captionLabel
             objectName: "thumbnailCaption"
             rawText: root.caption
+            color: root.contentForeground
             visible: text.length > 0
             elide: root.captionElide
             maximumLineCount: 1
@@ -66,8 +65,8 @@ HnSelectableDelegate {
         width: HnMetrics.internalSpacing(root.resolvedSizeRole)
         height: width
         radius: width / 2
-        visible: root.showSelectionMarker && root.explicitlySelected
-        color: HoloniightPalette.selectionIndicator
+        visible: root.enabled && root.showSelectionMarker && root.explicitlySelected
+        color: root.controlColors.colors.primary
         Accessible.ignored: true
     }
 }
